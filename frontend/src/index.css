@@ -86,6 +86,9 @@
   --color-popover-foreground: var(--md-on-surface);
   --color-card: var(--md-surface-1);
   --color-card-foreground: var(--md-on-surface);
+  --color-primary-foreground: var(--md-on-primary);
+  --color-secondary-foreground: var(--md-surface);
+  --color-surface-container-hover: var(--md-surface-2);
   --color-destructive: var(--md-danger);
   --color-destructive-foreground: var(--md-on-primary);
 

@@ -294,24 +294,24 @@ export function DashboardPage() {
             <AreaChart data={bwHistory} margin={{ top: 4, right: 0, left: -24, bottom: 0 }}>
               <defs>
                 <linearGradient id="rxGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="rgb(var(--c-primary))" stopOpacity={0.2} />
-                  <stop offset="95%" stopColor="rgb(var(--c-primary))" stopOpacity={0} />
+                  <stop offset="5%" stopColor="var(--md-primary)" stopOpacity={0.2} />
+                  <stop offset="95%" stopColor="var(--md-primary)" stopOpacity={0} />
                 </linearGradient>
                 <linearGradient id="txGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="rgb(var(--c-success))" stopOpacity={0.2} />
-                  <stop offset="95%" stopColor="rgb(var(--c-success))" stopOpacity={0} />
+                  <stop offset="5%" stopColor="var(--md-success)" stopOpacity={0.2} />
+                  <stop offset="95%" stopColor="var(--md-success)" stopOpacity={0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--c-border))" vertical={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--md-outline-variant)" vertical={false} />
               <XAxis
                 dataKey="t"
-                tick={{ fontSize: 9, fill: "rgb(var(--c-muted))", fontFamily: "Space Grotesk" }}
+                tick={{ fontSize: 9, fill: "var(--md-muted)", fontFamily: "Manrope Variable, sans-serif" }}
                 tickLine={false}
                 axisLine={false}
                 interval="preserveStartEnd"
               />
               <YAxis
-                tick={{ fontSize: 9, fill: "rgb(var(--c-muted))", fontFamily: "Space Grotesk" }}
+                tick={{ fontSize: 9, fill: "var(--md-muted)", fontFamily: "Manrope Variable, sans-serif" }}
                 tickLine={false}
                 axisLine={false}
                 tickFormatter={(v) => (v >= 1024 ? `${Math.round(v / 1024)}K` : `${v}`)}
@@ -321,7 +321,7 @@ export function DashboardPage() {
                 type="monotone"
                 dataKey="rx"
                 name="RX"
-                stroke="rgb(var(--c-primary))"
+                stroke="var(--md-primary)"
                 strokeWidth={2}
                 fill="url(#rxGrad)"
                 dot={false}
@@ -331,7 +331,7 @@ export function DashboardPage() {
                 type="monotone"
                 dataKey="tx"
                 name="TX"
-                stroke="rgb(var(--c-success))"
+                stroke="var(--md-success)"
                 strokeWidth={2}
                 fill="url(#txGrad)"
                 dot={false}
@@ -355,35 +355,35 @@ export function DashboardPage() {
           ) : (
             <ResponsiveContainer width="100%" height={200}>
               <BarChart data={topTraffic} margin={{ top: 0, right: 0, left: -24, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--c-border))" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--md-outline-variant)" vertical={false} />
                 <XAxis
                   dataKey="name"
-                  tick={{ fontSize: 10, fill: "rgb(var(--c-muted))", fontFamily: "Space Grotesk" }}
+                  tick={{ fontSize: 10, fill: "var(--md-muted)", fontFamily: "Manrope Variable, sans-serif" }}
                   tickLine={false}
                   axisLine={false}
                 />
                 <YAxis
-                  tick={{ fontSize: 10, fill: "rgb(var(--c-muted))", fontFamily: "Space Grotesk" }}
+                  tick={{ fontSize: 10, fill: "var(--md-muted)", fontFamily: "Manrope Variable, sans-serif" }}
                   tickLine={false}
                   axisLine={false}
                   tickFormatter={(v) => v >= 1024 ? (v / 1024).toFixed(0) + "G" : v.toFixed(0) + "M"}
                 />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: "rgb(var(--c-high))",
-                    border: "1px solid rgb(var(--c-border))",
+                    backgroundColor: "var(--md-surface-2)",
+                    border: "1px solid var(--md-outline-variant)",
                     borderRadius: "8px",
                     fontSize: 11,
-                    fontFamily: "Space Grotesk",
-                    color: "rgb(var(--c-text))",
+                    fontFamily: "Manrope Variable, sans-serif",
+                    color: "var(--md-on-surface)",
                   }}
                   formatter={(v: number) => [`${v >= 1024 ? (v / 1024).toFixed(1) + "GB" : v.toFixed(1) + "MB"}`, ""]}
                 />
                 <Legend
-                  wrapperStyle={{ fontSize: 10, fontFamily: "Space Grotesk", color: "rgb(var(--c-muted))" }}
+                  wrapperStyle={{ fontSize: 10, fontFamily: "Manrope Variable, sans-serif", color: "var(--md-muted)" }}
                 />
-                <Bar dataKey="RX" fill="rgb(var(--c-accent))" radius={[3, 3, 0, 0]} />
-                <Bar dataKey="TX" fill="rgb(var(--c-success))" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="RX" fill="var(--md-primary)" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="TX" fill="var(--md-success)" radius={[3, 3, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           )}

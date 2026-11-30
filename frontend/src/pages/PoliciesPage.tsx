@@ -673,7 +673,7 @@ export function PoliciesPage() {
 
       {/* ── Save / Cancel bar (sticky bottom) ──────────────────────────────── */}
       {hasPendingChanges && (
-        <div className="fixed bottom-0 left-0 right-0 z-50 flex items-center justify-between gap-3 border-t bg-background/95 backdrop-blur-sm px-6 py-3 shadow-lg">
+        <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-50 md:bottom-0 md:left-(--rail-w) flex items-center justify-between gap-3 border-t bg-background/95 backdrop-blur-sm px-6 py-3 shadow-lg">
           <span className="text-sm text-muted-foreground">
             Hay cambios sin guardar —&nbsp;
             {stagedPolicies.filter((p) => p._pending === "create").length > 0 &&
