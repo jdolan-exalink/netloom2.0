@@ -4,17 +4,17 @@ import type { Topology } from "@/types/topology";
 export type MapNodeType = "server" | "site" | "lan" | "device" | "group";
 export type MapState = "up" | "down" | "pending" | "off";
 
-export interface MapNodeData {
+interface BaseNodeData {
   label: string;
   sub: string;
   state: MapState;
-  highlight: boolean;
-  dim: boolean;
   /** Original id in the topology (peer / network / group id). */
   refId: number | null;
   count?: number;
-  [key: string]: unknown;
 }
+
+/** React Flow requires node data to be a Record<string, unknown>. */
+export type MapNodeData = BaseNodeData & { highlight: boolean; dim: boolean } & Record<string, unknown>;
 
 export interface MapNode {
   id: string;
@@ -50,7 +50,7 @@ export function buildGraph(t: Topology, opts: { group: number | null; collapseOv
 
   const nodes: MapNode[] = [];
   const edges: MapEdge[] = [];
-  const node = (id: string, type: MapNodeType, data: Omit<MapNodeData, "highlight" | "dim">, highlight = false) =>
+  const node = (id: string, type: MapNodeType, data: BaseNodeData, highlight = false) =>
     nodes.push({ id, type, position: { x: 0, y: 0 }, data: { ...data, highlight, dim: filtering && !highlight } });
   const edge = (source: string, target: string, state: MapState, highlight = false) =>
     edges.push({ id: `${source}->${target}`, source, target, data: { state, highlight, dim: filtering && !highlight } });
