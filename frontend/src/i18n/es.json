@@ -43,5 +43,12 @@
   },
   "common": {
     "skipToContent": "Saltar al contenido"
+  },
+  "time": {
+    "never": "Nunca",
+    "agoSeconds": "hace {{n}} s",
+    "agoMinutes": "hace {{n}} min",
+    "agoHours": "hace {{n}} h",
+    "agoDays": "hace {{n}} d"
   }
 }

@@ -43,5 +43,12 @@
   },
   "common": {
     "skipToContent": "Skip to content"
+  },
+  "time": {
+    "never": "Never",
+    "agoSeconds": "{{n}} s ago",
+    "agoMinutes": "{{n}} min ago",
+    "agoHours": "{{n}} h ago",
+    "agoDays": "{{n}} d ago"
   }
 }
