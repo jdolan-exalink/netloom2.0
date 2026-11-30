@@ -1,4 +1,3 @@
-import ELK from "elkjs/lib/elk.bundled.js";
 import type { Topology } from "@/types/topology";
 
 export type MapNodeType = "server" | "site" | "lan" | "device" | "group";
@@ -94,10 +93,17 @@ export function buildGraph(t: Topology, opts: { group: number | null; collapseOv
   return { nodes, edges };
 }
 
-const elk = new ELK();
+type Elk = InstanceType<typeof import("elkjs/lib/elk.bundled.js").default>;
+let elk: Promise<Elk> | null = null;
+
+/** ELK is ~1.5 MB: load it only when a map is drawn. */
+function getElk(): Promise<Elk> {
+  elk ??= import("elkjs/lib/elk.bundled.js").then((m) => new m.default());
+  return elk;
+}
 
 export async function layoutGraph(g: MapGraph): Promise<MapGraph> {
-  const res = await elk.layout({
+  const res = await (await getElk()).layout({
     id: "root",
     layoutOptions: {
       "elk.algorithm": "layered",
