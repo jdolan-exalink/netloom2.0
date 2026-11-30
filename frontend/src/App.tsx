@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useQuery } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
-import { AppLayout } from "@/components/layout/AppLayout";
+import { AppShell } from "@/components/shell/AppShell";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { ChangePasswordForm } from "@/components/auth/ChangePasswordForm";
 import { OnboardingWizard } from "@/components/auth/OnboardingWizard";
@@ -60,7 +60,7 @@ export default function App() {
             <Route
               element={
                 <RequireAuth>
-                  <AppLayout />
+                  <AppShell />
                 </RequireAuth>
               }
             >

@@ -1,0 +1,37 @@
+import { Activity, Building2, Laptop, Network, Settings, ShieldCheck, Users, type LucideIcon } from "lucide-react";
+
+export type NavSectionId = "map" | "devices" | "sites" | "people" | "access" | "activity" | "settings";
+
+export interface NavRoute {
+  path: string;
+  labelKey: string;
+}
+
+export interface NavSection {
+  id: NavSectionId;
+  labelKey: string;
+  icon: LucideIcon;
+  /** The first route is where the rail link points. */
+  routes: NavRoute[];
+}
+
+const r = (path: string, key: string): NavRoute => ({ path, labelKey: `nav.sub.${key}` });
+
+export const NAV_SECTIONS: NavSection[] = [
+  { id: "map", labelKey: "nav.map", icon: Network, routes: [r("/", "dashboard")] },
+  { id: "devices", labelKey: "nav.devices", icon: Laptop, routes: [r("/peers", "peers")] },
+  { id: "sites", labelKey: "nav.sites", icon: Building2, routes: [r("/networks", "networks"), r("/routes", "routes")] },
+  { id: "people", labelKey: "nav.people", icon: Users, routes: [r("/users", "users"), r("/groups", "groups")] },
+  { id: "access", labelKey: "nav.access", icon: ShieldCheck, routes: [r("/policies", "policies"), r("/ip-groups", "ipGroups")] },
+  { id: "activity", labelKey: "nav.activity", icon: Activity, routes: [r("/logs", "logs")] },
+  { id: "settings", labelKey: "nav.settings", icon: Settings, routes: [r("/system", "system")] },
+];
+
+export function normalizePath(pathname: string): string {
+  return pathname.replace(/\/+$/, "") || "/";
+}
+
+export function sectionForPath(pathname: string): NavSection {
+  const clean = normalizePath(pathname);
+  return NAV_SECTIONS.find((s) => s.routes.some((rt) => rt.path === clean)) ?? NAV_SECTIONS[0];
+}
