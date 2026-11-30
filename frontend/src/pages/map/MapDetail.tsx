@@ -108,7 +108,7 @@ export function MapDetail({ node, topo }: { node: MapNode | null; topo: Topology
             {t("map.detail.open")}
           </Link>
         )}
-        <Link to="/policies" className="inline-flex min-h-11 items-center rounded-full border border-outline px-5 text-sm font-bold text-on-surface">
+        <Link to="/access" className="inline-flex min-h-11 items-center rounded-full border border-outline px-5 text-sm font-bold text-on-surface">
           {t("map.detail.access")}
         </Link>
       </div>

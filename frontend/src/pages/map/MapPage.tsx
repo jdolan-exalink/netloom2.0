@@ -30,7 +30,8 @@ export function MapPage() {
   const { data: topo, isError } = useQuery({
     queryKey: ["topology"],
     queryFn: () => topologyApi.get().then((r) => r.data),
-    refetchInterval: 15_000,
+    // The topology runs the policy compiler per device: poll gently.
+    refetchInterval: 30_000,
   });
 
   const raw = useMemo(() => (topo ? buildGraph(topo, { group, collapseOver: COLLAPSE_OVER }) : null), [topo, group]);

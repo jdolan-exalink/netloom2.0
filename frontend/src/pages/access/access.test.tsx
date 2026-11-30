@@ -1,0 +1,146 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { AccessMatrix } from "@/types/access";
+import { AccessPage } from "./AccessPage";
+
+const MATRIX: AccessMatrix = {
+  firewall_enabled: true,
+  groups: [
+    { id: 1, name: "Soporte", device_count: 2 },
+    { id: 2, name: "Ventas", device_count: 2 },
+  ],
+  networks: [
+    { id: 10, name: "LAN Planta", subnet: "10.10.10.0/24", site_name: "Planta" },
+    { id: 20, name: "Oficina Central", subnet: "10.1.1.0/24", site_name: null },
+  ],
+  cells: [{ group_id: 1, network_id: 10, action: "allow" }],
+};
+
+const api = vi.hoisted(() => ({ matrix: vi.fn(), apply: vi.fn(), check: vi.fn() }));
+vi.mock("@/api/access", () => ({ accessApi: api }));
+vi.mock("@/api/peers", () => ({
+  peersApi: {
+    list: () =>
+      Promise.resolve({
+        data: [
+          { id: 7, name: "lucia-laptop", peer_type: "roadwarrior", is_system: false },
+          { id: 8, name: "srv", peer_type: "server", is_system: true },
+        ],
+      }),
+  },
+}));
+
+function renderPage() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter>
+        <AccessPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+const cell = (group: string, network: string) => screen.getByRole("button", { name: `${group} → ${network}` });
+
+beforeEach(() => {
+  Object.values(api).forEach((f) => f.mockReset());
+  api.matrix.mockResolvedValue({ data: MATRIX });
+  api.apply.mockResolvedValue({ data: MATRIX });
+});
+
+describe("Accesos matrix", () => {
+  it("shows each cell's state", async () => {
+    renderPage();
+    expect(await screen.findByRole("button", { name: "Soporte → LAN Planta" })).toHaveTextContent("Permitido");
+    expect(cell("Ventas", "LAN Planta")).toHaveTextContent("Sin regla");
+  });
+
+  it("cycles a cell and tracks only net pending changes", async () => {
+    renderPage();
+    await screen.findByRole("button", { name: "Ventas → LAN Planta" });
+    await userEvent.click(cell("Ventas", "LAN Planta")); // none -> allow
+    expect(cell("Ventas", "LAN Planta")).toHaveTextContent("Permitido");
+    expect(screen.getByText("1 cambio sin aplicar")).toBeInTheDocument();
+    await userEvent.click(cell("Ventas", "LAN Planta")); // allow -> deny
+    await userEvent.click(cell("Ventas", "LAN Planta")); // deny -> none (original)
+    expect(screen.queryByText(/sin aplicar/)).toBeNull();
+  });
+
+  it("reviews the changes in plain language and applies only them", async () => {
+    renderPage();
+    await screen.findByRole("button", { name: "Ventas → LAN Planta" });
+    await userEvent.click(cell("Ventas", "LAN Planta"));
+    await userEvent.click(screen.getByRole("button", { name: "Revisar y aplicar" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Ventas podrá entrar a LAN Planta (2 equipos)");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Aplicar cambios" }));
+    expect(api.apply).toHaveBeenCalledWith([{ group_id: 2, network_id: 10, action: "allow" }]);
+  });
+
+  it("treats 'saved but not applied yet' as saved: clears the draft and reloads", async () => {
+    const saved = { ...MATRIX, cells: [...MATRIX.cells, { group_id: 2, network_id: 10, action: "allow" as const }] };
+    api.apply.mockRejectedValue({ isAxiosError: true, response: { status: 503, data: { saved: true, applied: false } } });
+    renderPage();
+    await screen.findByRole("button", { name: "Ventas → LAN Planta" });
+    await userEvent.click(cell("Ventas", "LAN Planta"));
+    api.matrix.mockResolvedValue({ data: saved });
+    await userEvent.click(screen.getByRole("button", { name: "Revisar y aplicar" }));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Aplicar cambios" }));
+    expect(await screen.findByText(/Se guardó, pero todavía no se aplicó/)).toBeInTheDocument();
+    expect(screen.queryByText(/cambio sin aplicar/)).toBeNull();
+    expect(cell("Ventas", "LAN Planta")).toHaveTextContent("Permitido");
+  });
+
+  it("discards the draft", async () => {
+    renderPage();
+    await screen.findByRole("button", { name: "Soporte → LAN Planta" });
+    await userEvent.click(cell("Soporte", "LAN Planta")); // allow -> deny
+    await userEvent.click(screen.getByRole("button", { name: "Descartar" }));
+    expect(cell("Soporte", "LAN Planta")).toHaveTextContent("Permitido");
+  });
+
+  it("warns when the firewall is off", async () => {
+    api.matrix.mockResolvedValue({ data: { ...MATRIX, firewall_enabled: false } });
+    renderPage();
+    expect(await screen.findByText(/no se está aplicando/)).toBeInTheDocument();
+  });
+});
+
+describe("Probar un acceso", () => {
+  it("answers with the rule that decides", async () => {
+    api.check.mockResolvedValue({ data: { allowed: true, reason: "allowed", network_id: 10, network_name: "LAN Planta", via: ["Grupo Soporte"] } });
+    renderPage();
+    await screen.findByRole("button", { name: "Soporte → LAN Planta" });
+    await userEvent.selectOptions(await screen.findByLabelText("Desde"), "7");
+    await userEvent.type(screen.getByLabelText("Hacia (IP)"), "10.10.10.25");
+    await userEvent.click(screen.getByRole("button", { name: "Probar" }));
+    const result = await screen.findByRole("status");
+    expect(result).toHaveTextContent("Permitido");
+    expect(result).toHaveTextContent("Grupo Soporte");
+    expect(api.check).toHaveBeenCalledWith(7, "10.10.10.25");
+  });
+
+  it("explains an IP outside every network", async () => {
+    api.check.mockResolvedValue({ data: { allowed: false, reason: "no_network", network_id: null, network_name: null, via: [] } });
+    renderPage();
+    await screen.findByRole("button", { name: "Soporte → LAN Planta" });
+    await userEvent.selectOptions(await screen.findByLabelText("Desde"), "7");
+    await userEvent.type(screen.getByLabelText("Hacia (IP)"), "8.8.8.8");
+    await userEvent.click(screen.getByRole("button", { name: "Probar" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("no pertenece a ninguna red");
+  });
+
+  it("rejects an invalid IP without calling the API", async () => {
+    renderPage();
+    await screen.findByRole("button", { name: "Soporte → LAN Planta" });
+    await userEvent.selectOptions(await screen.findByLabelText("Desde"), "7");
+    await userEvent.type(screen.getByLabelText("Hacia (IP)"), "10.10.300.1");
+    await userEvent.click(screen.getByRole("button", { name: "Probar" }));
+    expect(screen.getByText("Escribí una IP válida, por ejemplo 10.10.10.25")).toBeInTheDocument();
+    expect(api.check).not.toHaveBeenCalled();
+  });
+});

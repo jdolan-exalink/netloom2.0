@@ -22,7 +22,7 @@ export const NAV_SECTIONS: NavSection[] = [
   { id: "devices", labelKey: "nav.devices", icon: Laptop, routes: [r("/peers", "peers")] },
   { id: "sites", labelKey: "nav.sites", icon: Building2, routes: [r("/networks", "networks"), r("/routes", "routes")] },
   { id: "people", labelKey: "nav.people", icon: Users, routes: [r("/users", "users"), r("/groups", "groups")] },
-  { id: "access", labelKey: "nav.access", icon: ShieldCheck, routes: [r("/policies", "policies"), r("/ip-groups", "ipGroups")] },
+  { id: "access", labelKey: "nav.access", icon: ShieldCheck, routes: [r("/access", "access"), r("/policies", "policies"), r("/ip-groups", "ipGroups")] },
   { id: "activity", labelKey: "nav.activity", icon: Activity, routes: [r("/logs", "logs")] },
   { id: "settings", labelKey: "nav.settings", icon: Settings, routes: [r("/system", "system")] },
 ];
