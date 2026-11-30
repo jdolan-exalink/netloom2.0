@@ -673,7 +673,7 @@ function DonutGauge({ percent, colorClass, icon }: { percent: number; colorClass
   const CIRC = 251.2;
   const dashOffset = CIRC * (1 - Math.min(100, Math.max(0, percent)) / 100);
   return (
-    <div className="relative w-24 h-24 flex-shrink-0">
+    <div className="relative w-24 h-24 shrink-0">
       <svg className="w-full h-full -rotate-90" viewBox="0 0 96 96">
         <circle cx="48" cy="48" r="40" fill="transparent" strokeWidth="8"
           stroke="currentColor" className="text-surface-container" />

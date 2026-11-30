@@ -399,7 +399,7 @@ export function GroupsPage() {
                       selected ? "bg-primary/10 border border-primary/30" : "hover:bg-muted/50 border border-transparent"
                     }`}
                   >
-                    <div className={`h-4 w-4 rounded border flex items-center justify-center flex-shrink-0 ${selected ? "bg-primary border-primary" : "border-muted-foreground/40"}`}>
+                    <div className={`h-4 w-4 rounded border flex items-center justify-center shrink-0 ${selected ? "bg-primary border-primary" : "border-muted-foreground/40"}`}>
                       {selected && <Check className="h-3 w-3 text-primary-foreground" />}
                     </div>
                     <span className="text-muted-foreground">{peerTypeIcons[p.device_type ?? p.peer_type]}</span>

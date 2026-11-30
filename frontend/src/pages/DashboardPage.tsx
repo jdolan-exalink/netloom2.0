@@ -474,7 +474,7 @@ export function DashboardPage() {
                     {/* Peer name + icon */}
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-lg bg-surface-container-highest border border-outline-variant/10 flex items-center justify-center flex-shrink-0">
+                        <div className="w-8 h-8 rounded-lg bg-surface-container-highest border border-outline-variant/10 flex items-center justify-center shrink-0">
                           <DeviceIcon
                             peerType={p.peer_type}
                             os={p.os}

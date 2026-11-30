@@ -59,12 +59,12 @@ export function Sidebar() {
       {/* ── Logo bar ── */}
       <div
         className={cn(
-          "relative flex items-center h-14 border-b border-outline-variant/10 flex-shrink-0",
+          "relative flex items-center h-14 border-b border-outline-variant/10 shrink-0",
           collapsed ? "justify-center px-0" : "px-4 gap-3"
         )}
       >
         {/* Logo mark */}
-        <div className="w-8 h-8 rounded-lg kinetic-gradient flex items-center justify-center shadow-md flex-shrink-0">
+        <div className="w-8 h-8 rounded-lg kinetic-gradient flex items-center justify-center shadow-md shrink-0">
           <span className="material-symbols-outlined text-white filled"
             style={{ fontSize: 18, fontVariationSettings: "'FILL' 1, 'wght' 500" }}>
             hub
@@ -90,8 +90,8 @@ export function Sidebar() {
           className={cn(
             "p-1 rounded-md text-outline hover:text-on-surface hover:bg-surface-container-high/50 transition-colors",
             collapsed
-              ? "absolute -right-3 top-1/2 -translate-y-1/2 bg-surface-container border border-outline-variant/25 shadow-sm z-10"
-              : "ml-auto flex-shrink-0"
+              ? "absolute -right-3 top-1/2 -translate-y-1/2 bg-surface-container border border-outline-variant/25 shadow-xs z-10"
+              : "ml-auto shrink-0"
           )}
         >
           {collapsed
@@ -125,11 +125,11 @@ export function Sidebar() {
                 <>
                   {/* Active left bar */}
                   {isActive && (
-                    <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 bg-primary-container rounded-r" />
+                    <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 bg-primary-container rounded-r-md" />
                   )}
 
                   <span
-                    className="material-symbols-outlined flex-shrink-0"
+                    className="material-symbols-outlined shrink-0"
                     style={{
                       fontSize: collapsed ? 22 : 20,
                       fontVariationSettings: isActive ? "'FILL' 1" : "'FILL' 0",
@@ -156,10 +156,10 @@ export function Sidebar() {
       </nav>
 
       {/* ── Divider ── */}
-      <div className="mx-3 h-px bg-outline-variant/20 flex-shrink-0" />
+      <div className="mx-3 h-px bg-outline-variant/20 shrink-0" />
 
       {/* ── User section ── */}
-      <div className={cn("flex-shrink-0 p-3", collapsed && "p-2")}>
+      <div className={cn("shrink-0 p-3", collapsed && "p-2")}>
         <div
           className={cn(
             "flex items-center rounded-xl bg-surface-container-high/30 border border-outline-variant/10",
@@ -167,7 +167,7 @@ export function Sidebar() {
           )}
         >
           {/* Avatar */}
-          <div className="w-7 h-7 rounded-lg bg-primary-container flex items-center justify-center text-[11px] font-bold text-on-primary-container flex-shrink-0">
+          <div className="w-7 h-7 rounded-lg bg-primary-container flex items-center justify-center text-[11px] font-bold text-on-primary-container shrink-0">
             {user?.username?.charAt(0).toUpperCase() ?? "A"}
           </div>
 
@@ -187,7 +187,7 @@ export function Sidebar() {
           <button
             onClick={toggleTheme}
             title={theme === "dark" ? "Light mode" : "Dark mode"}
-            className="p-1.5 rounded-md text-outline hover:text-on-surface hover:bg-surface-container-high transition-colors flex-shrink-0"
+            className="p-1.5 rounded-md text-outline hover:text-on-surface hover:bg-surface-container-high transition-colors shrink-0"
           >
             {theme === "dark"
               ? <Sun className="w-3.5 h-3.5" />
@@ -199,7 +199,7 @@ export function Sidebar() {
           <button
             onClick={handleLogout}
             title="Logout"
-            className="p-1.5 rounded-md text-outline hover:text-error hover:bg-error-container/20 transition-colors flex-shrink-0"
+            className="p-1.5 rounded-md text-outline hover:text-error hover:bg-error-container/20 transition-colors shrink-0"
           >
             <LogOut className="w-3.5 h-3.5" />
           </button>

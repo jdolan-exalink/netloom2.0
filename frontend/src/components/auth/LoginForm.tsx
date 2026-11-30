@@ -99,7 +99,7 @@ export function LoginForm() {
 
         {/* Central Login Card */}
         <Card className="glass-panel kinetic-glow border border-outline-variant/15 rounded-xl p-8 relative overflow-hidden">
-          <div className="absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-primary/30 to-transparent" />
+          <div className="absolute top-0 left-0 right-0 h-px bg-linear-to-r from-transparent via-primary/30 to-transparent" />
           <CardHeader className="text-center px-0 pt-0">
             <CardTitle className="font-label text-[10px] uppercase tracking-widest text-outline-variant">
               System Access
@@ -162,7 +162,7 @@ export function LoginForm() {
                     id="username"
                     autoComplete="username"
                     placeholder="Username"
-                    className="w-full bg-surface-container-lowest border border-outline-variant/15 rounded-lg py-3.5 pl-12 pr-4 text-sm font-body text-on-surface placeholder:text-outline-variant focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40 transition-all duration-200"
+                    className="w-full bg-surface-container-lowest border border-outline-variant/15 rounded-lg py-3.5 pl-12 pr-4 text-sm font-body text-on-surface placeholder:text-outline-variant focus:outline-hidden focus:ring-1 focus:ring-primary/40 focus:border-primary/40 transition-all duration-200"
                     {...register("username")}
                   />
                 </div>
@@ -183,7 +183,7 @@ export function LoginForm() {
                     type="password"
                     autoComplete="current-password"
                     placeholder="••••••••"
-                    className="w-full bg-surface-container-lowest border border-outline-variant/15 rounded-lg py-3.5 pl-12 pr-4 text-sm font-body text-on-surface placeholder:text-outline-variant focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40 transition-all duration-200"
+                    className="w-full bg-surface-container-lowest border border-outline-variant/15 rounded-lg py-3.5 pl-12 pr-4 text-sm font-body text-on-surface placeholder:text-outline-variant focus:outline-hidden focus:ring-1 focus:ring-primary/40 focus:border-primary/40 transition-all duration-200"
                     {...register("password")}
                   />
                 </div>

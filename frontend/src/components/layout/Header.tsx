@@ -9,8 +9,8 @@ export function Header({ title }: HeaderProps) {
         <h2 className="font-headline font-semibold text-[15px] text-on-surface leading-none truncate">
           {title}
         </h2>
-        <span className="h-3.5 w-px bg-outline-variant/30 flex-shrink-0" />
-        <span className="font-label text-[10px] uppercase tracking-widest text-outline px-2 py-1 rounded-md bg-surface-container-high/40 border border-outline-variant/15 flex-shrink-0">
+        <span className="h-3.5 w-px bg-outline-variant/30 shrink-0" />
+        <span className="font-label text-[10px] uppercase tracking-widest text-outline px-2 py-1 rounded-md bg-surface-container-high/40 border border-outline-variant/15 shrink-0">
           NODE‑01
         </span>
       </div>
