@@ -1,6 +1,6 @@
 # NetLoom 2.0 — Rediseño de UI/UX
 
-Estado: propuesta para aprobación · 2026-11-30 · Maqueta: https://claude.ai/artifact/2BFrHuren1YCwYpJ7EwBTV (privada de Juan)
+Estado: aprobado por Juan (con Tailwind 4 y puertos diferidos) · 2026-11-30 · Maqueta: https://claude.ai/artifact/2BFrHuren1YCwYpJ7EwBTV (privada de Juan)
 
 ## 1. Intención
 
@@ -42,7 +42,7 @@ Juan pidió un enfoque "más parecido a Netmaker, con mapas automáticos, más f
 
 ## 3. Restricciones
 
-- Base de código: FastAPI + SQLite + React 19 / Vite / Tailwind 3 / Radix (shadcn) / TanStack Query / lucide-react (ya instalado).
+- Base de código: FastAPI + SQLite + React 19 / Vite / Tailwind 3 (se migra a 4 en la fase 1) / Radix (shadcn) / TanStack Query / lucide-react (ya instalado).
 - Un solo contenedor; la SPA la sirve FastAPI.
 - La API de administración actual (`/api/v1/...`) sigue siendo usada por la UI; los clientes gestionados usan la API de clientes (HTTPS 7772), que no cambia.
 - Accesibilidad: WCAG 2.2 AA como objetivo (contraste, teclado, objetivos táctiles ≥44 px).
@@ -61,8 +61,8 @@ Juan aprobó la dirección de la maqueta y React Flow ("vamos por acá").
 ### Tokens de estilo
 | Opción | Decisión |
 |---|---|
-| Migrar a Tailwind 4 con `@theme` como OpenVMS | Descartada por ahora: cambio de toolchain grande sin valor para el usuario |
-| **Variables CSS con los mismos nombres de rol que OpenVMS (`--md-*`) + mapeo en `tailwind.config` (Tailwind 3)** — elegido | Paridad visual exacta, temas por `data-theme`, migración a TW4 trivial después |
+| **Migrar a Tailwind 4 con `@theme` y `@custom-variant`, igual que OpenVMS** — elegido por Juan | Paridad total con OpenVMS (mismo `index.css` de tokens, mismas utilidades `bg-surface`, `text-on-surface-variant`, `rounded-m3-2xl`), permite reutilizar patrones de OpenVMS tal cual |
+| Variables CSS + Tailwind 3 | Descartada: menos riesgo, pero obliga a traducir cada patrón de OpenVMS |
 
 ## 5. Diseño
 
@@ -84,7 +84,7 @@ Juan aprobó la dirección de la maqueta y React Flow ("vamos por acá").
 | Ajustes | System, dividido en secciones: Servidor, Seguridad y certificados, Active Directory, DNS de clientes, Copias de seguridad, Acerca de |
 
 ### 5.2 Tokens
-Copiar de OpenVMS (`apps/web/src/index.css`): los roles `--md-surface-dim…--md-scrim`, `--md-primary`, `--md-success/warning/danger`, y los tres temas (`ristretto` por defecto, `dracula`, `light`). Tipografía: Manrope (via `@fontsource-variable/manrope`, sin CDN) + IBM Plex Mono para IP, CIDR, claves y revisiones. Radios: 4/8/12/16/28/36. Íconos: lucide-react (reemplaza Material Symbols por CDN).
+Tailwind 4 (`@tailwindcss/vite`), configurado en CSS como OpenVMS: copiar de OpenVMS (`apps/web/src/index.css`) el bloque `@theme`, el `@custom-variant light` y los roles `--md-surface-dim…--md-scrim`, `--md-primary`, `--md-success/warning/danger`, y los tres temas (`ristretto` por defecto, `dracula`, `light`). Tipografía: Manrope (via `@fontsource-variable/manrope`, sin CDN) + IBM Plex Mono para IP, CIDR, claves y revisiones. Radios: 4/8/12/16/28/36. Íconos: lucide-react (reemplaza Material Symbols por CDN).
 
 ### 5.3 Pantallas
 
@@ -117,11 +117,11 @@ Copiar de OpenVMS (`apps/web/src/index.css`): los roles `--md-surface-dim…--md
 `react-i18next`, español por defecto, inglés completo. Glosario fijo (en código y en UI): peer → **equipo**; branch office → **sitio**; network LAN → **red del sitio**; policy → **regla**; IP group → **recurso**; allow/deny → **permitido/bloqueado**.
 
 ## 6. Decisiones abiertas que quedan fuera de esta etapa
-- **Reglas por puerto/protocolo** ("Algunos puertos" en la maqueta): requiere modelo nuevo y soporte en el firewall (`iptables` NETLOOM-FWD). Propuesta: fase siguiente; hasta entonces la matriz solo ofrece Permitido/Bloqueado y la opción no se muestra.
+- **Reglas por puerto/protocolo** ("Algunos puertos" en la maqueta): requiere modelo nuevo y soporte en el firewall (`iptables` NETLOOM-FWD). Decidido con Juan: queda para más adelante (roadmap); hasta entonces la matriz solo ofrece Permitido/Bloqueado y la opción no se muestra.
 - **Excepciones por usuario/equipo** (`UserNetworkAccess`, `PeerNetworkAccess`): se ven en el detalle del equipo/persona y se editan ahí, no en la matriz.
 
 ## 7. Plan por fases (alto nivel)
-1. **Fundaciones**: tokens/temas, fuentes locales, lucide, shell (riel + contexto + hoja), i18n con glosario, menú de usuario. Las páginas viejas siguen funcionando dentro del shell nuevo.
+1. **Fundaciones**: migración a Tailwind 4 (sin `tailwind.config.js`, `@tailwindcss/vite`, revisar utilidades renombradas en los componentes `ui/`), tokens/temas, fuentes locales, lucide, shell (riel + contexto + hoja), i18n con glosario, menú de usuario. Las páginas viejas siguen funcionando dentro del shell nuevo.
 2. **Equipos** (tabla + detalle con tres estados).
 3. **Mapa** (endpoint `topology`, React Flow + ELK, resaltado por grupo).
 4. **Accesos** (matriz con borrador + revisar y aplicar, reglas, recursos, probar acceso).
