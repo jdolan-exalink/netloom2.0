@@ -12,9 +12,19 @@
     <!-- Material Symbols -->
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
     <script>
-      // Prevent flash of unstyled content
-      const theme = localStorage.getItem("netloom-theme") || "dark";
-      document.documentElement.classList.add(theme);
+      // Apply the theme before first paint. Mirrors resolveInitialTheme() in src/lib/theme.ts.
+      (function () {
+        var ids = ["ristretto", "dracula", "light"];
+        var t = "ristretto";
+        try {
+          var s = localStorage.getItem("netloom.theme");
+          var legacy = localStorage.getItem("netloom-theme");
+          if (s) t = ids.indexOf(s) >= 0 ? s : "ristretto";
+          else if (legacy) t = legacy === "light" ? "light" : "ristretto";
+          else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) t = "light";
+        } catch (e) {}
+        document.documentElement.dataset.theme = t;
+      })();
     </script>
   </head>
   <body>

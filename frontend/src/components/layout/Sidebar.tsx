@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { versionApi } from "@/api/version";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSidebar } from "@/contexts/SidebarContext";
-import { useTheme } from "@/contexts/ThemeContext";
 import {
   ChevronLeft,
   ChevronRight,
@@ -28,7 +27,6 @@ const navItems = [
 
 export function Sidebar() {
   const { user, logout } = useAuth();
-  const { theme, toggleTheme } = useTheme();
   const { collapsed, toggle } = useSidebar();
   const navigate = useNavigate();
 
@@ -182,18 +180,6 @@ export function Sidebar() {
               </p>
             </div>
           )}
-
-          {/* Theme toggle */}
-          <button
-            onClick={toggleTheme}
-            title={theme === "dark" ? "Light mode" : "Dark mode"}
-            className="p-1.5 rounded-md text-outline hover:text-on-surface hover:bg-surface-container-high transition-colors shrink-0"
-          >
-            {theme === "dark"
-              ? <Sun className="w-3.5 h-3.5" />
-              : <Moon className="w-3.5 h-3.5" />
-            }
-          </button>
 
           {/* Logout */}
           <button

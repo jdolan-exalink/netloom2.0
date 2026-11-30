@@ -5,7 +5,7 @@ import { systemApi, type ServerConfigUpdate, type ADConfigUpdate, type ADGroupMa
 import { speedTestApi } from "@/api/speedtest";
 import { groupsApi } from "@/api/networks";
 import { authApi } from "@/api/auth";
-import { useTheme } from "@/contexts/ThemeContext";
+import { ThemePicker } from "@/components/ui/theme-picker";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1180,7 +1180,6 @@ function SpeedTestTab() {
 
 export function SystemPage() {
   const qc = useQueryClient();
-  const { theme, toggleTheme } = useTheme();
   const [activeTab, setActiveTab] = useState<"monitor" | "general" | "ad" | "test">("monitor");
 
   const normalizeServerConfigUpdate = (data: ServerConfigUpdate): ServerConfigUpdate => ({
@@ -1644,46 +1643,10 @@ export function SystemPage() {
                 />
               </div>
 
-              {/* Theme Toggle */}
+              {/* Theme */}
               <div className="flex items-center gap-4">
-                <span className="text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Theme</span>
-                <div className="flex bg-surface-container rounded-full p-1">
-                  <button
-                    type="button"
-                    onClick={() => theme !== "light" && toggleTheme()}
-                    className={cn(
-                      "flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold transition-all",
-                      theme === "light" ? "bg-surface-container-high text-on-surface" : "text-on-surface-variant"
-                    )}
-                  >
-                    <span
-                      className="material-symbols-outlined text-base"
-                      style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}
-                    >
-                      light_mode
-                    </span>
-                    Light
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => theme !== "dark" && toggleTheme()}
-                    className={cn(
-                      "flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold transition-all",
-                      theme === "dark" ? "bg-surface-container-high text-on-surface" : "text-on-surface-variant"
-                    )}
-                  >
-                    <span
-                      className="material-symbols-outlined text-base"
-                      style={{
-                        fontVariationSettings:
-                          theme === "dark" ? "'FILL' 1, 'wght' 400" : "'FILL' 0, 'wght' 300",
-                      }}
-                    >
-                      dark_mode
-                    </span>
-                    Dark
-                  </button>
-                </div>
+                <span className="text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Tema</span>
+                <ThemePicker className="w-full max-w-sm" />
               </div>
 
               {/* Save */}

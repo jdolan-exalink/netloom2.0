@@ -1,37 +1,23 @@
-import { createContext, useContext, useEffect, useState } from "react";
-
-type Theme = "dark" | "light";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { applyTheme, resolveInitialTheme, type ThemeId } from "@/lib/theme";
 
 interface ThemeContextValue {
-  theme: Theme;
-  toggleTheme: () => void;
+  theme: ThemeId;
+  setTheme: (id: ThemeId) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setTheme] = useState<Theme>(() => {
-    const stored = localStorage.getItem("netloom-theme");
-    if (stored === "light" || stored === "dark") return stored;
-    return "dark"; // Default to dark
-  });
+  const [theme, setThemeState] = useState<ThemeId>(resolveInitialTheme);
 
   useEffect(() => {
-    const root = document.documentElement;
-    root.classList.remove("light", "dark");
-    root.classList.add(theme);
-    localStorage.setItem("netloom-theme", theme);
+    applyTheme(theme);
   }, [theme]);
 
-  const toggleTheme = () => {
-    setTheme((prev) => (prev === "dark" ? "light" : "dark"));
-  };
+  const setTheme = useCallback((id: ThemeId) => setThemeState(id), []);
 
-  return (
-    <ThemeContext.Provider value={{ theme, toggleTheme }}>
-      {children}
-    </ThemeContext.Provider>
-  );
+  return <ThemeContext.Provider value={{ theme, setTheme }}>{children}</ThemeContext.Provider>;
 }
 
 export function useTheme() {
