@@ -132,5 +132,54 @@
       "save": "Save",
       "none": "No groups created yet."
     }
+  },
+  "map": {
+    "title": "Network map",
+    "subtitle": "Drawn automatically from your sites, devices and access rules. Click a node to see what it reaches and why.",
+    "addDevice": "Add device",
+    "summary": "Summary",
+    "devicesOnline": "Devices connected",
+    "sitesOnline": "Sites online",
+    "pending": "Changes not applied",
+    "firewall": "Firewall",
+    "firewallOn": "On",
+    "firewallOff": "Off",
+    "firewallOffBanner": "Firewall disabled: every device reaches every network. Turn it on in Settings so Access rules are enforced.",
+    "groupsLabel": "Show access for",
+    "allGroups": "All",
+    "empty": "No devices or sites yet. Add the first one and the map draws itself.",
+    "loading": "Drawing the map…",
+    "error": "The map could not be loaded.",
+    "legend": {
+      "up": "Connected",
+      "down": "Disconnected",
+      "pending": "Changes not applied",
+      "off": "Suspended"
+    },
+    "traffic": "Traffic and statistics",
+    "detail": {
+      "label": "{{name}} details",
+      "server": "Server",
+      "site": "Site",
+      "lan": "Site network",
+      "device": "Device",
+      "group": "Group",
+      "reaches": "Can reach",
+      "whoEnters": "Who can get in",
+      "nothing": "Nothing: blocked by default.",
+      "via": "Via {{reasons}}",
+      "viaGroup": "Group {{name}}",
+      "open": "Open in Devices",
+      "access": "Edit access",
+      "state": {
+        "up": "Connected",
+        "down": "Disconnected",
+        "pending": "Changes not applied",
+        "off": "Suspended"
+      },
+      "endpoint": "Public address",
+      "devices": "Devices",
+      "sites": "Sites"
+    }
   }
 }

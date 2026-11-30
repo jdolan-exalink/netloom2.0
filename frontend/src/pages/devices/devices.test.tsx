@@ -45,11 +45,11 @@ vi.mock("@/api/networks", () => ({
 }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { username: "admin", is_admin: true } }) }));
 
-function renderPage() {
+function renderPage(url = "/peers") {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[url]}>
         <DevicesPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -140,5 +140,12 @@ describe("Equipo detail", () => {
     expect(api.regenerateKeys).not.toHaveBeenCalled();
     await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Regenerar claves" }));
     expect(api.regenerateKeys).toHaveBeenCalledWith(2);
+  });
+});
+
+describe("deep link from the map", () => {
+  it("opens the device given in ?id=", async () => {
+    renderPage("/peers?id=3");
+    expect(await screen.findByRole("region", { name: "Detalle de pedro-movil" })).toBeInTheDocument();
   });
 });

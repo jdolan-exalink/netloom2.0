@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router-dom";
 import { groupsApi } from "@/api/networks";
 import { peersApi } from "@/api/peers";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -80,7 +81,12 @@ export function DevicesPage() {
   const now = useNow();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<DeviceFilter>("all");
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [params] = useSearchParams();
+  // `?id=` comes from the map's "Ver en Equipos" link.
+  const [selectedId, setSelectedId] = useState<number | null>(() => {
+    const id = Number(params.get("id"));
+    return Number.isInteger(id) && id > 0 ? id : null;
+  });
   const [dialog, setDialog] = useState<DeviceDialog>(null);
   const [wizard, setWizard] = useState<"roadwarrior" | "branch_office" | null>(null);
   const [addOpen, setAddOpen] = useState(false);

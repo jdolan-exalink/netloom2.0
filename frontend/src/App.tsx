@@ -8,7 +8,7 @@ import { LoginForm } from "@/components/auth/LoginForm";
 import { ChangePasswordForm } from "@/components/auth/ChangePasswordForm";
 import { OnboardingWizard } from "@/components/auth/OnboardingWizard";
 import { IpGroupsPage } from "@/pages/IpGroupsPage";
-import { DashboardPage } from "@/pages/DashboardPage";
+import { MapPage } from "@/pages/map/MapPage";
 import { DevicesPage } from "@/pages/devices/DevicesPage";
 import { RoutesPage } from "@/pages/RoutesPage";
 import { NetworksPage } from "@/pages/NetworksPage";
@@ -64,7 +64,7 @@ export default function App() {
                 </RequireAuth>
               }
             >
-              <Route path="/" element={<DashboardPage />} />
+              <Route path="/" element={<MapPage />} />
               <Route path="/peers" element={<DevicesPage />} />
               <Route path="/networks" element={<NetworksPage />} />
               <Route path="/routes" element={<RoutesPage />} />
