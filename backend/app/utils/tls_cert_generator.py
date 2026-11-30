@@ -3,6 +3,7 @@ Utility for generating self-signed TLS certificates.
 Used when TLS is enabled but no certificates exist.
 """
 import datetime
+import ipaddress
 import os
 from pathlib import Path
 
@@ -10,6 +11,37 @@ from cryptography import x509
 from cryptography.x509.oid import NameOID
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+
+
+def build_san_list(common_name: str, extra_sans: list[str] | None = None) -> list[x509.GeneralName]:
+    """Build a de-duplicated SAN list: CN, localhost, 127.0.0.1 and any extra names/IPs.
+
+    Each entry in ``extra_sans`` may be a hostname or an IP address (v4/v6).
+    Empty entries and ``host:port`` suffixes are ignored/stripped.
+    """
+    names: list[x509.GeneralName] = []
+    seen: set[str] = set()
+
+    def add(value: str) -> None:
+        value = value.strip()
+        if not value:
+            return
+        # Strip an optional :port suffix for hostnames / IPv4 (not for bare IPv6)
+        if value.count(":") == 1:
+            value = value.split(":", 1)[0]
+        value = value.strip("[]")
+        key = value.lower()
+        if key in seen:
+            return
+        seen.add(key)
+        try:
+            names.append(x509.IPAddress(ipaddress.ip_address(value)))
+        except ValueError:
+            names.append(x509.DNSName(value))
+
+    for v in [common_name, "localhost", "127.0.0.1", *(extra_sans or [])]:
+        add(v)
+    return names
 
 
 def generate_self_signed_cert(
@@ -21,6 +53,7 @@ def generate_self_signed_cert(
     organization: str = "NetLoom",
     common_name: str = "netloom.local",
     days_valid: int = 3650,
+    extra_sans: list[str] | None = None,
 ) -> tuple[str, str]:
     """
     Generate a self-signed TLS certificate and private key.
@@ -34,6 +67,7 @@ def generate_self_signed_cert(
         organization: Organization name (O)
         common_name: Common name (CN)
         days_valid: Number of days the certificate is valid
+        extra_sans: Additional hostnames/IPs to include as Subject Alternative Names
         
     Returns:
         Tuple of (cert_path, key_path)
@@ -69,11 +103,7 @@ def generate_self_signed_cert(
             datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=days_valid)
         )
         .add_extension(
-            x509.SubjectAlternativeName([
-                x509.DNSName(common_name),
-                x509.DNSName("localhost"),
-                x509.IPAddress(__import__("ipaddress").ip_address("127.0.0.1")),
-            ]),
+            x509.SubjectAlternativeName(build_san_list(common_name, extra_sans)),
             critical=False,
         )
         .sign(private_key, hashes.SHA256())
@@ -107,6 +137,7 @@ def ensure_certificates_exist(
     organization: str = "NetLoom",
     common_name: str = "netloom.local",
     days_valid: int = 3650,
+    extra_sans: list[str] | None = None,
 ) -> tuple[str, str]:
     """
     Ensure TLS certificates exist. Generate them if they don't.
@@ -137,6 +168,7 @@ def ensure_certificates_exist(
             organization=organization,
             common_name=common_name,
             days_valid=days_valid,
+            extra_sans=extra_sans,
         )
     else:
         print(f"==> TLS certificates found at {cert_path} and {key_path}")

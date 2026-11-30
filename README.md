@@ -47,8 +47,8 @@ docker compose up -d
 | 51820 | UDP | WireGuard VPN |
 | 7777 | TCP | Web dashboard (HTTP) |
 | 7776 | TCP | Web dashboard (HTTPS) |
-| 7771 | TCP | Client sync API (HTTP) |
-| 7772 | TCP | Client sync API (HTTPS) |
+| 7772 | TCP | Client sync API (HTTPS, self-signed by default) |
+| 7771 | TCP | Legacy client API (HTTP) — **disabled by default**, only for migrating 1.x clients |
 
 ---
 
@@ -58,8 +58,8 @@ Managed peers connect to a **dedicated API port**, separate from the admin dashb
 
 | Protocol | Port | Base URL |
 |----------|------|----------|
-| HTTP | 7771 | `http://<server>:7771/api/v1/client/` |
 | HTTPS | 7772 | `https://<server>:7772/api/v1/client/` |
+| HTTP (legacy, off by default) | 7771 | `http://<server>:7771/api/v1/client/` |
 
 **Key endpoints:**
 - `POST /api/v1/client/login` — Authenticate and receive JWT tokens
@@ -69,7 +69,9 @@ Managed peers connect to a **dedicated API port**, separate from the admin dashb
 
 The client API has no web UI, no docs endpoints, and no admin routes — it's a clean API surface for managed peers only.
 
-**Recommended:** Use HTTPS (port 7772) for production. The self-signed certificate is auto-generated. Clients should pin the certificate fingerprint or use `--insecure`/`verify=False` during development.
+Since NetLoom 2.0 the client API is served **only over HTTPS on 7772** by default. A self-signed certificate is auto-generated in `./certs` on first start; its SANs include `NETLOOM_SERVER_ENDPOINT` (plus `NETLOOM_TLS_EXTRA_SANS`), so clients can validate the hostname/IP. Clients should **pin the certificate fingerprint** (`openssl x509 -in certs/server.crt -noout -fingerprint -sha256`) rather than disable verification. Set `NETLOOM_CLIENT_API_HTTP_ENABLED=true` only temporarily to keep 1.x clients on HTTP 7771 while they migrate.
+
+> Existing installs: a certificate already present in `./certs` is reused. Delete `certs/server.crt` and `certs/server.key` to regenerate it with the new SANs.
 
 ---
 
@@ -87,14 +89,16 @@ Key environment variables (see `.env` for the full list):
 | `NETLOOM_SERVER_PORT` | `51820` | WireGuard listen port |
 | `NETLOOM_SUBNET` | `100.169.0.0/16` | VPN subnet (server takes first host IP) |
 | `NETLOOM_HTTP_PORT` | `7777` | Dashboard HTTP port |
-| `NETLOOM_CLIENT_API_PORT` | `7771` | Client sync API port (HTTP) |
 | `NETLOOM_CLIENT_API_TLS_PORT` | `7772` | Client sync API port (HTTPS) |
+| `NETLOOM_CLIENT_API_HTTP_ENABLED` | `false` | Also serve the legacy HTTP client API |
+| `NETLOOM_CLIENT_API_PORT` | `7771` | Legacy client API port (HTTP), if enabled |
 
 ### TLS/HTTPS Settings
 
 | Variable | Default | Description |
 |---|---|---|
-| `NETLOOM_TLS_ENABLED` | `false` | Enable HTTPS server |
+| `NETLOOM_TLS_ENABLED` | `true` | Enable HTTPS (client API 7772 + dashboard 7776) |
+| `NETLOOM_TLS_EXTRA_SANS` | _(empty)_ | Extra comma-separated hostnames/IPs for the self-signed cert |
 | `NETLOOM_TLS_PORT` | `7776` | HTTPS listen port |
 | `NETLOOM_TLS_AUTO_GENERATE` | `true` | Auto-generate self-signed certificate |
 | `NETLOOM_TLS_CERT_DAYS` | `3650` | Certificate validity (days) |

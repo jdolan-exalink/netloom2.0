@@ -337,7 +337,7 @@ def client_login(
         key="client_access_token",
         value=access_token,
         httponly=True,
-        secure=settings.tls_enabled,
+        secure=request.url.scheme == "https",
         samesite="lax",
         max_age=60 * settings.access_token_expire_minutes,
     )
