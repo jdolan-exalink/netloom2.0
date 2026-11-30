@@ -22,11 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { formatHandshake, formatBytes } from "@/lib/utils";
-import {
-  Plus, Download, QrCode, RotateCcw, Trash2,
-  Laptop, Smartphone, Router, Server, ChevronLeft, ChevronRight,
-  Building2, User, Monitor, Apple,
-} from "lucide-react";
+import { Apple, Building2, ChevronLeft, ChevronRight, Download, Laptop, Monitor, Pencil, Plus, QrCode, RotateCcw, Router, Server, Smartphone, Trash2, User, Users } from "lucide-react";
 import type { Peer } from "@/types/peer";
 
 type PeerConfigFormat = "standard" | "mikrotik";
@@ -454,7 +450,7 @@ export function PeersPage() {
                         title="Edit peer"
                         onClick={() => setEditPeer(p)}
                       >
-                        <span className="material-symbols-outlined text-[18px]">edit</span>
+                        <Pencil className="size-[18px] " aria-hidden />
                       </Button>
                       <Button
                         variant="ghost"
@@ -465,7 +461,7 @@ export function PeersPage() {
                           setSelectedGroupIds(p.group_ids || []);
                         }}
                       >
-                        <span className="material-symbols-outlined text-[18px]">group</span>
+                        <Users className="size-[18px] " aria-hidden />
                       </Button>
                       {!p.is_system && (
                         <>

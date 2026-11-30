@@ -1,0 +1,47 @@
+{
+  "nav": {
+    "label": "Main navigation",
+    "map": "Map",
+    "devices": "Devices",
+    "sites": "Sites",
+    "people": "People",
+    "access": "Access",
+    "activity": "Activity",
+    "settings": "Settings",
+    "sub": {
+      "dashboard": "Overview",
+      "peers": "Devices",
+      "networks": "Site networks",
+      "routes": "Routes",
+      "users": "Users",
+      "groups": "Groups",
+      "policies": "Rules",
+      "ipGroups": "Resources",
+      "logs": "Logs",
+      "system": "System settings"
+    },
+    "context": "{{section}} sections",
+    "collapse": "Hide panel",
+    "expand": "Show panel"
+  },
+  "user": {
+    "menu": "User menu",
+    "admin": "Administrator",
+    "theme": "Theme",
+    "language": "Language",
+    "changePassword": "Change password",
+    "logout": "Log out"
+  },
+  "theme": {
+    "ristretto": "Ristretto",
+    "dracula": "Dracula",
+    "light": "Light"
+  },
+  "language": {
+    "es": "Español",
+    "en": "English"
+  },
+  "common": {
+    "skipToContent": "Skip to content"
+  }
+}

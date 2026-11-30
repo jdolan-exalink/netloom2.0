@@ -17,7 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Copy, Check, KeyRound, Users, FolderSync, Link, Plus, X, RefreshCw, Trash2, Search, Zap, Gauge, ArrowDownToLine, ArrowUpToLine, Clock } from "lucide-react";
+import { ArrowDownToLine, ArrowUpToLine, Check, Clock, CloudUpload, Copy, Cpu, Download, FolderSync, Gauge, HardDrive, KeyRound, Link, MemoryStick, Plus, RefreshCw, Search, SlidersHorizontal, Trash2, TriangleAlert, Upload, Users, X, Zap, type LucideIcon } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -669,7 +669,7 @@ function ConfirmDialog({
 
 // ─── Donut gauge ──────────────────────────────────────────────────────────────
 
-function DonutGauge({ percent, colorClass, icon }: { percent: number; colorClass: string; icon: string }) {
+function DonutGauge({ percent, colorClass, icon: Icon }: { percent: number; colorClass: string; icon: LucideIcon }) {
   const CIRC = 251.2;
   const dashOffset = CIRC * (1 - Math.min(100, Math.max(0, percent)) / 100);
   return (
@@ -683,12 +683,7 @@ function DonutGauge({ percent, colorClass, icon }: { percent: number; colorClass
           className={`transition-all duration-700 ${colorClass}`} />
       </svg>
       <div className="absolute inset-0 flex items-center justify-center">
-        <span
-          className={`material-symbols-outlined text-3xl ${colorClass}`}
-          style={{ fontVariationSettings: "'FILL' 1, 'wght' 400" }}
-        >
-          {icon}
-        </span>
+        <Icon className={`size-8 ${colorClass}`} aria-hidden />
       </div>
     </div>
   );
@@ -1407,7 +1402,7 @@ export function SystemPage() {
               <DonutGauge
                 percent={metrics?.cpu_percent ?? 0}
                 colorClass="text-secondary"
-                icon="developer_board"
+                icon={Cpu}
               />
             </div>
 
@@ -1427,7 +1422,7 @@ export function SystemPage() {
                 </div>
                 <Sparkline data={ramHistory} colorClass="bg-primary" />
               </div>
-              <DonutGauge percent={metrics?.ram_percent ?? 0} colorClass="text-primary" icon="memory" />
+              <DonutGauge percent={metrics?.ram_percent ?? 0} colorClass="text-primary" icon={MemoryStick} />
             </div>
 
             {/* Disk card */}
@@ -1449,7 +1444,7 @@ export function SystemPage() {
               <DonutGauge
                 percent={metrics?.disk_percent ?? 0}
                 colorClass="text-tertiary"
-                icon="storage"
+                icon={HardDrive}
               />
             </div>
           </div>
@@ -1462,9 +1457,7 @@ export function SystemPage() {
           <section className="bg-surface-container rounded-xl p-8 border border-outline-variant/10">
             <header className="mb-7">
               <h3 className="text-xl font-bold text-on-surface flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>
-                  tune
-                </span>
+                <SlidersHorizontal className="text-primary " aria-hidden />
                 General Settings
               </h3>
             </header>
@@ -1668,9 +1661,7 @@ export function SystemPage() {
           <section className="bg-surface-container rounded-xl p-8 border border-outline-variant/10">
             <header className="mb-6">
               <h3 className="text-xl font-bold text-on-surface flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>
-                  cloud_upload
-                </span>
+                <CloudUpload className="text-primary " aria-hidden />
                 Backup &amp; Restore
               </h3>
             </header>
@@ -1679,9 +1670,7 @@ export function SystemPage() {
               {/* Download Backup */}
               <div className="text-center">
                 <div className="bg-surface-container-high rounded-xl p-6 mb-4">
-                  <span className="material-symbols-outlined text-4xl text-primary" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>
-                    download
-                  </span>
+                  <Download className="size-9 text-primary " aria-hidden />
                 </div>
                 <h4 className="font-bold text-on-surface mb-2">Download Backup</h4>
                 <p className="text-sm text-on-surface-variant mb-4">Export database and .env</p>
@@ -1693,9 +1682,7 @@ export function SystemPage() {
               {/* Restore Backup */}
               <div className="text-center">
                 <div className="bg-surface-container-high rounded-xl p-6 mb-4">
-                  <span className="material-symbols-outlined text-4xl text-tertiary" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>
-                    upload
-                  </span>
+                  <Upload className="size-9 text-tertiary " aria-hidden />
                 </div>
                 <h4 className="font-bold text-on-surface mb-2">Restore Backup</h4>
                 <p className="text-sm text-on-surface-variant mb-4">Upload a backup file</p>
@@ -1731,9 +1718,7 @@ export function SystemPage() {
             <div className="mt-8 pt-6 border-t border-outline-variant/20">
               <div className="flex items-center justify-between p-4 bg-tertiary/10 rounded-xl">
                 <div className="flex items-center gap-3">
-                  <span className="material-symbols-outlined text-tertiary" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>
-                    warning
-                  </span>
+                  <TriangleAlert className="text-tertiary " aria-hidden />
                   <div>
                     <p className="text-xs font-bold text-tertiary uppercase tracking-wide">Advanced Action</p>
                     <p className="text-[10px] text-tertiary/80 leading-tight">Disconnects all peers briefly</p>
@@ -1757,9 +1742,7 @@ export function SystemPage() {
           <section className="bg-surface-container rounded-xl p-8 border border-outline-variant/10">
             <header className="mb-6">
               <h3 className="text-xl font-bold text-on-surface flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary" style={{ fontVariationSettings: "'FILL' 0, 'wght' 300" }}>
-                  refresh
-                </span>
+                <RefreshCw className="text-primary " aria-hidden />
                 Reset Setup Wizard
               </h3>
             </header>

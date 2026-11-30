@@ -1,3 +1,4 @@
+import { CircleUser, Globe, Lock, Network, Shield } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -86,7 +87,7 @@ export function LoginForm() {
         <div className="text-center mb-10">
           <div className="inline-flex items-center justify-center mb-4">
             <div className="w-16 h-16 rounded-xl kinetic-gradient flex items-center justify-center shadow-lg shadow-primary-container/20">
-              <span className="material-symbols-outlined text-on-primary-container filled text-4xl">hub</span>
+              <Network className="text-on-primary-container filled size-9 " aria-hidden />
             </div>
           </div>
           <h1 className="font-headline font-black text-4xl tracking-tighter text-on-surface">
@@ -156,7 +157,7 @@ export function LoginForm() {
                 </Label>
                 <div className="relative group">
                   <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none text-outline-variant group-focus-within:text-primary transition-colors">
-                    <span className="material-symbols-outlined text-xl">account_circle</span>
+                    <CircleUser className="size-5 " aria-hidden />
                   </div>
                   <Input
                     id="username"
@@ -176,7 +177,7 @@ export function LoginForm() {
                 </Label>
                 <div className="relative group">
                   <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none text-outline-variant group-focus-within:text-primary transition-colors">
-                    <span className="material-symbols-outlined text-xl">lock</span>
+                    <Lock className="size-5 " aria-hidden />
                   </div>
                   <Input
                     id="password"
@@ -218,11 +219,11 @@ export function LoginForm() {
         {/* Auxiliary Links */}
         <div className="mt-8 flex justify-center gap-8">
           <div className="flex items-center gap-2 text-outline-variant hover:text-outline transition-colors cursor-pointer">
-            <span className="material-symbols-outlined text-lg">shield</span>
+            <Shield className="size-[18px] " aria-hidden />
             <span className="font-label text-[10px] uppercase tracking-widest">Global Security</span>
           </div>
           <div className="flex items-center gap-2 text-outline-variant hover:text-outline transition-colors cursor-pointer">
-            <span className="material-symbols-outlined text-lg">language</span>
+            <Globe className="size-[18px] " aria-hidden />
             <span className="font-label text-[10px] uppercase tracking-widest">Network Status</span>
           </div>
         </div>

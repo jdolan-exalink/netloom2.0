@@ -1,0 +1,47 @@
+{
+  "nav": {
+    "label": "Navegación principal",
+    "map": "Mapa",
+    "devices": "Equipos",
+    "sites": "Sitios",
+    "people": "Personas",
+    "access": "Accesos",
+    "activity": "Actividad",
+    "settings": "Ajustes",
+    "sub": {
+      "dashboard": "Resumen",
+      "peers": "Equipos",
+      "networks": "Redes de los sitios",
+      "routes": "Rutas",
+      "users": "Usuarios",
+      "groups": "Grupos",
+      "policies": "Reglas",
+      "ipGroups": "Recursos",
+      "logs": "Registros",
+      "system": "Ajustes del sistema"
+    },
+    "context": "Secciones de {{section}}",
+    "collapse": "Ocultar panel",
+    "expand": "Mostrar panel"
+  },
+  "user": {
+    "menu": "Menú de usuario",
+    "admin": "Administrador",
+    "theme": "Tema",
+    "language": "Idioma",
+    "changePassword": "Cambiar contraseña",
+    "logout": "Cerrar sesión"
+  },
+  "theme": {
+    "ristretto": "Ristretto",
+    "dracula": "Dracula",
+    "light": "Claro"
+  },
+  "language": {
+    "es": "Español",
+    "en": "English"
+  },
+  "common": {
+    "skipToContent": "Saltar al contenido"
+  }
+}

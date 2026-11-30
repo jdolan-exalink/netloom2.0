@@ -4,13 +4,9 @@ import { useQuery } from "@tanstack/react-query";
 import { versionApi } from "@/api/version";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSidebar } from "@/contexts/SidebarContext";
-import {
-  ChevronLeft,
-  ChevronRight,
-  Sun,
-  Moon,
-  LogOut,
-} from "lucide-react";
+import { Building2, ChevronLeft, ChevronRight, LayoutDashboard, LogOut, Network, Route, ScrollText, Server, Settings, ShieldCheck, Users, UsersRound, type LucideIcon } from "lucide-react";
+
+const NAV_ICONS: Record<string, LucideIcon> = { dashboard: LayoutDashboard, hub: Network, lan: Building2, route: Route, dns: Server, people: Users, group: UsersRound, policy: ShieldCheck, receipt_long: ScrollText, settings: Settings };
 
 const navItems = [
   { to: "/", label: "Dashboard", icon: "dashboard", end: true },
@@ -63,10 +59,7 @@ export function Sidebar() {
       >
         {/* Logo mark */}
         <div className="w-8 h-8 rounded-lg kinetic-gradient flex items-center justify-center shadow-md shrink-0">
-          <span className="material-symbols-outlined text-white filled"
-            style={{ fontSize: 18, fontVariationSettings: "'FILL' 1, 'wght' 500" }}>
-            hub
-          </span>
+          <Network className="size-[18px] text-white" aria-hidden />
         </div>
 
         {/* Wordmark (hidden when collapsed) */}
@@ -126,15 +119,7 @@ export function Sidebar() {
                     <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 bg-primary-container rounded-r-md" />
                   )}
 
-                  <span
-                    className="material-symbols-outlined shrink-0"
-                    style={{
-                      fontSize: collapsed ? 22 : 20,
-                      fontVariationSettings: isActive ? "'FILL' 1" : "'FILL' 0",
-                    }}
-                  >
-                    {icon}
-                  </span>
+                  {(() => { const Icon = NAV_ICONS[icon] ?? Network; return <Icon className={collapsed ? "size-[22px] shrink-0" : "size-5 shrink-0"} aria-hidden />; })()}
 
                   {!collapsed && (
                     <span className="font-label text-[13px] tracking-tight">{label}</span>

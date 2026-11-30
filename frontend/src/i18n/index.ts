@@ -1,0 +1,41 @@
+import i18n from "i18next";
+import { initReactI18next } from "react-i18next";
+import en from "./en.json";
+import es from "./es.json";
+
+export type Language = "es" | "en";
+export const LANGUAGES: readonly Language[] = ["es", "en"];
+export const LANG_STORAGE_KEY = "netloom.lang";
+
+export function resolveInitialLanguage(): Language {
+  try {
+    const stored = localStorage.getItem(LANG_STORAGE_KEY);
+    if (stored && (LANGUAGES as readonly string[]).includes(stored)) return stored as Language;
+  } catch {
+    /* storage blocked */
+  }
+  return "es";
+}
+
+export function initI18n() {
+  if (!i18n.isInitialized) {
+    void i18n.use(initReactI18next).init({
+      resources: { es: { translation: es }, en: { translation: en } },
+      lng: resolveInitialLanguage(),
+      fallbackLng: "es",
+      interpolation: { escapeValue: false },
+    });
+    document.documentElement.lang = i18n.language;
+  }
+  return i18n;
+}
+
+export function setLanguage(lang: Language): void {
+  void i18n.changeLanguage(lang);
+  document.documentElement.lang = lang;
+  try {
+    localStorage.setItem(LANG_STORAGE_KEY, lang);
+  } catch {
+    /* storage blocked */
+  }
+}
