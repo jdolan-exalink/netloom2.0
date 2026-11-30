@@ -32,6 +32,7 @@ function GroupsDialog({ peer, onClose }: { peer: Peer; onClose: () => void }) {
     mutationFn: () => peersApi.updateGroups(peer.id, ids),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["peers"] });
+      qc.invalidateQueries({ queryKey: ["topology"] });
       qc.invalidateQueries({ queryKey: ["groups"] });
       onClose();
     },
@@ -104,6 +105,7 @@ export function DevicesPage() {
   const closeWizard = () => {
     setWizard(null);
     qc.invalidateQueries({ queryKey: ["peers"] });
+      qc.invalidateQueries({ queryKey: ["topology"] });
   };
 
   if (wizard) {
@@ -197,6 +199,7 @@ export function DevicesPage() {
               onSuccess={() => {
                 setDialog(null);
                 qc.invalidateQueries({ queryKey: ["peers"] });
+      qc.invalidateQueries({ queryKey: ["topology"] });
               }}
               onCancel={() => setDialog(null)}
             />

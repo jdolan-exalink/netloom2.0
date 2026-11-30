@@ -67,7 +67,11 @@ export function DeviceDetail({ peer, groups, now, onClose, onOpenDialog, onRemov
     queryFn: () => peersApi.getPermissions(peer.id).then((r) => r.data),
   });
 
-  const refresh = () => qc.invalidateQueries({ queryKey: ["peers"] });
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["peers"] });
+    qc.invalidateQueries({ queryKey: ["topology"] });
+  };
+      qc.invalidateQueries({ queryKey: ["topology"] });
   const revoke = useMutation({
     mutationFn: () => peersApi.revoke(peer.id),
     onSuccess: () => {

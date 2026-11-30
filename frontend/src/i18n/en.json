@@ -235,6 +235,7 @@
         "disabled": "The device is suspended."
       },
       "network": "Network: {{name}}"
-    }
+    },
+    "savedPending": "Saved, but not applied to the VPN yet: the server could not update WireGuard or the firewall. Check the server status in Settings."
   }
 }

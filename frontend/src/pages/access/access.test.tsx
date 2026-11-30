@@ -81,6 +81,20 @@ describe("Accesos matrix", () => {
     expect(api.apply).toHaveBeenCalledWith([{ group_id: 2, network_id: 10, action: "allow" }]);
   });
 
+  it("treats 'saved but not applied yet' as saved: clears the draft and reloads", async () => {
+    const saved = { ...MATRIX, cells: [...MATRIX.cells, { group_id: 2, network_id: 10, action: "allow" as const }] };
+    api.apply.mockRejectedValue({ isAxiosError: true, response: { status: 503, data: { saved: true, applied: false } } });
+    renderPage();
+    await screen.findByRole("button", { name: "Ventas → LAN Planta" });
+    await userEvent.click(cell("Ventas", "LAN Planta"));
+    api.matrix.mockResolvedValue({ data: saved });
+    await userEvent.click(screen.getByRole("button", { name: "Revisar y aplicar" }));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Aplicar cambios" }));
+    expect(await screen.findByText(/Se guardó, pero todavía no se aplicó/)).toBeInTheDocument();
+    expect(screen.queryByText(/cambio sin aplicar/)).toBeNull();
+    expect(cell("Ventas", "LAN Planta")).toHaveTextContent("Permitido");
+  });
+
   it("discards the draft", async () => {
     renderPage();
     await screen.findByRole("button", { name: "Soporte → LAN Planta" });

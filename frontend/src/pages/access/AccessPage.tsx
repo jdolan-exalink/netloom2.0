@@ -39,19 +39,38 @@ export function AccessPage() {
   const qc = useQueryClient();
   const [draft, setDraft] = useState<Map<string, CellAction>>(new Map());
   const [reviewing, setReviewing] = useState(false);
+  const [savedPending, setSavedPending] = useState(false);
   const { data: m, isLoading } = useQuery({ queryKey: ["access-matrix"], queryFn: () => accessApi.matrix().then((r) => r.data) });
 
-  const changes = useMemo(() => (m ? diffDraft(m, draft) : []), [m, draft]);
+  const changes = useMemo(() => {
+    if (!m) return [];
+    const groups = new Set(m.groups.map((g) => g.id));
+    const nets = new Set(m.networks.map((n) => n.id));
+    return diffDraft(m, draft).filter((c) => groups.has(c.group_id) && nets.has(c.network_id));
+  }, [m, draft]);
   const apply = useMutation({
     mutationFn: () => accessApi.apply(changes).then((r) => r.data),
     onSuccess: (next) => {
       qc.setQueryData(["access-matrix"], next);
-      qc.invalidateQueries({ queryKey: ["topology"] });
-      qc.invalidateQueries({ queryKey: ["peers"] });
-      setDraft(new Map());
-      setReviewing(false);
+      afterSave(false);
+    },
+    onError: (err: unknown) => {
+      // 503 + saved: the database has the change but WireGuard/firewall could not be updated yet.
+      const res = (err as { response?: { status?: number; data?: { saved?: boolean } } }).response;
+      if (res?.status === 503 && res.data?.saved) {
+        qc.invalidateQueries({ queryKey: ["access-matrix"] });
+        afterSave(true);
+      }
     },
   });
+
+  function afterSave(pendingApply: boolean) {
+    qc.invalidateQueries({ queryKey: ["topology"] });
+    qc.invalidateQueries({ queryKey: ["peers"] });
+    setDraft(new Map());
+    setReviewing(false);
+    setSavedPending(pendingApply);
+  }
 
   if (isLoading || !m) return <p className="text-sm text-on-surface-variant">…</p>;
 
@@ -63,8 +82,9 @@ export function AccessPage() {
 
   const cycle = (g: number, n: number) =>
     setDraft((d) => {
+      const k = key(g, n);
       const next = new Map(d);
-      next.set(key(g, n), NEXT[value(g, n)]);
+      next.set(k, NEXT[d.get(k) ?? base.get(k) ?? "none"]);
       return next;
     });
 
@@ -99,6 +119,12 @@ export function AccessPage() {
           </button>
         </div>
       </header>
+
+      {savedPending && (
+        <p role="status" className="rounded-m3-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-on-surface">
+          {t("access.savedPending")}
+        </p>
+      )}
 
       {!m.firewall_enabled && (
         <p className="flex items-start gap-2.5 rounded-m3-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-on-surface">
@@ -176,7 +202,8 @@ export function AccessPage() {
           </DialogHeader>
           <ul className="flex flex-col gap-1.5">
             {changes.map((c) => {
-              const g = groupName.get(c.group_id)!;
+              const g = groupName.get(c.group_id);
+              if (!g || !netName.has(c.network_id)) return null;
               return (
                 <li key={key(c.group_id, c.network_id)} className="rounded-m3-md bg-surface-2 px-3 py-2.5 text-sm text-on-surface">
                   {t(`access.change.${c.action}`, {

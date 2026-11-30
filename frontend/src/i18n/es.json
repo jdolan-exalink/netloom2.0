@@ -235,6 +235,7 @@
         "disabled": "El equipo está suspendido."
       },
       "network": "Red: {{name}}"
-    }
+    },
+    "savedPending": "Se guardó, pero todavía no se aplicó a la VPN: el servidor no pudo actualizar WireGuard o el firewall. Revisá el estado del servidor en Ajustes."
   }
 }
