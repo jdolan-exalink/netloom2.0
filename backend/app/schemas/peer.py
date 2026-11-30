@@ -91,6 +91,10 @@ class PeerResponse(BaseModel):
     last_config_downloaded_at: str | None = None
     last_config_applied_at: str | None = None
     sync_message: str = ""
+    # Last contact with the client API (managed clients only) and last WireGuard handshake (epoch s, 0 = never).
+    last_seen_at: str | None = None
+    last_handshake: int = 0
+    owner: str | None = None
 
     model_config = {"from_attributes": True}
 
@@ -137,6 +141,9 @@ class PeerResponse(BaseModel):
             applied_config_revision=peer.applied_config_revision,
             last_config_downloaded_at=peer.last_config_downloaded_at.isoformat() if peer.last_config_downloaded_at else None,
             last_config_applied_at=peer.last_config_applied_at.isoformat() if peer.last_config_applied_at else None,
+            last_seen_at=peer.last_seen_at.isoformat() if getattr(peer, "last_seen_at", None) else None,
+            last_handshake=int(getattr(wg_status, "last_handshake", 0) or 0) if wg_status else 0,
+            owner=peer.user.username if getattr(peer, "user", None) else None,
         )
 
 
