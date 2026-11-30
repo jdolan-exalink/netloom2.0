@@ -61,7 +61,7 @@ export function AppShell() {
         id="main-content"
         tabIndex={-1}
         className={cn(
-          "min-w-0 flex-1 bg-surface outline-none",
+          "min-w-0 flex-1 overflow-x-auto bg-surface outline-none",
           phone ? "px-4 pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom))]" : "m-3 rounded-m3-2xl px-8 pt-6 pb-8",
         )}
       >
