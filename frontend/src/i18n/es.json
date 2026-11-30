@@ -132,5 +132,54 @@
       "save": "Guardar",
       "none": "No hay grupos creados todavía."
     }
+  },
+  "map": {
+    "title": "Mapa de la red",
+    "subtitle": "Se arma solo con los sitios, equipos y accesos que cargues. Tocá un nodo para ver a qué llega y por qué.",
+    "addDevice": "Agregar equipo",
+    "summary": "Resumen",
+    "devicesOnline": "Equipos conectados",
+    "sitesOnline": "Sitios en línea",
+    "pending": "Cambios sin aplicar",
+    "firewall": "Firewall",
+    "firewallOn": "Activo",
+    "firewallOff": "Apagado",
+    "firewallOffBanner": "Firewall desactivado: todos los equipos llegan a todas las redes. Activalo en Ajustes para que las reglas de Accesos se apliquen.",
+    "groupsLabel": "Ver accesos de",
+    "allGroups": "Todos",
+    "empty": "Todavía no hay equipos ni sitios. Agregá el primero y el mapa se dibuja solo.",
+    "loading": "Dibujando el mapa…",
+    "error": "No se pudo cargar el mapa.",
+    "legend": {
+      "up": "Conectado",
+      "down": "Desconectado",
+      "pending": "Cambios sin aplicar",
+      "off": "Suspendido"
+    },
+    "traffic": "Tráfico y estadísticas",
+    "detail": {
+      "label": "Detalle de {{name}}",
+      "server": "Servidor",
+      "site": "Sitio",
+      "lan": "Red del sitio",
+      "device": "Equipo",
+      "group": "Grupo",
+      "reaches": "Puede llegar a",
+      "whoEnters": "Quién puede entrar",
+      "nothing": "Nada: todo bloqueado por defecto.",
+      "via": "Por {{reasons}}",
+      "viaGroup": "Grupo {{name}}",
+      "open": "Ver en Equipos",
+      "access": "Editar accesos",
+      "state": {
+        "up": "Conectado",
+        "down": "Desconectado",
+        "pending": "Cambios sin aplicar",
+        "off": "Suspendido"
+      },
+      "endpoint": "Dirección pública",
+      "devices": "Equipos",
+      "sites": "Sitios"
+    }
   }
 }
