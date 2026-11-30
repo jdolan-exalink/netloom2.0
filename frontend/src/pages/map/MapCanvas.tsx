@@ -11,6 +11,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { Building2, Laptop, Network, Server, Users } from "lucide-react";
+import { useTheme } from "@/contexts/ThemeContext";
 import type { MapEdge, MapNode, MapNodeType, MapState } from "@/lib/topologyLayout";
 import { cn } from "@/lib/utils";
 
@@ -78,11 +79,17 @@ interface Props {
   onSelect: (n: MapNode) => void;
 }
 
+/** LANs sit left of their gateway: draw those edges LAN → gateway so they don't loop back. */
+function orient(e: MapEdge) {
+  return e.target.startsWith("lan-") ? { ...e, source: e.target, target: e.source, type: "state" } : { ...e, type: "state" };
+}
+
 export function MapCanvas({ nodes, edges, onSelect }: Props) {
+  const { theme } = useTheme();
   return (
     <ReactFlow
       nodes={nodes}
-      edges={edges.map((e) => ({ ...e, type: "state" }))}
+      edges={edges.map(orient)}
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
       onNodeClick={(_, n) => onSelect(n as MapNode)}
@@ -91,7 +98,7 @@ export function MapCanvas({ nodes, edges, onSelect }: Props) {
       fitView
       fitViewOptions={{ padding: 0.15 }}
       minZoom={0.2}
-      colorMode="system"
+      colorMode={theme === "light" ? "light" : "dark"}
     >
       <Background gap={22} size={1} color="var(--md-surface-3)" />
       <Controls showInteractive={false} />
