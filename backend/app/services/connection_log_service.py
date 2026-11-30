@@ -92,8 +92,17 @@ def get_stats(db: Session) -> dict:
                 }
             peer_errors[log.peer_id]["error_count"] += 1
 
+    # Online/offline among enabled, non-server peers (same rule as the dashboard).
+    from app.services import wg_service  # local import: wg_service imports this module
+
+    statuses = wg_service.get_peer_statuses()
+    enabled = db.query(Peer).filter(Peer.peer_type != "server", Peer.is_enabled == True).all()  # noqa: E712
+    online = sum(1 for p in enabled if (st := statuses.get(p.public_key)) and st.is_online)
+
     return {
         "total_events": db.query(ConnectionLog).count(),
+        "online_peers": online,
+        "offline_peers": len(enabled) - online,
         "events_by_type": {row[0]: row[1] for row in type_counts},
         "events_by_severity": {row[0]: row[1] for row in severity_counts},
         "peers_with_errors": list(peer_errors.values()),
