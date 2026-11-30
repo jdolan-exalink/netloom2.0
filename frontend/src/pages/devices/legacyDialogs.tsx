@@ -1,3 +1,4 @@
+// 1.x dialogs and wizards moved verbatim from PeersPage.tsx (fase 2). Restyle later.
 import { isAxiosError } from "axios";
 import { useAuth } from "@/contexts/AuthContext";
 import { useState, useEffect } from "react";
@@ -27,7 +28,7 @@ import type { Peer } from "@/types/peer";
 
 type PeerConfigFormat = "standard" | "mikrotik";
 
-async function downloadPeerConfigFile(peer: Peer, format: PeerConfigFormat): Promise<void> {
+export async function downloadPeerConfigFile(peer: Peer, format: PeerConfigFormat): Promise<void> {
   const url = format === "mikrotik"
     ? peersApi.mikrotikConfigUrl(peer.id)
     : peersApi.configUrl(peer.id);
@@ -52,7 +53,7 @@ async function downloadPeerConfigFile(peer: Peer, format: PeerConfigFormat): Pro
   URL.revokeObjectURL(objectUrl);
 }
 
-function PeerStatusDot({ peer }: { peer: Peer }) {
+export function PeerStatusDot({ peer }: { peer: Peer }) {
   if (peer.is_system) {
     return (
       <div className="flex items-center justify-center">
@@ -94,7 +95,7 @@ function PeerStatusDot({ peer }: { peer: Peer }) {
   );
 }
 
-function QrCodeDialog({ peer, open, onOpenChange }: { peer: Peer | null; open: boolean; onOpenChange: (open: boolean) => void }) {
+export function QrCodeDialog({ peer, open, onOpenChange }: { peer: Peer | null; open: boolean; onOpenChange: (open: boolean) => void }) {
   const [qrSrc, setQrSrc] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -165,7 +166,7 @@ function QrCodeDialog({ peer, open, onOpenChange }: { peer: Peer | null; open: b
   );
 }
 
-function ConfigSyncDialog({ peer, close }: { peer: Peer; close: () => void }) {
+export function ConfigSyncDialog({ peer, close }: { peer: Peer; close: () => void }) {
   const qc = useQueryClient();
   const { user } = useAuth();
   const [iface, setIface] = useState("");
@@ -192,7 +193,7 @@ type WizardType = "roadwarrior" | "branch_office" | null;
 
 // ─── Edit Peer Form ─────────────────────────────────────────────────────────
 
-function EditPeerForm({ peer, onSuccess, onCancel }: { peer: Peer; onSuccess: () => void; onCancel: () => void }) {
+export function EditPeerForm({ peer, onSuccess, onCancel }: { peer: Peer; onSuccess: () => void; onCancel: () => void }) {
   const { register, handleSubmit, formState: { isSubmitting } } = useForm({
     defaultValues: {
       name: peer.name,
@@ -291,326 +292,7 @@ const osIcons: Record<string, React.ReactNode> = {
   ios: <Smartphone className="h-3.5 w-3.5" />,
 };
 
-export function PeersPage() {
-  const qc = useQueryClient();
-  const [syncPeer, setSyncPeer] = useState<Peer | null>(null);
-  const [wizard, setWizard] = useState<WizardType>(null);
-  const [qrPeer, setQrPeer] = useState<Peer | null>(null);
-  const [editGroupsPeer, setEditGroupsPeer] = useState<Peer | null>(null);
-  const [selectedGroupIds, setSelectedGroupIds] = useState<number[]>([]);
-  const [revokePeer, setRevokePeer] = useState<Peer | null>(null);
-  const [editPeer, setEditPeer] = useState<Peer | null>(null);
-
-  const { data: peers = [] } = useQuery({
-    queryKey: ["peers"],
-    queryFn: () => peersApi.list().then((r) => r.data),
-    refetchInterval: 15_000,
-  });
-
-  const { data: networks = [] } = useQuery({
-    queryKey: ["networks"],
-    queryFn: () => networksApi.list().then((r) => r.data),
-  });
-
-  const { data: groups = [] } = useQuery({
-    queryKey: ["groups"],
-    queryFn: () => groupsApi.list().then((r) => r.data),
-  });
-
-  const networkMap = new Map(networks.map((n) => [n.id, n.name]));
-
-  const updatePeerGroups = useMutation({
-    mutationFn: ({ peerId, groupIds }: { peerId: number; groupIds: number[] }) =>
-      peersApi.updateGroups(peerId, groupIds),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["peers"] });
-      qc.invalidateQueries({ queryKey: ["groups"] });
-      setEditGroupsPeer(null);
-    },
-  });
-
-  const toggle = useMutation({
-    mutationFn: (id: number) => peersApi.toggle(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["peers"] }),
-  });
-
-  const revoke = useMutation({
-    mutationFn: (id: number) => peersApi.revoke(id),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["peers"] });
-      setRevokePeer(null);
-    },
-    onError: (error: any) => {
-      console.error("Failed to revoke peer:", error);
-      alert(error.response?.data?.detail || "Failed to revoke peer");
-    },
-  });
-
-  const regenKeys = useMutation({
-    mutationFn: (id: number) => peersApi.regenerateKeys(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["peers"] }),
-  });
-
-  return (
-    <div className="space-y-4">
-      {syncPeer && <ConfigSyncDialog peer={syncPeer} close={() => setSyncPeer(null)} />}
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">{peers.length} peer{peers.length !== 1 ? "s" : ""} configured</p>
-        <div className="flex gap-2">
-          <Button size="sm" className="bg-green-600 hover:bg-green-700 text-white border-0" onClick={() => setWizard("roadwarrior")}>
-            <User className="h-4 w-4" /> RoadWarrior
-          </Button>
-          <Button size="sm" className="bg-green-600 hover:bg-green-700 text-white border-0" onClick={() => setWizard("branch_office")}>
-            <Building2 className="h-4 w-4" /> BOVPN
-          </Button>
-        </div>
-      </div>
-
-      {wizard === "roadwarrior" && (
-        <RoadWarriorWizard onDone={() => { setWizard(null); qc.invalidateQueries({ queryKey: ["peers"] }); }} onCancel={() => setWizard(null)} />
-      )}
-      {wizard === "branch_office" && (
-        <BranchOfficeWizard onDone={() => { setWizard(null); qc.invalidateQueries({ queryKey: ["peers"] }); }} onCancel={() => setWizard(null)} />
-      )}
-
-      {qrPeer && (
-        <QrCodeDialog peer={qrPeer} open={!!qrPeer} onOpenChange={(open) => !open && setQrPeer(null)} />
-      )}
-
-      <Card>
-        <CardContent className="p-0 overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b bg-muted/40">
-                <th className="text-left px-4 py-2 font-medium w-10"></th>
-                <th className="text-left px-4 py-2 font-medium">Name</th>
-                <th className="text-left px-4 py-2 font-medium">Type</th>
-                <th className="text-left px-4 py-2 font-medium">OS</th>
-                <th className="text-left px-4 py-2 font-medium">VPN IP</th>
-                <th className="text-left px-4 py-2 font-medium">Shared LAN</th>
-                <th className="text-left px-4 py-2 font-medium">Tunnel</th>
-                <th className="text-left px-4 py-2 font-medium w-16">Power</th>
-                <th className="text-right px-4 py-2 font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {peers.length === 0 ? (
-                <tr><td colSpan={9} className="px-4 py-8 text-center text-muted-foreground">No peers yet — use a wizard above</td></tr>
-              ) : [...peers].sort((a, b) => (a.is_system ? -1 : b.is_system ? 1 : 0)).map((p) => (
-                <tr key={p.id} className="border-b last:border-0 hover:bg-muted/20">
-                  <td className="px-4 py-2">
-                    <PeerStatusDot peer={p} />
-                  </td>
-                  <td className="px-4 py-2">
-                    <div className="flex items-center gap-2">
-                      {p.device_type && deviceIcons[p.device_type]}
-                      <span className="font-medium">{p.name}</span>
-                      {!p.is_system && <Badge variant={p.sync_status === "green" ? "secondary" : "outline"} className="cursor-pointer" onClick={() => setSyncPeer(p)} title={p.sync_message}>{p.sync_status === "green" ? `Aplicada r${p.config_revision}` : p.last_config_downloaded_at ? "Aplicación pendiente" : "Sin descargar"}</Badge>}
-                    </div>
-                  </td>
-                  <td className="px-4 py-2 text-muted-foreground capitalize">{p.peer_type.replace("_", " ")}</td>
-                  <td className="px-4 py-2">
-                    {p.os && osIcons[p.os] ? (
-                      <div className="flex items-center gap-1.5" title={p.os}>
-                        {osIcons[p.os]}
-                      </div>
-                    ) : (
-                      <span className="text-muted-foreground/50 text-xs">—</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-2 font-mono text-xs">{p.assigned_ip.split('/')[0]}</td>
-                  <td className="px-4 py-2 text-xs text-muted-foreground">
-                    {p.peer_type === "branch_office" && p.remote_subnets && p.remote_subnets.length > 0 ? (
-                      <div className="flex flex-wrap gap-1">
-                        {p.remote_subnets.map((subnet, i) => (
-                          <Badge key={i} variant="outline" className="text-[10px] px-1.5 py-0">{subnet}</Badge>
-                        ))}
-                      </div>
-                    ) : (
-                      <span className="text-muted-foreground/50">—</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-2">
-                    <Badge variant={p.tunnel_mode === "full" ? "default" : "outline"}>{p.tunnel_mode}</Badge>
-                  </td>
-                  <td className="px-4 py-2">
-                    {!p.is_system && (
-                      <Switch
-                        checked={p.is_enabled}
-                        onCheckedChange={() => toggle.mutate(p.id)}
-                        className={p.is_enabled ? "data-[state=checked]:bg-green-500" : "data-[state=unchecked]:bg-gray-500"}
-                      />
-                    )}
-                  </td>
-                  <td className="px-4 py-2">
-                    <div className="flex items-center justify-end gap-1">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        title="Edit peer"
-                        onClick={() => setEditPeer(p)}
-                      >
-                        <Pencil className="size-[18px] " aria-hidden />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        title="Edit groups"
-                        onClick={() => {
-                          setEditGroupsPeer(p);
-                          setSelectedGroupIds(p.group_ids || []);
-                        }}
-                      >
-                        <Users className="size-[18px] " aria-hidden />
-                      </Button>
-                      {!p.is_system && (
-                        <>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            title="Download standard config"
-                            onClick={() => void downloadPeerConfigFile(p, "standard")}
-                          >
-                            <Download className="h-4 w-4" />
-                          </Button>
-                          {p.peer_type !== "roadwarrior" && (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="Download MikroTik RouterOS commands"
-                              onClick={() => void downloadPeerConfigFile(p, "mikrotik")}
-                            >
-                              <Router className="h-4 w-4" />
-                            </Button>
-                          )}
-                          {p.peer_type !== "branch_office" && (
-                            <Button variant="ghost" size="icon" title="Show QR" onClick={() => setQrPeer(p)}>
-                              <QrCode className="h-4 w-4" />
-                            </Button>
-                          )}
-                          <Button variant="ghost" size="icon" title="Regenerate keys" onClick={() => regenKeys.mutate(p.id)}>
-                            <RotateCcw className="h-4 w-4" />
-                          </Button>
-                          <Button variant="ghost" size="icon" title="Delete peer" onClick={() => setRevokePeer(p)}>
-                            <Trash2 className="h-4 w-4 text-destructive" />
-                          </Button>
-                        </>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </CardContent>
-      </Card>
-
-      {/* Edit Groups Dialog */}
-      <Dialog open={editGroupsPeer !== null} onOpenChange={(open) => !open && setEditGroupsPeer(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Edit Groups — {editGroupsPeer?.name}</DialogTitle>
-            <DialogDescription>
-              Select the groups this peer should belong to. Changes will take effect after applying config.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3 py-4">
-            {groups.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No groups available. Create groups first.</p>
-            ) : (
-              groups.map((g) => (
-                <label key={g.id} className="flex items-center gap-3 p-2 rounded hover:bg-accent cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={selectedGroupIds.includes(g.id)}
-                    onChange={(e) => {
-                      if (e.target.checked) {
-                        setSelectedGroupIds((prev) => [...prev, g.id]);
-                      } else {
-                        setSelectedGroupIds((prev) => prev.filter((id) => id !== g.id));
-                      }
-                    }}
-                    className="h-4 w-4 rounded border-input"
-                  />
-                  <div>
-                    <span className="text-sm font-medium">{g.name}</span>
-                    {g.description && <p className="text-xs text-muted-foreground">{g.description}</p>}
-                  </div>
-                </label>
-              ))
-            )}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditGroupsPeer(null)}>
-              Cancel
-            </Button>
-            <Button
-              onClick={() => {
-                if (editGroupsPeer) {
-                  updatePeerGroups.mutate({ peerId: editGroupsPeer.id, groupIds: selectedGroupIds });
-                }
-              }}
-              disabled={updatePeerGroups.isPending}
-            >
-              {updatePeerGroups.isPending ? "Saving..." : "Save Groups"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Delete Confirmation Dialog */}
-      <Dialog open={revokePeer !== null} onOpenChange={(open) => !open && setRevokePeer(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete Peer</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete <strong>{revokePeer?.name}</strong>? This action will disable the peer and remove it from the WireGuard configuration.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setRevokePeer(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                if (revokePeer) {
-                  revoke.mutate(revokePeer.id);
-                }
-              }}
-              disabled={revoke.isPending}
-            >
-              {revoke.isPending ? "Deleting..." : "Delete Peer"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Edit Peer Dialog */}
-      <Dialog open={!!editPeer} onOpenChange={(v) => !v && setEditPeer(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Edit Peer</DialogTitle>
-          </DialogHeader>
-          {editPeer && (
-            <EditPeerForm
-              peer={editPeer}
-              onSuccess={() => {
-                qc.invalidateQueries({ queryKey: ["peers"] });
-                setEditPeer(null);
-              }}
-              onCancel={() => setEditPeer(null)}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
-    </div>
-  );
-}
-
-// ─── RoadWarrior Wizard ─────────────────────────────────────────────────────
-
-function RoadWarriorWizard({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
+export function RoadWarriorWizard({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
   const [step, setStep] = useState(0);
   const [createdPeer, setCreatedPeer] = useState<Peer | null>(null);
   const [showQr, setShowQr] = useState(false);
@@ -767,7 +449,7 @@ function RoadWarriorWizard({ onDone, onCancel }: { onDone: () => void; onCancel:
 
 // ─── Branch Office Wizard ───────────────────────────────────────────────────
 
-function BranchOfficeWizard({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
+export function BranchOfficeWizard({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
   const [step, setStep] = useState(0);
   const [createdPeer, setCreatedPeer] = useState<Peer | null>(null);
 
@@ -921,7 +603,7 @@ function BranchOfficeWizard({ onDone, onCancel }: { onDone: () => void; onCancel
   );
 }
 
-function StepIndicator({ steps, current }: { steps: string[]; current: number }) {
+export function StepIndicator({ steps, current }: { steps: string[]; current: number }) {
   return (
     <div className="flex items-center gap-2 mt-1">
       {steps.map((s, i) => (

@@ -50,5 +50,87 @@
     "agoMinutes": "{{n}} min ago",
     "agoHours": "{{n}} h ago",
     "agoDays": "{{n}} d ago"
+  },
+  "devices": {
+    "title": "Devices",
+    "subtitle": "Laptops, phones, servers and sites connected to the VPN. Pick one to see its state and what it can reach.",
+    "add": "Add device",
+    "addUser": "Remote user",
+    "addSite": "Site (router or server)",
+    "search": "Search devices",
+    "searchPlaceholder": "Search by name, person or IP…",
+    "filters": {
+      "label": "Filter devices",
+      "all": "All",
+      "connected": "Connected",
+      "disconnected": "Disconnected",
+      "pending": "Not applied"
+    },
+    "col": {
+      "device": "Device",
+      "ip": "VPN IP",
+      "groups": "Groups",
+      "tunnel": "Tunnel",
+      "config": "Configuration"
+    },
+    "empty": "No devices match",
+    "emptyAll": "No devices yet. Add the first one.",
+    "site": "Site",
+    "noOwner": "No owner",
+    "presence": {
+      "yes": "Yes",
+      "no": "No",
+      "never": "Never",
+      "na": "Not applicable"
+    },
+    "tunnelState": {
+      "yes": "Up",
+      "no": "Down",
+      "never": "Never",
+      "na": "Not applicable"
+    },
+    "config": {
+      "applied": "Up to date",
+      "pending": "Not applied",
+      "error": "Error"
+    },
+    "detail": {
+      "label": "{{name}} details",
+      "close": "Back to the list",
+      "connected": "Connected",
+      "tunnel": "Tunnel",
+      "config": "Configuration",
+      "revision": "Revision {{n}}",
+      "reach": "What it can reach",
+      "reachHint": "Computed from its groups and exceptions.",
+      "reachNone": "It reaches no network: everything is blocked by default.",
+      "viaGroup": "Group {{name}}",
+      "viaOverride": "Device exception",
+      "loading": "Computing…",
+      "download": "Download configuration",
+      "qr": "QR code",
+      "mikrotik": "MikroTik script",
+      "edit": "Edit",
+      "groups": "Groups",
+      "apply": "Apply configuration",
+      "regenerate": "Regenerate keys",
+      "disable": "Suspend",
+      "enable": "Enable",
+      "delete": "Delete"
+    },
+    "confirm": {
+      "deleteTitle": "Delete {{name}}?",
+      "deleteBody": "The device loses VPN access and its configuration stops working. This cannot be undone.",
+      "deleteAction": "Delete device",
+      "regenTitle": "Regenerate keys for {{name}}?",
+      "regenBody": "The current configuration stops working: you will have to install the new one on the device.",
+      "regenAction": "Regenerate keys",
+      "cancel": "Cancel"
+    },
+    "groupsDialog": {
+      "title": "{{name}} groups",
+      "save": "Save",
+      "none": "No groups created yet."
+    }
   }
 }
