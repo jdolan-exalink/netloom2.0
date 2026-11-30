@@ -9,6 +9,7 @@ import { ChangePasswordForm } from "@/components/auth/ChangePasswordForm";
 import { OnboardingWizard } from "@/components/auth/OnboardingWizard";
 import { IpGroupsPage } from "@/pages/IpGroupsPage";
 import { MapPage } from "@/pages/map/MapPage";
+import { AccessPage } from "@/pages/access/AccessPage";
 import { DevicesPage } from "@/pages/devices/DevicesPage";
 import { RoutesPage } from "@/pages/RoutesPage";
 import { NetworksPage } from "@/pages/NetworksPage";
@@ -71,6 +72,7 @@ export default function App() {
               <Route path="/ip-groups" element={<IpGroupsPage />} />
               <Route path="/users" element={<UsersPage />} />
               <Route path="/groups" element={<GroupsPage />} />
+              <Route path="/access" element={<AccessPage />} />
               <Route path="/policies" element={<PoliciesPage />} />
               <Route path="/system" element={<SystemPage />} />
               <Route path="/logs" element={<LogsPage />} />

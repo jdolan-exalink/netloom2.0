@@ -18,7 +18,8 @@
       "policies": "Reglas",
       "ipGroups": "Recursos",
       "logs": "Registros",
-      "system": "Ajustes del sistema"
+      "system": "Ajustes del sistema",
+      "access": "Matriz"
     },
     "context": "Secciones de {{section}}",
     "collapse": "Ocultar panel",
@@ -180,6 +181,60 @@
       "endpoint": "Dirección pública",
       "devices": "Equipos",
       "sites": "Sitios"
+    }
+  },
+  "access": {
+    "title": "Accesos",
+    "subtitle": "Quién llega a qué, en un solo lugar. Tocá una celda para cambiarla. Lo que no está permitido queda bloqueado.",
+    "group": "Grupo",
+    "devices_one": "{{count}} equipo",
+    "devices_other": "{{count}} equipos",
+    "cellLabel": "{{group}} → {{network}}",
+    "cell": {
+      "allow": "Permitido",
+      "deny": "Bloqueado",
+      "none": "Sin regla",
+      "allowHint": "Toda la red",
+      "denyHint": "Bloqueo explícito",
+      "noneHint": "Bloqueado por defecto",
+      "pending": "Cambio sin aplicar"
+    },
+    "pending_one": "{{count}} cambio sin aplicar",
+    "pending_other": "{{count}} cambios sin aplicar",
+    "discard": "Descartar",
+    "review": "Revisar y aplicar",
+    "firewallOff": "El firewall está apagado: esta matriz no se está aplicando y todos los equipos llegan a todas las redes. Activalo en Ajustes.",
+    "empty": "Para armar accesos necesitás al menos un grupo (en Personas) y una red (en Sitios).",
+    "reviewTitle": "Revisá los cambios antes de aplicarlos",
+    "reviewHint": "Se aplican a la VPN en cuanto confirmes. Los equipos reciben la nueva configuración al conectarse.",
+    "change": {
+      "allow": "{{group}} podrá entrar a {{network}} ({{devices}})",
+      "deny": "{{group}} queda bloqueado en {{network}} ({{devices}})",
+      "none": "{{group}} deja de tener regla para {{network}}: queda bloqueado por defecto ({{devices}})"
+    },
+    "apply": "Aplicar cambios",
+    "applying": "Aplicando…",
+    "applyError": "No se pudieron aplicar los cambios. No se modificó nada.",
+    "cancel": "Cancelar",
+    "check": {
+      "title": "Probar un acceso",
+      "from": "Desde",
+      "to": "Hacia (IP)",
+      "choose": "Elegí un equipo",
+      "submit": "Probar",
+      "invalidIp": "Escribí una IP válida, por ejemplo 10.10.10.25",
+      "allowed": "Permitido",
+      "blocked": "Bloqueado",
+      "by": "por {{via}}",
+      "reason": {
+        "firewall_off": "El firewall está apagado: todo pasa.",
+        "allowed": "Lo permite una regla.",
+        "denied": "Una regla lo bloquea explícitamente.",
+        "no_rule": "Ninguna regla lo permite, así que se bloquea por defecto.",
+        "no_network": "Esa IP no pertenece a ninguna red cargada en NetLoom.",
+        "disabled": "El equipo está suspendido."
+      },
+      "network": "Red: {{name}}"
     }
   }
 }

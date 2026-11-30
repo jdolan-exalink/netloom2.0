@@ -18,7 +18,8 @@
       "policies": "Rules",
       "ipGroups": "Resources",
       "logs": "Logs",
-      "system": "System settings"
+      "system": "System settings",
+      "access": "Matrix"
     },
     "context": "{{section}} sections",
     "collapse": "Hide panel",
@@ -180,6 +181,60 @@
       "endpoint": "Public address",
       "devices": "Devices",
       "sites": "Sites"
+    }
+  },
+  "access": {
+    "title": "Access",
+    "subtitle": "Who reaches what, in one place. Click a cell to change it. Anything not allowed is blocked.",
+    "group": "Group",
+    "devices_one": "{{count}} device",
+    "devices_other": "{{count}} devices",
+    "cellLabel": "{{group}} → {{network}}",
+    "cell": {
+      "allow": "Allowed",
+      "deny": "Blocked",
+      "none": "No rule",
+      "allowHint": "Whole network",
+      "denyHint": "Explicit block",
+      "noneHint": "Blocked by default",
+      "pending": "Change not applied"
+    },
+    "pending_one": "{{count}} change not applied",
+    "pending_other": "{{count}} changes not applied",
+    "discard": "Discard",
+    "review": "Review and apply",
+    "firewallOff": "The firewall is off: this matrix is not being enforced and every device reaches every network. Turn it on in Settings.",
+    "empty": "To set up access you need at least one group (in People) and one network (in Sites).",
+    "reviewTitle": "Review the changes before applying them",
+    "reviewHint": "They reach the VPN as soon as you confirm. Devices get the new configuration when they connect.",
+    "change": {
+      "allow": "{{group}} will reach {{network}} ({{devices}})",
+      "deny": "{{group}} is blocked on {{network}} ({{devices}})",
+      "none": "{{group}} no longer has a rule for {{network}}: blocked by default ({{devices}})"
+    },
+    "apply": "Apply changes",
+    "applying": "Applying…",
+    "applyError": "The changes could not be applied. Nothing was modified.",
+    "cancel": "Cancel",
+    "check": {
+      "title": "Test an access",
+      "from": "From",
+      "to": "To (IP)",
+      "choose": "Pick a device",
+      "submit": "Test",
+      "invalidIp": "Type a valid IP, for example 10.10.10.25",
+      "allowed": "Allowed",
+      "blocked": "Blocked",
+      "by": "via {{via}}",
+      "reason": {
+        "firewall_off": "The firewall is off: everything passes.",
+        "allowed": "A rule allows it.",
+        "denied": "A rule explicitly blocks it.",
+        "no_rule": "No rule allows it, so it is blocked by default.",
+        "no_network": "That IP does not belong to any network in NetLoom.",
+        "disabled": "The device is suspended."
+      },
+      "network": "Network: {{name}}"
     }
   }
 }
