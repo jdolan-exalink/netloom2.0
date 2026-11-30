@@ -82,3 +82,30 @@ def test_firewall_disabled_means_everyone_reaches_everything(db):
     devs = {d.name: d for d in t.devices}
     assert sorted(devs["ana-laptop"].reach) == sorted([lab["lan"].id, lab["local"].id])
     assert t.server.firewall_enabled is False
+
+
+def test_reach_counts_networks_split_by_compiler(db, monkeypatch):
+    """An IP-group deny makes the compiler emit fragments of a network; the network is still reached."""
+    lab = _lab(db)
+    from app.services import topology_service
+    monkeypatch.setattr(topology_service, "compile_allowed_cidrs", lambda db, pid: ["192.168.10.0/25", "192.168.10.128/26"])
+    t = build_topology(db, {})
+    assert {d.name: d.reach for d in t.devices}["ana-laptop"] == [lab["lan"].id]
+
+
+def test_user_groups_count_as_membership(db):
+    """The compiler also gives a device the groups of its owner (UserGroup)."""
+    from app.models.user import User
+    from app.models.user_group import UserGroup
+    lab = _lab(db)
+    u = User(username="ana", password_hash="x")
+    db.add(u)
+    db.commit()
+    lab["ana"].user_id = u.id
+    admin = PeerGroup(name="Admin")
+    db.add(admin)
+    db.commit()
+    db.add(UserGroup(user_id=u.id, group_id=admin.id))
+    db.commit()
+    t = build_topology(db, {})
+    assert admin.id in {d.name: d.group_ids for d in t.devices}["ana-laptop"]

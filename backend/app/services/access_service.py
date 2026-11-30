@@ -5,7 +5,8 @@ from sqlalchemy.orm import Session
 
 from app.models.group import GroupNetworkAccess, PeerGroup, PeerGroupMember
 from app.models.network import Network
-from app.models.peer import Peer
+from app.models.peer import Peer, PeerNetworkAccess, PeerOverride
+from app.models.user import User, UserNetworkAccess
 from app.models.server_config import ServerConfig
 from app.schemas.access import (
     AccessCell,
@@ -16,6 +17,7 @@ from app.schemas.access import (
     AccessNetwork,
 )
 from app.services import audit_service
+from app.services.membership import effective_groups
 from app.services.policy_compiler import compile_allowed_cidrs
 from app.services.sync_service import apply_permission_changes
 
@@ -32,8 +34,9 @@ def _firewall_enabled(db: Session) -> bool:
 def get_matrix(db: Session) -> AccessMatrix:
     groups = db.query(PeerGroup).order_by(PeerGroup.name).all()
     counts: dict[int, int] = {}
-    for m in db.query(PeerGroupMember).all():
-        counts[m.group_id] = counts.get(m.group_id, 0) + 1
+    for gids in effective_groups(db).values():
+        for g in gids:
+            counts[g] = counts.get(g, 0) + 1
     networks = db.query(Network).order_by(Network.name).all()
     cells = db.query(GroupNetworkAccess).order_by(GroupNetworkAccess.group_id, GroupNetworkAccess.network_id).all()
     return AccessMatrix(
@@ -99,21 +102,42 @@ def check(db: Session, peer_id: int, ip: str) -> AccessCheckResult:
         return AccessCheckResult(allowed=False, reason="disabled", **where)
     if not _firewall_enabled(db):
         return AccessCheckResult(allowed=True, reason="firewall_off", **where)
+    cidrs = [ipaddress.ip_network(c, strict=False) for c in compile_allowed_cidrs(db, peer.id)]
+    allowed = any(addr in c for c in cidrs)
     if net is None:
+        # IP-group (/32) rules can allow addresses outside every network.
+        if allowed:
+            return AccessCheckResult(allowed=True, reason="allowed", via=["Regla de recurso (IP)"])
         return AccessCheckResult(allowed=False, reason="no_network")
 
-    allowed = any(addr in ipaddress.ip_network(c, strict=False) for c in compile_allowed_cidrs(db, peer.id))
-    group_ids = [g for (g,) in db.query(PeerGroupMember.group_id).filter(PeerGroupMember.peer_id == peer.id).all()]
+    group_ids = sorted(effective_groups(db).get(peer.id, set()))
     rules = (
         db.query(GroupNetworkAccess, PeerGroup.name)
         .join(PeerGroup, PeerGroup.id == GroupNetworkAccess.group_id)
         .filter(GroupNetworkAccess.network_id == net.id, GroupNetworkAccess.group_id.in_(group_ids or [-1]))
         .all()
     )
+    user = db.query(User).filter(User.id == peer.user_id).first() if peer.user_id else None
+    user_rule = (
+        db.query(UserNetworkAccess).filter_by(user_id=user.id, network_id=net.id).first() if user else None
+    )
+    override = db.query(PeerOverride).filter_by(peer_id=peer.id, network_id=net.id).first()
+    direct = db.query(PeerNetworkAccess).filter_by(peer_id=peer.id, network_id=net.id).first()
+
+    def sources(action: str) -> list[str]:
+        out = []
+        if override and override.action == action:
+            out.append("Excepción del equipo")
+        if action == "allow" and direct:
+            out.append("Acceso directo del equipo")
+        if user_rule and user_rule.action == action:
+            out.append(f"Usuario {user.username}")
+        out += [f"Grupo {name}" for rule, name in rules if rule.action == action]
+        return out
+
     if allowed:
-        via = [f"Grupo {name}" for rule, name in rules if rule.action == "allow"] or ["Excepción del equipo o del usuario"]
-        return AccessCheckResult(allowed=True, reason="allowed", via=via, **where)
-    denies = [f"Grupo {name}" for rule, name in rules if rule.action == "deny"]
+        return AccessCheckResult(allowed=True, reason="allowed", via=sources("allow") or ["Regla entre grupos"], **where)
+    denies = sources("deny")
     if denies:
         return AccessCheckResult(allowed=False, reason="denied", via=denies, **where)
     return AccessCheckResult(allowed=False, reason="no_rule", **where)

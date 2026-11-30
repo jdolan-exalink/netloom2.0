@@ -32,3 +32,10 @@ def test_defaults_when_never_seen(db):
     assert r.last_seen_at is None
     assert r.last_handshake == 0
     assert r.owner is None
+
+
+def test_naive_db_datetimes_are_sent_as_utc(db):
+    """SQLite returns naive datetimes; the browser must not read them as local time."""
+    peer = _peer(db, last_seen_at=datetime(2026, 11, 30, 12, 0))
+    r = PeerResponse.from_orm_peer(peer, db=db)
+    assert r.last_seen_at == "2026-11-30T12:00:00+00:00"

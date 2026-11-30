@@ -93,3 +93,27 @@ def test_check_disabled_device(db, lab):
     db.commit()
     r = access_service.check(db, lab["ana"].id, "10.10.10.25")
     assert (r.allowed, r.reason) == (False, "disabled")
+
+
+def test_check_uses_owner_groups_and_user_denies(db, lab):
+    from app.models.user import User, UserNetworkAccess
+    from app.models.user_group import UserGroup
+    u = User(username="ana", password_hash="x")
+    db.add(u)
+    db.commit()
+    lab["ana"].user_id = u.id
+    via_user = PeerGroup(name="Infra")
+    db.add(via_user)
+    db.commit()
+    db.add_all([UserGroup(user_id=u.id, group_id=via_user.id),
+                GroupNetworkAccess(group_id=via_user.id, network_id=lab["central"].id, action="allow")])
+    db.commit()
+    r = access_service.check(db, lab["ana"].id, "10.1.1.7")
+    assert (r.allowed, r.via) == (True, ["Grupo Infra"])
+    assert access_service.get_matrix(db).groups[0].name == "Infra"
+    assert {g.name: g.device_count for g in access_service.get_matrix(db).groups}["Infra"] == 1
+
+    db.add(UserNetworkAccess(user_id=u.id, network_id=lab["planta"].id, action="deny"))
+    db.commit()
+    r = access_service.check(db, lab["ana"].id, "10.10.10.25")
+    assert (r.allowed, r.reason, r.via) == (False, "denied", ["Usuario ana"])

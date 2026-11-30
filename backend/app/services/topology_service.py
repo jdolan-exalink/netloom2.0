@@ -3,9 +3,11 @@
 Everything here is derived from what NetLoom actually applies: online state from
 WireGuard handshakes and reach from the same policy compiler that writes AllowedIPs.
 """
-from sqlalchemy.orm import Session
+import ipaddress
 
-from app.models.group import PeerGroup, PeerGroupMember
+from sqlalchemy.orm import Session, joinedload
+
+from app.models.group import PeerGroup
 from app.models.network import Network
 from app.models.peer import Peer
 from app.models.server_config import ServerConfig
@@ -17,6 +19,7 @@ from app.schemas.topology import (
     TopologyServer,
     TopologySite,
 )
+from app.services.membership import effective_groups
 from app.services.policy_compiler import compile_allowed_cidrs
 from app.services.sync_service import sync_state
 from app.services.wg_service import PeerStatus
@@ -40,12 +43,14 @@ def build_topology(db: Session, statuses: dict[str, PeerStatus]) -> Topology:
     )
 
     networks = db.query(Network).order_by(Network.name).all()
-    by_subnet = {n.subnet: n.id for n in networks}
-    peers = db.query(Peer).filter(Peer.revoked_at.is_(None)).order_by(Peer.name).all()
+    net_objs = [(n.id, ipaddress.ip_network(n.subnet, strict=False)) for n in networks]
+    peers = db.query(Peer).options(joinedload(Peer.user)).filter(Peer.revoked_at.is_(None)).order_by(Peer.name).all()
+    memberships = effective_groups(db)
 
-    memberships: dict[int, list[int]] = {}
-    for m in db.query(PeerGroupMember).all():
-        memberships.setdefault(m.peer_id, []).append(m.group_id)
+    def reached(cidrs: list[str]) -> list[int]:
+        # The compiler may split a network into fragments (IP-group denies): any overlap counts.
+        allowed = [ipaddress.ip_network(c, strict=False) for c in cidrs]
+        return sorted({nid for nid, net in net_objs if any(a.version == net.version and a.overlaps(net) for a in allowed)})
 
     sites: list[TopologySite] = []
     devices: list[TopologyDevice] = []
@@ -59,13 +64,12 @@ def build_topology(db: Session, statuses: dict[str, PeerStatus]) -> Topology:
                 network_ids=[n.id for n in networks if n.peer_id == p.id],
             ))
             continue
-        cidrs = compile_allowed_cidrs(db, p.id)
-        reach = sorted({by_subnet[c] for c in cidrs if c in by_subnet})
+        reach = reached(compile_allowed_cidrs(db, p.id))
         state, _ = sync_state(p)
         devices.append(TopologyDevice(
             id=p.id, name=p.name, owner=p.user.username if p.user else None, device_type=p.device_type,
             assigned_ip=p.assigned_ip, is_enabled=p.is_enabled, online=online, last_handshake=hs,
-            config_state=_CONFIG.get(state, "pending"), group_ids=sorted(memberships.get(p.id, [])), reach=reach,
+            config_state=_CONFIG.get(state, "pending"), group_ids=sorted(memberships.get(p.id, set())), reach=reach,
         ))
 
     groups: list[TopologyGroup] = []

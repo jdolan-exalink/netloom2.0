@@ -64,6 +64,16 @@ class ConfigAppliedRequest(BaseModel):
     revision: int
 
 
+def _utc_iso(dt):
+    """DB datetimes are stored in UTC but SQLite returns them naive: always send an explicit offset."""
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        from datetime import timezone
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.isoformat()
+
+
 class PeerResponse(BaseModel):
     id: int
     name: str
@@ -131,17 +141,17 @@ class PeerResponse(BaseModel):
             is_enabled=peer.is_enabled,
             is_system=getattr(peer, 'is_system', False),
             group_ids=group_ids,
-            created_at=peer.created_at.isoformat(),
-            updated_at=peer.updated_at.isoformat(),
-            revoked_at=peer.revoked_at.isoformat() if peer.revoked_at else None,
+            created_at=_utc_iso(peer.created_at),
+            updated_at=_utc_iso(peer.updated_at),
+            revoked_at=_utc_iso(peer.revoked_at),
             is_online=is_online,
             sync_status=sync_status,
             sync_message=sync_message,
             config_revision=peer.config_revision,
             applied_config_revision=peer.applied_config_revision,
-            last_config_downloaded_at=peer.last_config_downloaded_at.isoformat() if peer.last_config_downloaded_at else None,
-            last_config_applied_at=peer.last_config_applied_at.isoformat() if peer.last_config_applied_at else None,
-            last_seen_at=peer.last_seen_at.isoformat() if getattr(peer, "last_seen_at", None) else None,
+            last_config_downloaded_at=_utc_iso(peer.last_config_downloaded_at),
+            last_config_applied_at=_utc_iso(peer.last_config_applied_at),
+            last_seen_at=_utc_iso(getattr(peer, "last_seen_at", None)),
             last_handshake=int(getattr(wg_status, "last_handshake", 0) or 0) if wg_status else 0,
             owner=peer.user.username if getattr(peer, "user", None) else None,
         )
