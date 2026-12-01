@@ -8,10 +8,10 @@ Documentation for connecting managed WireGuard peers to the NetLoom Client API.
 
 | Protocol | Port | Base URL |
 |----------|------|----------|
-| HTTP | 7771 | `http://<server>:7771/api/v1/client/` |
 | HTTPS | 7772 | `https://<server>:7772/api/v1/client/` |
+| HTTP (legacy, disabled by default) | 7771 | `http://<server>:7771/api/v1/client/` |
 
-**Recommended:** Use HTTPS (port 7772) for all production connections.
+Since NetLoom 2.0, clients must use **HTTPS on 7772**. The server uses an auto-generated self-signed certificate whose SANs include the server endpoint; clients should pin its SHA-256 fingerprint. The HTTP port 7771 only exists when the admin sets `NETLOOM_CLIENT_API_HTTP_ENABLED=true` during a migration window.
 
 ---
 

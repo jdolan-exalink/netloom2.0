@@ -38,6 +38,7 @@ RUN chmod +x /entrypoint.sh
 # Create data and certs directories
 RUN mkdir -p /app/data /etc/wireguard /app/certs
 
-EXPOSE 7777 7778
+# 7772 client API (HTTPS), 7776 dashboard (HTTPS), 7777 dashboard (HTTP)
+EXPOSE 7772 7776 7777
 
 ENTRYPOINT ["/entrypoint.sh"]

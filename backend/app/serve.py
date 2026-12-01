@@ -1,0 +1,117 @@
+"""
+Process launcher for NetLoom: starts the dashboard and the client API servers.
+
+NetLoom 2.0 defaults:
+  * Client API on HTTPS 7772 with an auto-generated self-signed certificate.
+  * Legacy client API on HTTP 7771 is OFF unless NETLOOM_CLIENT_API_HTTP_ENABLED=true.
+  * Dashboard on HTTP 7777 and, when TLS is enabled, HTTPS 7776.
+
+Usage (inside the container): ``python -m app.serve``
+"""
+from __future__ import annotations
+
+import threading
+from dataclasses import dataclass
+
+from app.config import Settings, settings
+
+LOGGING_CONFIG = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "default": {"format": "%(asctime)s %(levelname)-8s %(name)s: %(message)s"},
+    },
+    "handlers": {
+        "default": {
+            "class": "logging.StreamHandler",
+            "formatter": "default",
+            "stream": "ext://sys.stdout",
+        },
+    },
+    "root": {"handlers": ["default"], "level": "INFO"},
+}
+
+
+@dataclass(frozen=True)
+class ServerSpec:
+    name: str
+    app: str
+    host: str
+    port: int
+    tls: bool
+
+
+def tls_sans(cfg: Settings) -> list[str]:
+    """SANs for the self-signed cert: the public endpoint plus any configured extras."""
+    extras = [s.strip() for s in (cfg.tls_extra_sans or "").split(",") if s.strip()]
+    return [cfg.server_endpoint, *extras]
+
+
+def build_server_specs(cfg: Settings) -> list[ServerSpec]:
+    """Decide which listeners to start from settings. Pure function (unit-tested)."""
+    specs: list[ServerSpec] = []
+    if cfg.tls_enabled:
+        specs.append(ServerSpec("Client API HTTPS", "app.client_app:app", cfg.tls_host, cfg.client_api_tls_port, True))
+    if cfg.client_api_http_enabled:
+        specs.append(ServerSpec("Client API HTTP (legacy)", "app.client_app:app", cfg.host, cfg.client_api_port, False))
+    specs.append(ServerSpec("Dashboard HTTP", "app.main:app", cfg.host, cfg.http_port, False))
+    if cfg.tls_enabled:
+        specs.append(ServerSpec("Dashboard HTTPS", "app.main:app", cfg.tls_host, cfg.tls_port, True))
+    if not any(s.app == "app.client_app:app" for s in specs):
+        raise RuntimeError(
+            "No client API listener configured: enable TLS (NETLOOM_TLS_ENABLED=true, "
+            "recommended) or the legacy HTTP API (NETLOOM_CLIENT_API_HTTP_ENABLED=true)."
+        )
+    return specs
+
+
+def ensure_tls_material(cfg: Settings) -> None:
+    from app.utils.tls_cert_generator import ensure_certificates_exist
+
+    if not cfg.tls_auto_generate:
+        print("==> TLS auto-generation disabled, using existing certificates")
+        return
+    ensure_certificates_exist(
+        cert_path=cfg.tls_cert_path,
+        key_path=cfg.tls_key_path,
+        country=cfg.tls_country,
+        state=cfg.tls_state,
+        locality=cfg.tls_locality,
+        organization=cfg.tls_organization,
+        common_name=cfg.tls_common_name,
+        days_valid=cfg.tls_cert_days,
+        extra_sans=tls_sans(cfg),
+    )
+
+
+def main() -> None:
+    import uvicorn
+
+    specs = build_server_specs(settings)
+    if settings.tls_enabled:
+        ensure_tls_material(settings)
+
+    servers = []
+    for spec in specs:
+        kwargs = {}
+        if spec.tls:
+            kwargs = {"ssl_keyfile": settings.tls_key_path, "ssl_certfile": settings.tls_cert_path}
+        config = uvicorn.Config(
+            spec.app, host=spec.host, port=spec.port, workers=1, loop="asyncio",
+            log_config=LOGGING_CONFIG, **kwargs,
+        )
+        scheme = "https" if spec.tls else "http"
+        print(f"==> Starting {spec.name} on {scheme}://{spec.host}:{spec.port}")
+        servers.append(uvicorn.Server(config))
+
+    if not settings.client_api_http_enabled:
+        print(f"==> Legacy client API HTTP port {settings.client_api_port} is disabled")
+
+    # Run all but the last server in background threads; the last one owns the main thread.
+    for server in servers[:-1]:
+        threading.Thread(target=server.run, daemon=True).start()
+    servers[-1].run()
+
+
+if __name__ == "__main__":
+    main()

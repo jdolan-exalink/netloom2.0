@@ -32,14 +32,18 @@ class Settings(BaseSettings):
     device_registration_required: bool = True
 
     # TLS/HTTPS
-    tls_enabled: bool = False
+    # NetLoom 2.0: HTTPS is on by default (self-signed cert auto-generated).
+    tls_enabled: bool = True
     tls_cert_path: str = "/app/certs/server.crt"
     tls_key_path: str = "/app/certs/server.key"
     tls_host: str = "0.0.0.0"
     tls_port: int = 7776
     http_port: int = 7777
-    client_api_port: int = 7771  # Dedicated port for client API (HTTP)
-    client_api_tls_port: int = 7772  # Dedicated port for client API (HTTPS)
+    client_api_tls_port: int = 7772  # Client API (HTTPS) — the default client endpoint in 2.0
+    # Legacy plain-HTTP client API (NetLoom 1.x clients). Off by default; enable only
+    # temporarily while migrating old clients to https://<server>:7772.
+    client_api_http_enabled: bool = False
+    client_api_port: int = 7771  # Legacy client API port (HTTP), only used if enabled above
     tls_auto_generate: bool = True  # Auto-generate self-signed cert if not exists
     tls_cert_days: int = 3650  # Certificate validity in days (10 years)
     tls_country: str = "US"
@@ -47,6 +51,9 @@ class Settings(BaseSettings):
     tls_locality: str = "San Francisco"
     tls_organization: str = "NetLoom"
     tls_common_name: str = "netloom.local"
+    # Extra Subject Alternative Names (comma-separated hostnames and/or IPs).
+    # server_endpoint is always included so clients can validate/pin the cert.
+    tls_extra_sans: str = ""
 
     # CORS
     cors_origins: list[str] = ["http://localhost:5173"]

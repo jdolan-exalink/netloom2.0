@@ -144,3 +144,30 @@ class TestTLSCertGenerator:
             # Check validity period is approximately correct
             delta = cert.not_valid_after_utc - cert.not_valid_before_utc
             assert delta.days >= days - 1  # Allow 1 day tolerance
+
+
+class TestSubjectAltNames:
+    """NetLoom 2.0: cert must be valid for the public endpoint clients use on 7772."""
+
+    def _sans(self, extra):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cert_path = os.path.join(tmpdir, "s.crt")
+            key_path = os.path.join(tmpdir, "s.key")
+            generate_self_signed_cert(cert_path, key_path, common_name="netloom.local", extra_sans=extra)
+            with open(cert_path, "rb") as f:
+                cert = x509.load_pem_x509_certificate(f.read())
+            return cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+
+    def test_endpoint_hostname_and_ip_included(self):
+        import ipaddress
+        sans = self._sans(["vpn.example.com", "203.0.113.10", "2001:db8::1"])
+        assert x509.DNSName("vpn.example.com") in sans
+        assert x509.IPAddress(ipaddress.ip_address("203.0.113.10")) in sans
+        assert x509.IPAddress(ipaddress.ip_address("2001:db8::1")) in sans
+        assert x509.DNSName("netloom.local") in sans
+
+    def test_port_suffix_stripped_and_duplicates_removed(self):
+        sans = self._sans(["vpn.example.com:7772", "VPN.example.com", "localhost", " "])
+        dns = [n.value for n in sans if isinstance(n, x509.DNSName)]
+        assert dns.count("vpn.example.com") == 1
+        assert dns.count("localhost") == 1
