@@ -93,34 +93,38 @@ export function buildGraph(t: Topology, opts: { group: number | null; collapseOv
   return { nodes, edges };
 }
 
-type Elk = InstanceType<typeof import("elkjs/lib/elk.bundled.js").default>;
-let elk: Promise<Elk> | null = null;
+type Dagre = typeof import("@dagrejs/dagre");
+let dagreMod: Promise<Dagre> | null = null;
 
-/** ELK is ~1.5 MB: load it only when a map is drawn. */
-function getElk(): Promise<Elk> {
-  elk ??= import("elkjs/lib/elk.bundled.js").then((m) => new m.default());
-  return elk;
+/** Load the layout engine only when a map is drawn. */
+function getDagre(): Promise<Dagre> {
+  dagreMod ??= import("@dagrejs/dagre").then((m) => ((m as unknown as { default?: Dagre }).default ?? m) as Dagre);
+  return dagreMod;
 }
 
+/**
+ * Layered left-to-right layout (dagre, MIT). Columns are enforced by orienting every
+ * edge from the lower column to the higher one with minlen = column distance.
+ */
 export async function layoutGraph(g: MapGraph): Promise<MapGraph> {
-  const res = await (await getElk()).layout({
-    id: "root",
-    layoutOptions: {
-      "elk.algorithm": "layered",
-      "elk.direction": "RIGHT",
-      "elk.partitioning.activate": "true",
-      "elk.layered.spacing.nodeNodeBetweenLayers": "90",
-      "elk.spacing.nodeNode": "22",
-      "elk.edgeRouting": "SPLINES",
-    },
-    children: g.nodes.map((n) => ({
-      id: n.id,
-      width: NODE_W,
-      height: NODE_H,
-      layoutOptions: { "elk.partitioning.partition": String(COLUMN[n.type]) },
-    })),
-    edges: g.edges.map((e) => ({ id: e.id, sources: [e.source], targets: [e.target] })),
-  });
-  const pos = new Map((res.children ?? []).map((c) => [c.id, { x: c.x ?? 0, y: c.y ?? 0 }]));
-  return { nodes: g.nodes.map((n) => ({ ...n, position: pos.get(n.id) ?? n.position })), edges: g.edges };
+  const dagre = await getDagre();
+  const graph = new dagre.graphlib.Graph();
+  graph.setGraph({ rankdir: "LR", ranksep: 90, nodesep: 22, marginx: 10, marginy: 10 });
+  graph.setDefaultEdgeLabel(() => ({}));
+  const column = new Map(g.nodes.map((n) => [n.id, COLUMN[n.type]]));
+  for (const n of g.nodes) graph.setNode(n.id, { width: NODE_W, height: NODE_H });
+  for (const e of g.edges) {
+    const a = column.get(e.source) ?? 0;
+    const b = column.get(e.target) ?? 0;
+    const [from, to] = a <= b ? [e.source, e.target] : [e.target, e.source];
+    graph.setEdge(from, to, { minlen: Math.max(1, Math.abs(b - a)) });
+  }
+  dagre.layout(graph);
+  return {
+    nodes: g.nodes.map((n) => {
+      const p = graph.node(n.id);
+      return p ? { ...n, position: { x: p.x - NODE_W / 2, y: p.y - NODE_H / 2 } } : n;
+    }),
+    edges: g.edges,
+  };
 }
