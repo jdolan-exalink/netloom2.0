@@ -35,17 +35,21 @@ def upgrade() -> None:
         sa.UniqueConstraint("ip_group_id", "ip_address", name="uq_ip_group_entry"),
     )
 
-    op.add_column("policies", sa.Column("dest_ip_group_id", sa.Integer(), sa.ForeignKey("ip_groups.id", ondelete="CASCADE"), nullable=True))
-
-    dest_group_col = op.get_bind().dialect.name
-    op.drop_constraint("uq_policy_source_dest_direction", "policies", type_="unique")
-    op.create_unique_constraint("uq_policy_source_dest_direction", "policies", ["source_group_id", "dest_group_id", "dest_ip_group_id", "direction"])
+    # Batch mode: SQLite cannot add foreign keys or drop/create constraints in place.
+    with op.batch_alter_table("policies") as batch_op:
+        batch_op.add_column(sa.Column("dest_ip_group_id", sa.Integer(), nullable=True))
+        batch_op.create_foreign_key("fk_policies_dest_ip_group_id", "ip_groups", ["dest_ip_group_id"], ["id"], ondelete="CASCADE")
+        batch_op.drop_constraint("uq_policy_source_dest_direction", type_="unique")
+        batch_op.create_unique_constraint("uq_policy_source_dest_direction", ["source_group_id", "dest_group_id", "dest_ip_group_id", "direction"])
 
 
 def downgrade() -> None:
-    op.drop_constraint("uq_policy_source_dest_direction", "policies", type_="unique")
-    op.create_unique_constraint("uq_policy_source_dest_direction", "policies", ["source_group_id", "dest_group_id", "direction"])
+    with op.batch_alter_table("policies") as batch_op:
+        batch_op.drop_constraint("uq_policy_source_dest_direction", type_="unique")
+        batch_op.create_unique_constraint("uq_policy_source_dest_direction", ["source_group_id", "dest_group_id", "direction"])
 
-    op.drop_column("policies", "dest_ip_group_id")
+    with op.batch_alter_table("policies") as batch_op:
+        batch_op.drop_constraint("fk_policies_dest_ip_group_id", type_="foreignkey")
+        batch_op.drop_column("dest_ip_group_id")
     op.drop_table("ip_group_entries")
     op.drop_table("ip_groups")
