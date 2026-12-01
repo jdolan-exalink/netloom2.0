@@ -74,7 +74,7 @@ export function AccessCheck() {
           {r.allowed ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-hidden /> : <XCircle className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />}
           <span>
             <strong>{r.allowed ? t("access.check.allowed") : t("access.check.blocked")}</strong>
-            {r.via.length > 0 && <> · {t("access.check.by", { via: r.via.join(", ") })}</>}
+            {r.via.length > 0 && <> · {t("access.check.by", { via: r.via.map((v) => t(`access.via.${v.kind}`, { name: v.name })).join(", ") })}</>}
             <span className="block">{t(`access.check.reason.${r.reason}`)}</span>
             {r.network_name && <span className="block text-xs text-on-surface-variant">{t("access.check.network", { name: r.network_name })}</span>}
           </span>

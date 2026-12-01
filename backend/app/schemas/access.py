@@ -46,9 +46,15 @@ class AccessCheckRequest(BaseModel):
     ip: str
 
 
+class AccessVia(BaseModel):
+    """Where a decision comes from; the UI translates it."""
+    kind: Literal["group", "user", "override", "direct", "ip_rule", "policy"]
+    name: str | None = None
+
+
 class AccessCheckResult(BaseModel):
     allowed: bool
     reason: Literal["firewall_off", "allowed", "denied", "no_rule", "no_network", "disabled"]
     network_id: int | None = None
     network_name: str | None = None
-    via: list[str] = []
+    via: list[AccessVia] = []

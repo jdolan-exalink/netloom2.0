@@ -249,6 +249,14 @@
       },
       "network": "Network: {{name}}"
     },
-    "savedPending": "Saved, but not applied to the VPN yet: the server could not update WireGuard or the firewall. Check the server status in Settings."
+    "savedPending": "Saved, but not applied to the VPN yet: the server could not update WireGuard or the firewall. Check the server status in Settings.",
+    "via": {
+      "group": "Group {{name}}",
+      "user": "User {{name}}",
+      "override": "Device exception",
+      "direct": "Device direct access",
+      "ip_rule": "Resource rule (IP)",
+      "policy": "Group rule"
+    }
   }
 }

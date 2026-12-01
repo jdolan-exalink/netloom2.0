@@ -18,5 +18,5 @@ export interface AccessCheckResult {
   reason: "firewall_off" | "allowed" | "denied" | "no_rule" | "no_network" | "disabled";
   network_id: number | null;
   network_name: string | null;
-  via: string[];
+  via: { kind: "group" | "user" | "override" | "direct" | "ip_rule" | "policy"; name: string | null }[];
 }

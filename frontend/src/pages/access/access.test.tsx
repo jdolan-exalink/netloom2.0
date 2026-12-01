@@ -112,7 +112,7 @@ describe("Accesos matrix", () => {
 
 describe("Probar un acceso", () => {
   it("answers with the rule that decides", async () => {
-    api.check.mockResolvedValue({ data: { allowed: true, reason: "allowed", network_id: 10, network_name: "LAN Planta", via: ["Grupo Soporte"] } });
+    api.check.mockResolvedValue({ data: { allowed: true, reason: "allowed", network_id: 10, network_name: "LAN Planta", via: [{ kind: "group", name: "Soporte" }] } });
     renderPage();
     await screen.findByRole("button", { name: "Soporte → LAN Planta" });
     await userEvent.selectOptions(await screen.findByLabelText("Desde"), "7");

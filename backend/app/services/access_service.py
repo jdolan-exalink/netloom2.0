@@ -12,6 +12,7 @@ from app.schemas.access import (
     AccessCell,
     AccessChange,
     AccessCheckResult,
+    AccessVia,
     AccessGroup,
     AccessMatrix,
     AccessNetwork,
@@ -107,7 +108,7 @@ def check(db: Session, peer_id: int, ip: str) -> AccessCheckResult:
     if net is None:
         # IP-group (/32) rules can allow addresses outside every network.
         if allowed:
-            return AccessCheckResult(allowed=True, reason="allowed", via=["Regla de recurso (IP)"])
+            return AccessCheckResult(allowed=True, reason="allowed", via=[AccessVia(kind="ip_rule")])
         return AccessCheckResult(allowed=False, reason="no_network")
 
     group_ids = sorted(effective_groups(db).get(peer.id, set()))
@@ -124,19 +125,19 @@ def check(db: Session, peer_id: int, ip: str) -> AccessCheckResult:
     override = db.query(PeerOverride).filter_by(peer_id=peer.id, network_id=net.id).first()
     direct = db.query(PeerNetworkAccess).filter_by(peer_id=peer.id, network_id=net.id).first()
 
-    def sources(action: str) -> list[str]:
-        out = []
+    def sources(action: str) -> list[AccessVia]:
+        out: list[AccessVia] = []
         if override and override.action == action:
-            out.append("Excepción del equipo")
+            out.append(AccessVia(kind="override"))
         if action == "allow" and direct:
-            out.append("Acceso directo del equipo")
+            out.append(AccessVia(kind="direct"))
         if user_rule and user_rule.action == action:
-            out.append(f"Usuario {user.username}")
-        out += [f"Grupo {name}" for rule, name in rules if rule.action == action]
+            out.append(AccessVia(kind="user", name=user.username))
+        out += [AccessVia(kind="group", name=name) for rule, name in rules if rule.action == action]
         return out
 
     if allowed:
-        return AccessCheckResult(allowed=True, reason="allowed", via=sources("allow") or ["Regla entre grupos"], **where)
+        return AccessCheckResult(allowed=True, reason="allowed", via=sources("allow") or [AccessVia(kind="policy")], **where)
     denies = sources("deny")
     if denies:
         return AccessCheckResult(allowed=False, reason="denied", via=denies, **where)

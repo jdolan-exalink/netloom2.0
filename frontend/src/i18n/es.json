@@ -249,6 +249,14 @@
       },
       "network": "Red: {{name}}"
     },
-    "savedPending": "Se guardó, pero todavía no se aplicó a la VPN: el servidor no pudo actualizar WireGuard o el firewall. Revisá el estado del servidor en Ajustes."
+    "savedPending": "Se guardó, pero todavía no se aplicó a la VPN: el servidor no pudo actualizar WireGuard o el firewall. Revisá el estado del servidor en Ajustes.",
+    "via": {
+      "group": "Grupo {{name}}",
+      "user": "Usuario {{name}}",
+      "override": "Excepción del equipo",
+      "direct": "Acceso directo del equipo",
+      "ip_rule": "Regla de recurso (IP)",
+      "policy": "Regla entre grupos"
+    }
   }
 }

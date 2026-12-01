@@ -65,7 +65,8 @@ def test_changes_with_unknown_network_write_nothing(db, lab):
 
 def test_check_allowed_via_group(db, lab):
     r = access_service.check(db, lab["ana"].id, "10.10.10.25")
-    assert (r.allowed, r.reason, r.network_name, r.via) == (True, "allowed", "LAN Planta", ["Grupo Soporte"])
+    assert (r.allowed, r.reason, r.network_name) == (True, "allowed", "LAN Planta")
+    assert [v.model_dump() for v in r.via] == [{"kind": "group", "name": "Soporte"}]
 
 
 def test_check_no_rule_and_explicit_deny(db, lab):
@@ -109,11 +110,13 @@ def test_check_uses_owner_groups_and_user_denies(db, lab):
                 GroupNetworkAccess(group_id=via_user.id, network_id=lab["central"].id, action="allow")])
     db.commit()
     r = access_service.check(db, lab["ana"].id, "10.1.1.7")
-    assert (r.allowed, r.via) == (True, ["Grupo Infra"])
+    assert r.allowed is True
+    assert [v.model_dump() for v in r.via] == [{"kind": "group", "name": "Infra"}]
     assert access_service.get_matrix(db).groups[0].name == "Infra"
     assert {g.name: g.device_count for g in access_service.get_matrix(db).groups}["Infra"] == 1
 
     db.add(UserNetworkAccess(user_id=u.id, network_id=lab["planta"].id, action="deny"))
     db.commit()
     r = access_service.check(db, lab["ana"].id, "10.10.10.25")
-    assert (r.allowed, r.reason, r.via) == (False, "denied", ["Usuario ana"])
+    assert (r.allowed, r.reason) == (False, "denied")
+    assert [v.model_dump() for v in r.via] == [{"kind": "user", "name": "ana"}]
