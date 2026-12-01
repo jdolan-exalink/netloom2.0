@@ -22,12 +22,25 @@ def fake(monkeypatch):
     return calls, hs, clock
 
 
-def test_handshake_makes_it_direct(fake):
+def _routes(calls):
+    return [c[c.index("allowed-ips") + 1] for c in calls if "allowed-ips" in c]
+
+
+def test_probing_never_steals_traffic_from_the_hub(fake):
+    """While trying a direct path the peer has no AllowedIPs, so traffic keeps going via the hub."""
+    calls, hs, clock = fake
+    m = agent.Mesh()
+    m.reconcile([PEER])
+    assert _routes(calls) == [""]
+
+
+def test_handshake_makes_it_direct_and_routes_the_peer(fake):
     calls, hs, clock = fake
     m = agent.Mesh()
     assert m.reconcile([PEER]) == ([], [])
     hs["kb"] = int(clock[0])
     assert m.reconcile([PEER]) == ([2], [])
+    assert _routes(calls)[-1] == "100.169.0.12/32"
 
 
 def test_tries_each_endpoint_then_falls_back_to_hub(fake):

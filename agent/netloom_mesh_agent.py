@@ -121,8 +121,13 @@ class Mesh:
         self.state: dict[int, dict] = {}
 
     def _add(self, p: dict, ep: str) -> None:
-        sh("wg", "set", IFACE, "peer", p["public_key"], "endpoint", ep, "allowed-ips", f"{p['tunnel_ip']}/32",
+        """Probe a direct path. No AllowedIPs yet: traffic keeps flowing through the hub meanwhile;
+        the keepalive alone makes WireGuard attempt the handshake."""
+        sh("wg", "set", IFACE, "peer", p["public_key"], "endpoint", ep, "allowed-ips", "",
            "persistent-keepalive", str(p["persistent_keepalive"]))
+
+    def _route(self, p: dict, on: bool) -> None:
+        sh("wg", "set", IFACE, "peer", p["public_key"], "allowed-ips", f"{p['tunnel_ip']}/32" if on else "")
 
     def _remove(self, p: dict) -> None:
         sh("wg", "set", IFACE, "peer", p["public_key"], "remove", check=False)
@@ -148,12 +153,14 @@ class Mesh:
             fresh = now - hs.get(p["public_key"], 0) < HANDSHAKE_FRESH
             if st["mode"] in ("trying", "direct") and fresh and hs.get(p["public_key"], 0) > 0:
                 if st["mode"] != "direct":
+                    self._route(p, True)
                     log(f"mesh: DIRECT with {p['name']}")
                 st["mode"] = "direct"
                 direct.append(pid)
-            elif st["mode"] == "direct":  # lost it
+            elif st["mode"] == "direct":  # lost it: give the traffic back to the hub, probe again
                 st.update(mode="trying", idx=0, since=now)
                 self._add(p, p["endpoints"][0])
+                log(f"mesh: lost direct path to {p['name']}, back to the hub while probing")
             elif st["mode"] == "trying" and now - st["since"] > DIRECT_TIMEOUT:
                 st["idx"] += 1
                 if st["idx"] < len(p["endpoints"]):
