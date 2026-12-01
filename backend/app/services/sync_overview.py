@@ -1,0 +1,114 @@
+"""Who has the current configuration: clients (app or manual) and routers (SSH)."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from sqlalchemy.orm import Session
+
+from app.models.peer import Peer
+from app.models.router_target import RouterTarget
+
+
+def _iso(dt: datetime | None) -> str | None:
+    if not dt:
+        return None
+    return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).isoformat()
+
+
+def router_dict(t: RouterTarget) -> dict:
+    peer = t.peer
+    return {
+        "id": t.id,
+        "peer_id": t.peer_id,
+        "peer_name": peer.name if peer else None,
+        "vendor": t.vendor,
+        "host": t.host,
+        "port": t.port,
+        "username": t.username,
+        "auth_method": t.auth_method,
+        "has_secret": bool(t.secret_encrypted),
+        "interface_name": t.interface_name,
+        "host_key_fingerprint": t.host_key_fingerprint,
+        "auto_sync": t.auto_sync,
+        "applied_revision": t.applied_revision,
+        "config_revision": peer.config_revision if peer else None,
+        "outdated": bool(peer and t.applied_revision != peer.config_revision),
+        "last_status": t.last_status,
+        "last_message": t.last_message,
+        "last_checked_at": _iso(t.last_checked_at),
+        "last_synced_at": _iso(t.last_synced_at),
+    }
+
+
+def channel_for(peer: Peer, target: RouterTarget | None) -> str:
+    if target:
+        return "router_ssh"
+    if peer.peer_type == "roadwarrior" and (peer.os or peer.last_seen_at):
+        return "app"  # the NetLoom client polls /config/version and applies on its own
+    return "manual"
+
+
+def state_for(peer: Peer, channel: str, target: RouterTarget | None) -> tuple[str, str]:
+    if not peer.is_enabled:
+        return "disabled", "Deshabilitado"
+    current = peer.applied_config_revision is not None and peer.applied_config_revision == peer.config_revision
+    if channel == "router_ssh":
+        if target.last_status in ("unreachable", "auth_failed", "host_key_mismatch", "error", "conflict"):
+            return "error", target.last_message or "Error en la última operación"
+        if target.applied_revision == peer.config_revision and target.last_status == "in_sync":
+            return "in_sync", "El router tiene la configuración actual"
+        if target.applied_revision is None and target.last_status in ("never", "connected", "not_deployed"):
+            return "never", "Túnel sin desplegar: usá «Desplegar»"
+        if target.last_status == "drift":
+            return "outdated", target.last_message or "El router tiene diferencias"
+        auto = " (se sincroniza solo)" if target.auto_sync else ""
+        return "outdated", f"Hay cambios para enviar al router{auto}"
+    if current:
+        return "in_sync", "Confirmó la configuración actual"
+    if channel == "app":
+        return "outdated", "La app NetLoom aplica la revisión nueva en su próxima consulta"
+    if not peer.last_config_downloaded_at:
+        return "never", "Nunca se descargó la configuración"
+    if peer.peer_type == "branch_office":
+        return "outdated", "Configuración manual: aplicá el script de actualización o configurá SSH"
+    return "outdated", "Configuración manual: volvé a descargar el archivo o el QR"
+
+
+def build(db: Session) -> dict:
+    from app.services.sync_service import refresh_revisions
+    from app.services.wg_service import get_peer_statuses
+
+    refresh_revisions(db)
+    try:
+        wg = get_peer_statuses()
+    except OSError:
+        wg = {}
+    targets = {t.peer_id: t for t in db.query(RouterTarget).all()}
+    items = []
+    for peer in db.query(Peer).filter(Peer.is_system.is_(False)).order_by(Peer.name).all():
+        if peer.peer_type == "server":
+            continue
+        target = targets.get(peer.id)
+        channel = channel_for(peer, target)
+        state, message = state_for(peer, channel, target)
+        status = wg.get(peer.public_key)
+        items.append({
+            "peer_id": peer.id,
+            "name": peer.name,
+            "peer_type": peer.peer_type,
+            "device_type": peer.device_type,
+            "user": peer.user.username if peer.user else None,
+            "channel": channel,
+            "state": state,
+            "message": message,
+            "config_revision": peer.config_revision,
+            "applied_revision": peer.applied_config_revision,
+            "last_applied_at": _iso(peer.last_config_applied_at),
+            "last_seen_at": _iso(peer.last_seen_at),
+            "online": bool(status and status.is_online),
+            "router": router_dict(target) if target else None,
+        })
+    counts: dict[str, int] = {}
+    for item in items:
+        counts[item["state"]] = counts.get(item["state"], 0) + 1
+    return {"items": items, "counts": counts}
