@@ -189,7 +189,12 @@ def create_server_config(db: Session) -> None:
 
 
 def create_admin_user(db: Session) -> None:
-    existing = db.query(User).filter(User.username == "admin").first()
+    """Seed the first admin on a fresh install only.
+
+    If any admin exists (even one renamed from "admin"), do nothing, so a
+    renamed or deleted default account never comes back on restart.
+    """
+    existing = db.query(User).filter(User.is_admin == True).first()  # noqa: E712
     if existing:
         return
     user = User(

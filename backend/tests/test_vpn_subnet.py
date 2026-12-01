@@ -56,3 +56,15 @@ def test_fixed_subnet_is_respected(monkeypatch):
     monkeypatch.setattr(settings, "subnet", "10.44.0.0/16")
     assert vpn_subnet.pick_new_subnet() == "10.44.0.0/16"
     assert vpn_subnet.current_subnet() == "10.44.0.0/16"
+
+
+def test_renamed_admin_is_not_recreated(db):
+    from app.models.user import User
+    from app.services.auth_service import create_admin_user
+
+    create_admin_user(db)
+    admin = db.query(User).filter(User.username == "admin").one()
+    admin.username = "juan"
+    db.commit()
+    create_admin_user(db)
+    assert [u.username for u in db.query(User).all()] == ["juan"]
