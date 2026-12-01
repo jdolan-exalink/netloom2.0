@@ -11,6 +11,7 @@ from app.models.config_revision import ConfigRevision
 from app.models.user_group import UserGroup
 from app.models.user import UserNetworkAccess
 from app.models.ip_group import IpGroup, IpGroupEntry
+from app.models.router_target import RouterTarget
 
 __all__ = [
     "User",
@@ -32,4 +33,5 @@ __all__ = [
     "ADGroupMapping",
     "IpGroup",
     "IpGroupEntry",
+    "RouterTarget",
 ]

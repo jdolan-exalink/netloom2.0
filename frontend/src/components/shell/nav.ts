@@ -17,13 +17,13 @@ export interface NavSection {
   routes: NavRoute[];
 }
 
-const LEGACY = new Set(["/networks", "/routes", "/groups", "/policies", "/ip-groups", "/logs", "/system"]);
+const LEGACY = new Set(["/networks", "/routes", "/sync", "/groups", "/policies", "/ip-groups", "/logs", "/system"]);
 const r = (path: string, key: string): NavRoute => ({ path, labelKey: `nav.sub.${key}`, shellTitle: LEGACY.has(path) });
 
 export const NAV_SECTIONS: NavSection[] = [
   { id: "map", labelKey: "nav.map", icon: Network, routes: [r("/", "dashboard")] },
   { id: "devices", labelKey: "nav.devices", icon: Laptop, routes: [r("/peers", "peers")] },
-  { id: "sites", labelKey: "nav.sites", icon: Building2, routes: [r("/networks", "networks"), r("/routes", "routes")] },
+  { id: "sites", labelKey: "nav.sites", icon: Building2, routes: [r("/networks", "networks"), r("/routes", "routes"), r("/sync", "sync")] },
   { id: "people", labelKey: "nav.people", icon: Users, routes: [r("/users", "users"), r("/groups", "groups")] },
   { id: "access", labelKey: "nav.access", icon: ShieldCheck, routes: [r("/access", "access"), r("/policies", "policies"), r("/ip-groups", "ipGroups")] },
   { id: "activity", labelKey: "nav.activity", icon: Activity, routes: [r("/logs", "logs")] },

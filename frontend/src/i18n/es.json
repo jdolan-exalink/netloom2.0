@@ -13,6 +13,7 @@
       "peers": "Equipos",
       "networks": "Redes de los sitios",
       "routes": "Rutas",
+      "sync": "Sincronización",
       "users": "Usuarios",
       "groups": "Grupos",
       "policies": "Reglas",
@@ -27,6 +28,7 @@
     "intro": {
       "networks": "Las redes LAN que cada sitio expone a la VPN.",
       "routes": "Rutas que NetLoom instala en el servidor y su estado real.",
+      "sync": "Quién tiene la configuración actual: equipos, apps y routers MikroTik / OPNsense gestionados por SSH.",
       "users": "Personas que usan NetLoom: ingreso, grupos y redes asignadas.",
       "groups": "Grupos de equipos y personas. Los accesos se definen por grupo.",
       "policies": "Reglas entre grupos y hacia recursos (IP sueltas), en orden de evaluación.",

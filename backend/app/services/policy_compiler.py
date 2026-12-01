@@ -318,12 +318,14 @@ def compile_peer_routes(db: Session, peer_id: int) -> list[str]:
     return sorted(routes)
 
 
-def compile_client_allowed_ips(db: Session, peer_id: int) -> list[str]:
+def compile_client_allowed_ips(db: Session, peer_id: int, force_split: bool = False) -> list[str]:
     """
     Compile AllowedIPs for a client config.
     If tunnel_mode is 'full', returns all networks (0.0.0.0/0, ::/0).
     Split tunnels receive transport routes; authorization is enforced by the hub.
     Never route a branch's own LAN back into its tunnel.
+    force_split: ignore tunnel_mode 'full' (routers managed over SSH never get a
+    default route through the tunnel; it would cut their own uplink).
     """
     from app.models.peer import Peer
     
@@ -332,7 +334,7 @@ def compile_client_allowed_ips(db: Session, peer_id: int) -> list[str]:
         return []
     
     # Full tunnel: allow everything
-    if peer.tunnel_mode == "full":
+    if peer.tunnel_mode == "full" and not force_split:
         return ["0.0.0.0/0", "::/0"]
     
     owned = {n.subnet for n in db.query(Network).filter(Network.peer_id == peer_id).all()}

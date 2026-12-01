@@ -16,6 +16,7 @@ El PRD describe un producto final en Rust con mesh P2P, multitenancy y HA. Esta 
 | Accesos | Matriz grupo × red con borrador, revisión en lenguaje simple y aplicación atómica; "Probar un acceso" |
 | Mesh (MVP) | Enlaces WireGuard directos entre equipos con fallback por el hub, coordinados por el servidor; agente Linux de referencia (`agent/`); interruptor en Ajustes; enlaces en el mapa |
 | Puertos | API de clientes 7772/7771 configurables desde Ajustes en caliente; 7771 (sin cifrar) con advertencia y apagado por defecto |
+| Sincronización | Despliegue del túnel por SSH en MikroTik y OPNsense, detección de rutas faltantes/sobrantes y sincronización manual o automática; vista de qué equipos y routers tienen la revisión actual ([detalle](SINCRONIZACION-ROUTERS.md)) |
 
 ## Pendiente al cierre de la 2.0 preview (2026-12-01)
 
