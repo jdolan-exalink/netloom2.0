@@ -4,7 +4,7 @@ set -e
 echo "==> NetLoom starting..."
 
 # Validate required environment variables
-REQUIRED_VARS="NETLOOM_SECRET_KEY NETLOOM_ADMIN_PASSWORD NETLOOM_SERVER_ENDPOINT NETLOOM_SERVER_PORT NETLOOM_SUBNET"
+REQUIRED_VARS="NETLOOM_SECRET_KEY NETLOOM_ADMIN_PASSWORD NETLOOM_SERVER_ENDPOINT NETLOOM_SERVER_PORT"
 missing=""
 for var in $REQUIRED_VARS; do
     [ -z "${!var}" ] && missing="$missing\n  - $var"

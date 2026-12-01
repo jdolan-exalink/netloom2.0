@@ -121,12 +121,15 @@ def build_rules(db, outbound_iface, server_ip):
 
 def _remove_legacy_rules(db, outbound_iface, server_ip):
     # Exact shapes emitted by the previous NetLoom implementation, never all RETURNs.
-    rules = [["-s", settings.subnet, "-o", outbound_iface, "-j", "MASQUERADE"]]
+    from app.services.vpn_subnet import current_subnet
+
+    vpn_subnet = current_subnet(db)
+    rules = [["-s", vpn_subnet, "-o", outbound_iface, "-j", "MASQUERADE"]]
     for network in db.query(Network).all():
         if not network.nat_enabled:
             rules.append(["-d", network.subnet, "-j", "RETURN"])
         else:
-            rules.append(["-s", settings.subnet, "-d", network.subnet, "-j", "MASQUERADE"])
+            rules.append(["-s", vpn_subnet, "-d", network.subnet, "-j", "MASQUERADE"])
     if server_ip:
         for peer in db.query(Peer).filter(Peer.peer_type == "branch_office").all():
             for src in json.loads(peer.remote_subnets or "[]"):

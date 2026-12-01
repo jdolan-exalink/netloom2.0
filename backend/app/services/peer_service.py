@@ -9,7 +9,8 @@ from app.models.network import Network
 from app.schemas.peer import BranchOfficeCreate, PeerOverrideCreate, PeerUpdate, RoadWarriorCreate
 from app.services import wg_service
 from app.services.policy_compiler import compile_allowed_cidrs
-from app.utils.ip_utils import get_next_available_ip
+from app.services.vpn_subnet import current_subnet
+from app.utils.ip_utils import get_random_available_ip
 from app.utils.wg_keygen import safe_generate_keypair
 from app.config import settings
 
@@ -164,7 +165,7 @@ def create_roadwarrior(db: Session, data: RoadWarriorCreate, created_by: int, ow
             raise ValueError(f"Network {network_id} not found")
 
     used_ips = _get_used_ips(db)
-    assigned_ip = get_next_available_ip(settings.subnet, used_ips)
+    assigned_ip = get_random_available_ip(current_subnet(db), used_ips)
     private_key, public_key = safe_generate_keypair()
 
     peer = Peer(
@@ -211,7 +212,7 @@ def create_branch_office(db: Session, data: BranchOfficeCreate, created_by: int)
             raise ValueError(f"Network {network_id} not found")
 
     used_ips = _get_used_ips(db)
-    assigned_ip = get_next_available_ip(settings.subnet, used_ips)
+    assigned_ip = get_random_available_ip(current_subnet(db), used_ips)
     private_key, public_key = safe_generate_keypair()
 
     peer = Peer(

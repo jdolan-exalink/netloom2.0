@@ -164,7 +164,9 @@ def create_server_config(db: Session) -> None:
         return
 
     private_key, public_key = safe_generate_keypair()
-    server_address = get_server_ip(settings.subnet)
+    from app.services.vpn_subnet import pick_new_subnet
+
+    server_address = get_server_ip(pick_new_subnet())
     interface = settings.wg_interface
 
     # iptables rules are now managed in entrypoint.sh for Docker compatibility
@@ -213,7 +215,9 @@ def create_vpn_server_peer(db: Session) -> None:
     private_key, public_key = safe_generate_keypair()
     
     # Assign the server's own IP from the subnet
-    server_ip = get_server_ip(settings.subnet)
+    from app.services.vpn_subnet import current_subnet
+
+    server_ip = get_server_ip(current_subnet(db))
     
     peer = Peer(
         name="VPN Server",
