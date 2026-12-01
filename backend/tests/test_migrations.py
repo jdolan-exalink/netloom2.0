@@ -46,3 +46,18 @@ def test_migrated_schema_matches_models(fresh_db):
         if c.name not in {col["name"] for col in insp.get_columns(t.name)}
     )
     assert missing_columns == []
+
+
+def test_fresh_install_can_bootstrap_server_and_admin(fresh_db):
+    """Regression: server_config.last_config_changed_at was NOT NULL without a default after migrating."""
+    from sqlalchemy.orm import sessionmaker
+
+    from app.models.server_config import ServerConfig
+    from app.services.auth_service import create_admin_user, create_server_config
+
+    db_file, cfg = fresh_db
+    command.upgrade(cfg, "head")
+    session = sessionmaker(bind=create_engine(f"sqlite:///{db_file}"))()
+    create_server_config(session)
+    create_admin_user(session)
+    assert session.query(ServerConfig).first().last_config_changed_at is not None
