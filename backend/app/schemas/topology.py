@@ -46,9 +46,21 @@ class TopologyGroup(BaseModel):
     reach: list[int]
 
 
+class TopologyMeshLink(BaseModel):
+    a: int
+    b: int
+    state: Literal["direct", "relayed"]
+
+
+class TopologyMesh(BaseModel):
+    enabled: bool = False
+    links: list[TopologyMeshLink] = []
+
+
 class Topology(BaseModel):
     server: TopologyServer
     sites: list[TopologySite]
     networks: list[TopologyNetwork]
     devices: list[TopologyDevice]
     groups: list[TopologyGroup]
+    mesh: TopologyMesh = TopologyMesh()

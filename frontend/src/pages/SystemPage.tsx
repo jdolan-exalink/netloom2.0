@@ -7,6 +7,7 @@ import { groupsApi } from "@/api/networks";
 import { authApi } from "@/api/auth";
 import { ThemePicker } from "@/components/ui/theme-picker";
 import { LegacyHttpSwitch } from "@/pages/settings/LegacyHttpSwitch";
+import { MeshSwitch } from "@/pages/settings/MeshSwitch";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1273,6 +1274,7 @@ export function SystemPage() {
         api_http_port: cfg.api_http_port,
         api_https_port: cfg.api_https_port,
         api_http_enabled: cfg.api_http_enabled,
+        mesh_enabled: cfg.mesh_enabled,
       });
   }, [cfg, resetCfg]);
 
@@ -1602,6 +1604,12 @@ export function SystemPage() {
                   className="max-w-32"
                 />
               </div>
+
+              {/* Mesh (P2P) */}
+              <MeshSwitch
+                value={!!watchCfg("mesh_enabled")}
+                onChange={(v) => setCfgValue("mesh_enabled", v, { shouldDirty: true })}
+              />
 
               {/* Legacy HTTP client API (7771): insecure, confirmed before enabling */}
               <LegacyHttpSwitch

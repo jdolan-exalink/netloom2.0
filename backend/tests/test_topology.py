@@ -109,3 +109,16 @@ def test_user_groups_count_as_membership(db):
     db.commit()
     t = build_topology(db, {})
     assert admin.id in {d.name: d.group_ids for d in t.devices}["ana-laptop"]
+
+
+def test_topology_reports_mesh_links(db):
+    from app.services import mesh_service
+    lab = _lab(db)
+    cfg = db.query(ServerConfig).first()
+    cfg.mesh_enabled = True
+    db.commit()
+    mesh_service.record_status(lab["ana"].id, direct=[lab["off"].id], relayed=[])
+    t = build_topology(db, {})
+    assert t.mesh.enabled is True
+    a, b = sorted((lab["ana"].id, lab["off"].id))
+    assert [(l.a, l.b, l.state) for l in t.mesh.links] == [(a, b, "direct")]

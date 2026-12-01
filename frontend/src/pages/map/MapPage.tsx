@@ -129,6 +129,13 @@ export function MapPage() {
         </div>
       </div>
 
+      {topo.mesh?.enabled && (
+        <p className="-mt-2 text-xs text-on-surface-variant">
+          {t("map.meshOn")} · {topo.mesh.links.filter((l) => l.state === "direct").length} {t("map.meshDirect").toLowerCase()} ·{" "}
+          {topo.mesh.links.filter((l) => l.state === "relayed").length} {t("map.meshRelayed").toLowerCase()}
+        </p>
+      )}
+
       <details className="rounded-m3-xl border border-outline-variant bg-surface-1 p-4">
         <summary className="min-h-11 cursor-pointer content-center text-sm font-bold text-on-surface">{t("map.traffic")}</summary>
         <div className="mt-4">

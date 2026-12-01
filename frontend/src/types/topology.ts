@@ -18,4 +18,5 @@ export interface Topology {
     reach: number[];
   }[];
   groups: { id: number; name: string; device_ids: number[]; reach: number[] }[];
+  mesh?: { enabled: boolean; links: { a: number; b: number; state: "direct" | "relayed" }[] };
 }

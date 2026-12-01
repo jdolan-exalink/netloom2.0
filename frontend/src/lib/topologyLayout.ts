@@ -26,7 +26,7 @@ export interface MapEdge {
   id: string;
   source: string;
   target: string;
-  data: { state: MapState; highlight: boolean; dim: boolean };
+  data: { state: MapState; highlight: boolean; dim: boolean; mesh?: "direct" | "relayed" };
 }
 
 export interface MapGraph {
@@ -89,6 +89,17 @@ export function buildGraph(t: Topology, opts: { group: number | null; collapseOv
       node(`dev-${d.id}`, "device", { label: d.name, sub: d.assigned_ip.split("/")[0], state, refId: d.id }, lit);
       edge("server", `dev-${d.id}`, state, lit);
     }
+    // Mesh links reported by agents: device <-> device, drawn on top of the hub edges.
+    const shown = new Set(t.devices.map((d) => d.id));
+    for (const l of t.mesh?.links ?? []) {
+      if (!shown.has(l.a) || !shown.has(l.b)) continue;
+      edges.push({
+        id: `mesh-${l.a}-${l.b}`,
+        source: `dev-${l.a}`,
+        target: `dev-${l.b}`,
+        data: { state: "up", highlight: false, dim: filtering && !(litDevices.has(l.a) && litDevices.has(l.b)), mesh: l.state },
+      });
+    }
   }
   return { nodes, edges };
 }
@@ -114,6 +125,7 @@ export async function layoutGraph(g: MapGraph): Promise<MapGraph> {
   const column = new Map(g.nodes.map((n) => [n.id, COLUMN[n.type]]));
   for (const n of g.nodes) graph.setNode(n.id, { width: NODE_W, height: NODE_H });
   for (const e of g.edges) {
+    if (e.id.startsWith("mesh-")) continue; // same-column links must not create ranks
     const a = column.get(e.source) ?? 0;
     const b = column.get(e.target) ?? 0;
     const [from, to] = a <= b ? [e.source, e.target] : [e.target, e.source];

@@ -15,6 +15,8 @@ from app.schemas.topology import (
     Topology,
     TopologyDevice,
     TopologyGroup,
+    TopologyMesh,
+    TopologyMeshLink,
     TopologyNetwork,
     TopologyServer,
     TopologySite,
@@ -84,4 +86,12 @@ def build_topology(db: Session, statuses: dict[str, PeerStatus]) -> Topology:
         networks=[TopologyNetwork(id=n.id, name=n.name, subnet=n.subnet, site_id=n.peer_id) for n in networks],
         devices=devices,
         groups=groups,
+        mesh=_mesh(cfg, {d.id for d in devices}),
     )
+
+
+def _mesh(cfg, device_ids: set[int]) -> TopologyMesh:
+    from app.services import mesh_service
+
+    links = [TopologyMeshLink(a=a, b=b, state=s) for a, b, s in mesh_service.links() if a in device_ids and b in device_ids]
+    return TopologyMesh(enabled=bool(cfg and getattr(cfg, "mesh_enabled", False)), links=links)

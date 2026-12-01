@@ -71,3 +71,18 @@ describe("layoutGraph", () => {
     expect(x("dev-11")).toBeGreaterThan(x("server"));
   });
 });
+
+describe("mesh links", () => {
+  it("draws direct and relayed links between devices", () => {
+    const t = { ...topo(), mesh: { enabled: true, links: [{ a: 11, b: 12, state: "direct" as const }] } };
+    const g = buildGraph(t, { group: null });
+    const e = g.edges.find((x) => x.id === "mesh-11-12");
+    expect(e).toMatchObject({ source: "dev-11", target: "dev-12" });
+    expect(e?.data.mesh).toBe("direct");
+  });
+
+  it("ignores links when devices are collapsed into groups", () => {
+    const t = { ...topo(), mesh: { enabled: true, links: [{ a: 11, b: 12, state: "direct" as const }] } };
+    expect(buildGraph(t, { group: null, collapseOver: 2 }).edges.some((e) => e.id.startsWith("mesh-"))).toBe(false);
+  });
+});

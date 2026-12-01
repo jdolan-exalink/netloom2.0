@@ -193,7 +193,11 @@
       "endpoint": "Public address",
       "devices": "Devices",
       "sites": "Sites"
-    }
+    },
+    "meshDirect": "Direct (mesh)",
+    "meshRelayed": "Via the server",
+    "meshOn": "Mesh on",
+    "meshOff": "Mesh off"
   },
   "access": {
     "title": "Access",

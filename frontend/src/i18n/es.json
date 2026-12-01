@@ -193,7 +193,11 @@
       "endpoint": "Dirección pública",
       "devices": "Equipos",
       "sites": "Sitios"
-    }
+    },
+    "meshDirect": "Directo (mesh)",
+    "meshRelayed": "Por el servidor",
+    "meshOn": "Mesh activo",
+    "meshOff": "Mesh apagado"
   },
   "access": {
     "title": "Accesos",

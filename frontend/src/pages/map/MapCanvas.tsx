@@ -50,6 +50,12 @@ function MapNodeView({ data, type, selected }: NodeProps & { data: MapNode["data
         <span className="block truncate font-mono text-[11px] text-on-surface-variant">{data.sub}</span>
       </span>
       <Handle type="source" position={Position.Right} className="!size-1.5 !border-0 !bg-outline" />
+      {type === "device" && (
+        <>
+          <Handle id="mesh-out" type="source" position={Position.Right} className="!opacity-0" />
+          <Handle id="mesh-in" type="target" position={Position.Right} className="!opacity-0" />
+        </>
+      )}
     </div>
   );
 }
@@ -70,8 +76,26 @@ function MapEdgeView({ sourceX, sourceY, targetX, targetY, sourcePosition, targe
   );
 }
 
+/** Direct device-to-device link (mesh): an arc on the right of the device column. */
+function MeshEdgeView({ sourceX, sourceY, targetX, targetY, data }: EdgeProps & { data?: MapEdge["data"] }) {
+  const bulge = 70 + Math.abs(targetY - sourceY) * 0.15;
+  const path = `M ${sourceX} ${sourceY} C ${sourceX + bulge} ${sourceY}, ${targetX + bulge} ${targetY}, ${targetX} ${targetY}`;
+  const direct = data?.mesh === "direct";
+  return (
+    <BaseEdge
+      path={path}
+      style={{
+        stroke: direct ? "var(--md-secondary)" : "var(--md-outline)",
+        strokeWidth: direct ? 2.5 : 1.5,
+        strokeDasharray: direct ? undefined : "4 5",
+        opacity: data?.dim ? 0.2 : 0.95,
+      }}
+    />
+  );
+}
+
 const nodeTypes = { server: MapNodeView, site: MapNodeView, lan: MapNodeView, device: MapNodeView, group: MapNodeView };
-const edgeTypes = { state: MapEdgeView };
+const edgeTypes = { state: MapEdgeView, mesh: MeshEdgeView };
 
 interface Props {
   nodes: MapNode[];
@@ -81,6 +105,7 @@ interface Props {
 
 /** LANs sit left of their gateway: draw those edges LAN → gateway so they don't loop back. */
 function orient(e: MapEdge) {
+  if (e.id.startsWith("mesh-")) return { ...e, type: "mesh", sourceHandle: "mesh-out", targetHandle: "mesh-in" };
   return e.target.startsWith("lan-") ? { ...e, source: e.target, target: e.source, type: "state" } : { ...e, type: "state" };
 }
 
