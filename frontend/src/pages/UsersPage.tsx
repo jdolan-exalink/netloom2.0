@@ -52,7 +52,7 @@ const resetPasswordSchema = z.object({
 type ResetPasswordFormData = z.infer<typeof resetPasswordSchema>;
 
 function formatDate(dateStr: string | null): string {
-  if (!dateStr) return "Never";
+  if (!dateStr) return "Nunca";
   return new Date(dateStr).toLocaleString();
 }
 
@@ -242,7 +242,7 @@ export function UsersPage() {
         </div>
         <Button onClick={() => setShowCreateDialog(true)}>
           <Plus className="h-4 w-4 mr-2" />
-          Create User
+          Crear persona
         </Button>
       </div>
 
@@ -435,7 +435,7 @@ export function UsersPage() {
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setShowCreateDialog(false)}>
-                Cancel
+                Cancelar
               </Button>
               <Button type="submit" disabled={createUserMutation.isPending}>
                 {createUserMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
@@ -450,7 +450,7 @@ export function UsersPage() {
       <Dialog open={!!editingUser} onOpenChange={(open) => !open && setEditingUser(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Edit User: {editingUser?.username}</DialogTitle>
+            <DialogTitle>Editar persona: {editingUser?.username}</DialogTitle>
             <DialogDescription>Cambiá los datos y permisos de la persona</DialogDescription>
           </DialogHeader>
           {editingUser && (
@@ -494,11 +494,11 @@ export function UsersPage() {
               </div>
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setEditingUser(null)}>
-                  Cancel
+                  Cancelar
                 </Button>
                 <Button type="submit" disabled={updateUserMutation.isPending}>
                   {updateUserMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                  Save
+                  Guardar
                 </Button>
               </DialogFooter>
             </form>
@@ -530,7 +530,7 @@ export function UsersPage() {
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setResettingUser(null)}>
-                Cancel
+                Cancelar
               </Button>
               <Button type="submit" disabled={resetPasswordMutation.isPending}>
                 {resetPasswordMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}

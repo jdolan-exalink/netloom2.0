@@ -361,7 +361,7 @@ function ADConfigurationTab() {
               </Button>
               <Button size="sm" onClick={() => setShowMappingForm(true)}>
                 <Plus className="h-4 w-4 mr-2" />
-                Add Mapping
+                Asociar grupo de AD
               </Button>
             </div>
           </header>
@@ -398,7 +398,7 @@ function ADConfigurationTab() {
                 {mappings.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="py-8 text-center text-on-surface-variant">
-                      No mappings configured. Add a mapping to connect AD groups to NetLoom groups.
+                      No hay asociaciones. Asociá grupos de AD con grupos de NetLoom.
                     </td>
                   </tr>
                 ) : (
@@ -1314,7 +1314,7 @@ export function SystemPage() {
         {[
           { id: "monitor" as const, label: "Estado del sistema" },
           { id: "general" as const, label: "Configuración general" },
-          { id: "test" as const, label: "Prueba" },
+          { id: "test" as const, label: "Diagnóstico" },
           { id: "ad" as const, label: "Active Directory" },
         ].map((tab) => (
           <button
@@ -1335,10 +1335,10 @@ export function SystemPage() {
       {/* Tab Content */}
       {activeTab === "monitor" && (
         <section id="monitor">
-          {/* Server Status - full width */}
+          {/* Estado del servidor - full width */}
           <div className="bg-surface-1 rounded-xl p-5 md:p-7 border border-outline-variant/10 mb-6">
             <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
-              Server Status
+              Estado del servidor
             </span>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mt-4">
               {/* Database */}
@@ -1387,14 +1387,14 @@ export function SystemPage() {
             <div className="bg-surface-1 rounded-xl p-5 md:p-7 flex items-center justify-between border border-outline-variant/10 hover:bg-surface-2 transition-colors">
               <div className="space-y-0 min-w-0">
                 <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
-                  Host CPU Usage
+                  Uso de CPU
                 </span>
                 <div className="flex items-baseline gap-2 mt-1">
                   <span className="text-3xl md:text-4xl font-extrabold text-on-surface-variant tracking-tighter">
                     {metrics ? `${metrics.cpu_percent}%` : "—"}
                   </span>
                   <span className="text-xs md:text-sm text-on-surface-variant font-medium">
-                    {metrics ? `${metrics.cpu_count} Cores` : ""}
+                    {metrics ? `${metrics.cpu_count} núcleos` : ""}
                   </span>
                 </div>
                 <Sparkline data={cpuHistory} colorClass="bg-on-surface-variant" />
@@ -1410,7 +1410,7 @@ export function SystemPage() {
             <div className="bg-surface-1 rounded-xl p-5 md:p-7 flex items-center justify-between border border-outline-variant/10 hover:bg-surface-2 transition-colors">
               <div className="space-y-0 min-w-0">
                 <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
-                  Host RAM Usage
+                  Uso de RAM
                 </span>
                 <div className="flex items-baseline gap-2 mt-1">
                   <span className="text-3xl md:text-4xl font-extrabold text-primary tracking-tighter">
@@ -1429,7 +1429,7 @@ export function SystemPage() {
             <div className="bg-surface-1 rounded-xl p-5 md:p-7 flex items-center justify-between border border-outline-variant/10 hover:bg-surface-2 transition-colors">
               <div className="space-y-0 min-w-0">
                 <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
-                  Host Disk Usage
+                  Uso de disco
                 </span>
                 <div className="flex items-baseline gap-2 mt-1">
                   <span className="text-3xl md:text-4xl font-extrabold text-success tracking-tighter">
