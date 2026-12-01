@@ -24,6 +24,7 @@ import ssl
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 
 URL = os.environ.get("NETLOOM_URL", "").rstrip("/") + "/api/v1/client"
@@ -181,7 +182,18 @@ def main() -> int:
         print(__doc__)
         return 2
     api = Api()
-    api.login()
+    while True:
+        try:
+            api.login()
+            break
+        except urllib.error.HTTPError as e:  # type: ignore[attr-defined]
+            # 409: the server still sees this user's previous session as active (single-session rule).
+            wait = 30 if e.code == 409 else 10
+            log(f"login rejected ({e.code}), retrying in {wait}s")
+            time.sleep(wait)
+        except OSError as e:
+            log(f"server unreachable ({e}), retrying in 10s")
+            time.sleep(10)
     cfg = api.call("GET", "/config")
     peer_id = cfg["metadata"]["peer_id"]
     setup_interface(cfg)
@@ -204,5 +216,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    import urllib.error  # noqa: F401
     sys.exit(main())
