@@ -1,20 +1,28 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>NetLoom</title>
-    <!-- Fonts: Inter + Space Grotesk -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
-    <!-- Material Symbols -->
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
     <script>
-      // Prevent flash of unstyled content
-      const theme = localStorage.getItem("netloom-theme") || "dark";
-      document.documentElement.classList.add(theme);
+      // Apply the theme before first paint. Mirrors resolveInitialTheme() in src/lib/theme.ts.
+      (function () {
+        var ids = ["dracula", "light"];
+        var t = "dracula";
+        try {
+          var s = localStorage.getItem("netloom.theme");
+          var legacy = localStorage.getItem("netloom-theme");
+          if (s) t = ids.indexOf(s) >= 0 ? s : "dracula";
+          else if (legacy) t = legacy === "light" ? "light" : "dracula";
+          else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) t = "light";
+        } catch (e) {}
+        document.documentElement.dataset.theme = t;
+        var m = document.createElement("meta");
+        m.name = "theme-color";
+        m.content = { dracula: "#282a36", light: "#f7f7fa" }[t];
+        document.head.appendChild(m);
+      })();
     </script>
   </head>
   <body>

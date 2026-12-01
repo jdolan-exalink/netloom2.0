@@ -38,6 +38,8 @@ from app.services.connection_log_service import log_connection
 from app.services import ad_service, ad_mapping_service
 from app.models.server_config import ServerConfig
 
+from app.schemas.mesh import MeshCandidatesRequest, MeshStatusRequest
+
 router = APIRouter(prefix="/api/v1/client", tags=["client-sync"])
 
 # Seconds since last_seen_at before a peer is considered disconnected
@@ -337,7 +339,7 @@ def client_login(
         key="client_access_token",
         value=access_token,
         httponly=True,
-        secure=settings.tls_enabled,
+        secure=request.url.scheme == "https",
         samesite="lax",
         max_age=60 * settings.access_token_expire_minutes,
     )
@@ -560,3 +562,55 @@ def get_client_settings(
     if not cfg:
         return {"client_retry_enabled": False}
     return {"client_retry_enabled": cfg.client_retry_enabled}
+
+
+# ── Mesh (P2P) coordination ──────────────────────────────────────────────────
+# See docs/superpowers/specs/2026-12-01-mesh-design.md. The agent reports its
+# candidates, asks which devices it may reach directly, and reports link state.
+
+def _own_peer(db: Session, user: User, peer_id: int) -> Peer:
+    peer = db.query(Peer).filter(Peer.id == peer_id, Peer.user_id == user.id).first()
+    if not peer:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
+    return peer
+
+
+@router.post("/mesh/candidates", status_code=status.HTTP_204_NO_CONTENT)
+def report_mesh_candidates(
+    body: MeshCandidatesRequest,
+    user: User = Depends(_get_current_client_user),
+    db: Session = Depends(get_db),
+):
+    from app.services import mesh_service
+
+    peer = _own_peer(db, user, body.peer_id)
+    mesh_service.report_candidates(db, peer, body.listen_port, body.local_endpoints)
+
+
+@router.get("/mesh", response_model=None)
+def get_mesh_peers(
+    peer_id: int,
+    user: User = Depends(_get_current_client_user),
+    db: Session = Depends(get_db),
+):
+    from app.schemas.mesh import MeshPeerOut, MeshResponse
+    from app.services import mesh_service, wg_service
+
+    peer = _own_peer(db, user, peer_id)
+    peers = mesh_service.peers_for(db, peer, wg_service.get_peer_statuses())
+    return MeshResponse(
+        enabled=mesh_service.mesh_enabled(db),
+        peers=[MeshPeerOut(**p.__dict__) for p in peers],
+    )
+
+
+@router.post("/mesh/status", status_code=status.HTTP_204_NO_CONTENT)
+def report_mesh_status(
+    body: MeshStatusRequest,
+    user: User = Depends(_get_current_client_user),
+    db: Session = Depends(get_db),
+):
+    from app.services import mesh_service
+
+    peer = _own_peer(db, user, body.peer_id)
+    mesh_service.record_status(peer.id, body.direct, body.relayed)

@@ -42,6 +42,10 @@ class Peer(Base):
     applied_config_revision: Mapped[int | None] = mapped_column(Integer, nullable=True)
     last_config_applied_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Mesh (P2P) candidates reported by the device's agent.
+    mesh_listen_port: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    mesh_local_endpoints: Mapped[str | None] = mapped_column(String, nullable=True)  # JSON list of "ip:port"
+    mesh_reported_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     last_config_downloaded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # When config was last downloaded
     os: Mapped[str | None] = mapped_column(String, nullable=True)  # Detected client OS: windows, macos, linux, android, ios
     description: Mapped[str | None] = mapped_column(String, nullable=True)  # User notes/description

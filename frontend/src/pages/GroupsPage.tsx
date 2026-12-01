@@ -198,27 +198,27 @@ export function GroupsPage() {
   return (
     <div className="space-y-6">
       {/* Explanation Card */}
-      <Card className="bg-surface-container-low border-primary/10">
+      <Card className="bg-surface border-primary/10">
         <CardContent className="pt-6">
           <div className="flex items-start gap-3">
             <div className="p-2 rounded-lg bg-primary/10 mt-0.5">
               <Info className="h-5 w-5 text-primary" />
             </div>
             <div className="space-y-2">
-              <h3 className="font-headline font-bold text-on-surface">Grupos de acceso</h3>
-              <p className="text-sm text-muted-foreground">
+              <h3 className="font-sans font-bold text-on-surface">Grupos de acceso</h3>
+              <p className="text-sm text-on-surface-variant">
                 Un grupo es un perfil de acceso: agrupa peers que comparten las mismas reglas de red.
                 Las políticas se definen entre grupos (origen → destino = permitir/denegar), no entre peers individuales.
               </p>
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <div className="flex items-center gap-2 text-xs text-on-surface-variant">
                 <Users className="h-3.5 w-3.5" />
                 <span>Grupo</span>
                 <ArrowRight className="h-3 w-3" />
-                <span>Contiene peers</span>
+                <span>Contiene equipos</span>
                 <ArrowRight className="h-3 w-3" />
                 <span>Políticas definen acceso a redes de otros grupos</span>
               </div>
-              <p className="text-xs text-muted-foreground/70">
+              <p className="text-xs text-on-surface-variant/70">
                 Un peer puede pertenecer a múltiples grupos. Si un peer no tiene grupo, tiene acceso a todas las redes.
               </p>
             </div>
@@ -228,7 +228,7 @@ export function GroupsPage() {
 
       {/* Create Group Form */}
       <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">{groups.length} grupo{groups.length !== 1 ? "s" : ""} configurado{groups.length !== 1 ? "s" : ""}</p>
+        <p className="text-sm text-on-surface-variant">{groups.length} grupo{groups.length !== 1 ? "s" : ""} configurado{groups.length !== 1 ? "s" : ""}</p>
         <Button size="sm" onClick={() => setShowForm(!showForm)}>
           <Plus className="h-4 w-4" /> Crear grupo
         </Button>
@@ -242,7 +242,7 @@ export function GroupsPage() {
               <div className="space-y-1">
                 <Label>Nombre</Label>
                 <Input placeholder="soporte" {...register("name")} />
-                {errors.name && <p className="text-xs text-destructive">{errors.name.message}</p>}
+                {errors.name && <p className="text-xs text-danger">{errors.name.message}</p>}
               </div>
               <div className="space-y-1">
                 <Label>Descripción</Label>
@@ -262,7 +262,7 @@ export function GroupsPage() {
         <CardContent className="p-0">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b bg-muted/40">
+              <tr className="border-b bg-surface-2/40">
                 <th className="text-left px-4 py-2 font-medium w-10"></th>
                 <th className="text-left px-4 py-2 font-medium">Nombre</th>
                 <th className="text-left px-4 py-2 font-medium">Descripción</th>
@@ -272,11 +272,11 @@ export function GroupsPage() {
             </thead>
             <tbody>
               {groups.length === 0 ? (
-                <tr><td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">
+                <tr><td colSpan={5} className="px-4 py-8 text-center text-on-surface-variant">
                   <div className="flex flex-col items-center gap-2">
-                    <Users className="h-6 w-6 text-muted-foreground/30" />
+                    <Users className="h-6 w-6 text-on-surface-variant/30" />
                     <p>No hay grupos configurados</p>
-                    <p className="text-xs text-muted-foreground/50">Creá un grupo para empezar a definir políticas de acceso</p>
+                    <p className="text-xs text-on-surface-variant/50">Creá un grupo para empezar a definir políticas de acceso</p>
                   </div>
                 </td></tr>
               ) : groups.map((g) => (
@@ -332,7 +332,7 @@ export function GroupsPage() {
               />
             </div>
             <div className="space-y-1">
-              <Label>Peer gateway <span className="text-muted-foreground text-xs">(opcional)</span></Label>
+              <Label>Peer gateway <span className="text-on-surface-variant text-xs">(opcional)</span></Label>
               <Select value={netPeerId} onValueChange={setNetPeerId}>
                 <SelectTrigger>
                   <SelectValue placeholder="Ninguno (red global)" />
@@ -344,18 +344,18 @@ export function GroupsPage() {
                       <div className="flex items-center gap-2">
                         <span className="font-medium">{m.peer_name}</span>
                         <Badge variant="outline" className="text-[10px]">{m.peer_type}</Badge>
-                        <span className="text-xs font-mono text-muted-foreground">{m.assigned_ip}</span>
+                        <span className="text-xs font-mono text-on-surface-variant">{m.assigned_ip}</span>
                       </div>
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-on-surface-variant">
                 Al asignar un peer gateway, la red pertenece a este grupo. Sin gateway, la red es global.
               </p>
             </div>
             <div className="space-y-1">
-              <Label>Descripción <span className="text-muted-foreground text-xs">(opcional)</span></Label>
+              <Label>Descripción <span className="text-on-surface-variant text-xs">(opcional)</span></Label>
               <Input
                 placeholder="Descripción opcional"
                 value={netDesc}
@@ -363,7 +363,7 @@ export function GroupsPage() {
               />
             </div>
             {netError && (
-              <p className="text-xs text-destructive">{netError}</p>
+              <p className="text-xs text-danger">{netError}</p>
             )}
           </div>
           <DialogFooter>
@@ -381,12 +381,12 @@ export function GroupsPage() {
       <Dialog open={addPeersGroupId !== null} onOpenChange={(open) => { if (!open) { setAddPeersGroupId(null); setSelectedPeerIds(new Set()); } }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Agregar peers al grupo</DialogTitle>
+            <DialogTitle>Agregar equipos al grupo</DialogTitle>
             <DialogDescription>Seleccioná uno o más peers para agregar.</DialogDescription>
           </DialogHeader>
           <div className="py-2 space-y-1 max-h-72 overflow-y-auto">
             {availablePeers.length === 0 ? (
-              <p className="text-sm text-muted-foreground py-2">No hay peers disponibles para agregar.</p>
+              <p className="text-sm text-on-surface-variant py-2">No hay equipos disponibles para agregar.</p>
             ) : (
               availablePeers.map((p) => {
                 const selected = selectedPeerIds.has(p.id);
@@ -396,16 +396,16 @@ export function GroupsPage() {
                     type="button"
                     onClick={() => togglePeer(p.id)}
                     className={`w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm text-left transition-colors ${
-                      selected ? "bg-primary/10 border border-primary/30" : "hover:bg-muted/50 border border-transparent"
+                      selected ? "bg-primary/10 border border-primary/30" : "hover:bg-surface-2/50 border border-transparent"
                     }`}
                   >
-                    <div className={`h-4 w-4 rounded border flex items-center justify-center flex-shrink-0 ${selected ? "bg-primary border-primary" : "border-muted-foreground/40"}`}>
-                      {selected && <Check className="h-3 w-3 text-primary-foreground" />}
+                    <div className={`h-4 w-4 rounded border flex items-center justify-center shrink-0 ${selected ? "bg-primary border-primary" : "border-on-surface-variant/40"}`}>
+                      {selected && <Check className="h-3 w-3 text-on-primary" />}
                     </div>
-                    <span className="text-muted-foreground">{peerTypeIcons[p.device_type ?? p.peer_type]}</span>
+                    <span className="text-on-surface-variant">{peerTypeIcons[p.device_type ?? p.peer_type]}</span>
                     <span className="font-medium flex-1">{p.name}</span>
                     <Badge variant="outline" className="text-[10px]">{p.peer_type}</Badge>
-                    <span className="text-xs font-mono text-muted-foreground">{p.assigned_ip}</span>
+                    <span className="text-xs font-mono text-on-surface-variant">{p.assigned_ip}</span>
                   </button>
                 );
               })
@@ -452,7 +452,7 @@ export function GroupsPage() {
                     <SelectItem key={n.id} value={String(n.id)}>
                       <div className="flex items-center gap-2">
                         <span className="font-medium">{n.name}</span>
-                        <code className="text-xs font-mono text-muted-foreground">{n.subnet}</code>
+                        <code className="text-xs font-mono text-on-surface-variant">{n.subnet}</code>
                         <Badge variant="outline" className="text-[10px]">{n.network_type}</Badge>
                       </div>
                     </SelectItem>
@@ -483,7 +483,7 @@ export function GroupsPage() {
               </Select>
             </div>
             {assignNetworkError && (
-              <p className="text-xs text-destructive">{assignNetworkError}</p>
+              <p className="text-xs text-danger">{assignNetworkError}</p>
             )}
           </div>
           <DialogFooter>
@@ -570,62 +570,62 @@ function GroupRow({
 }) {
   return (
     <>
-      <tr className="border-b last:border-0 hover:bg-muted/20">
+      <tr className="border-b last:border-0 hover:bg-surface-2/20">
         <td className="px-4 py-3">
           <button onClick={onToggle} className="flex items-center gap-2 font-medium">
             {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
           </button>
         </td>
         <td className="px-4 py-3 font-medium font-mono text-xs">{group.name}</td>
-        <td className="px-4 py-3 text-muted-foreground">{group.description ?? "—"}</td>
+        <td className="px-4 py-3 text-on-surface-variant">{group.description ?? "—"}</td>
         <td className="px-4 py-3">
           <Badge variant="secondary">{group.member_count} peer{group.member_count !== 1 ? "s" : ""}</Badge>
         </td>
         <td className="px-4 py-3 text-right">
           <div className="flex items-center justify-end gap-1">
             <Button variant="ghost" size="icon" onClick={onDelete} title="Eliminar grupo">
-              <Trash2 className="h-4 w-4 text-destructive" />
+              <Trash2 className="h-4 w-4 text-danger" />
             </Button>
           </div>
         </td>
       </tr>
       {expanded && (
-        <tr className="bg-muted/10">
+        <tr className="bg-surface-2/10">
           <td colSpan={5} className="px-4 py-3">
             <div className="ml-6 space-y-4">
 
               {/* ── Members ───────────────────────────────────────────────── */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold text-foreground">Miembros del grupo</p>
+                  <p className="text-xs font-semibold text-on-surface">Miembros del grupo</p>
                   <Button size="sm" variant="outline" onClick={onAddPeers}>
                     <Plus className="h-3.5 w-3.5 mr-1" /> Agregar peer
                   </Button>
                 </div>
                 {membersLoading ? (
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground py-1">
+                  <div className="flex items-center gap-2 text-xs text-on-surface-variant py-1">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     <span>Cargando miembros...</span>
                   </div>
                 ) : members.length === 0 ? (
-                  <p className="text-xs text-muted-foreground/60 italic">Sin miembros — agregá peers para definir políticas de acceso</p>
+                  <p className="text-xs text-on-surface-variant/60 italic">Sin miembros — agregá peers para definir políticas de acceso</p>
                 ) : (
                   <div className="space-y-1">
                     {members.map((m) => (
-                      <div key={m.peer_id} className="flex items-center gap-3 text-xs py-1 px-2 rounded hover:bg-muted/30">
-                        <span className="text-muted-foreground">
+                      <div key={m.peer_id} className="flex items-center gap-3 text-xs py-1 px-2 rounded hover:bg-surface-2/30">
+                        <span className="text-on-surface-variant">
                           {peerTypeIcons[m.peer_type] ?? <Laptop className="h-3 w-3" />}
                         </span>
                         <span className="font-medium">{m.peer_name}</span>
                         <Badge variant="outline" className="text-[10px]">{m.peer_type}</Badge>
-                        <span className="font-mono text-muted-foreground">{m.assigned_ip}</span>
+                        <span className="font-mono text-on-surface-variant">{m.assigned_ip}</span>
                         <Button
                           variant="ghost"
                           size="icon"
                           className="h-5 w-5 ml-auto"
                           onClick={() => onRemovePeer(m.peer_id)}
                         >
-                          <X className="h-3 w-3 text-destructive" />
+                          <X className="h-3 w-3 text-danger" />
                         </Button>
                       </div>
                     ))}
@@ -638,8 +638,8 @@ function GroupRow({
                 <div className="space-y-2 border-t pt-3">
                   <div className="flex items-center justify-between">
                     <div>
-                      <p className="text-xs font-semibold text-foreground">Redes del grupo</p>
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-xs font-semibold text-on-surface">Redes del grupo</p>
+                      <p className="text-[11px] text-on-surface-variant">
                         Las redes de los peers miembros son los destinos que las políticas controlan.
                       </p>
                     </div>
@@ -648,7 +648,7 @@ function GroupRow({
                     </Button>
                   </div>
                   {groupNetworks.length === 0 ? (
-                    <p className="text-xs text-muted-foreground/60 italic">
+                    <p className="text-xs text-on-surface-variant/60 italic">
                       Ningún peer miembro tiene redes asignadas — agregá una red para habilitar políticas de destino.
                     </p>
                   ) : (
@@ -656,12 +656,12 @@ function GroupRow({
                       {groupNetworks.map((net) => {
                         const gatewayMember = members.find((m) => m.peer_id === net.peer_id);
                         return (
-                          <div key={net.id} className="flex items-center gap-3 text-xs py-1 px-2 rounded bg-muted/20">
-                            <Globe className="h-3 w-3 text-muted-foreground shrink-0" />
+                          <div key={net.id} className="flex items-center gap-3 text-xs py-1 px-2 rounded bg-surface-2/20">
+                            <Globe className="h-3 w-3 text-on-surface-variant shrink-0" />
                             <span className="font-medium">{net.name}</span>
-                            <code className="font-mono text-muted-foreground bg-muted/40 px-1 rounded">{net.subnet}</code>
+                            <code className="font-mono text-on-surface-variant bg-surface-2/40 px-1 rounded">{net.subnet}</code>
                             {gatewayMember && (
-                              <span className="text-muted-foreground/70 flex items-center gap-1">
+                              <span className="text-on-surface-variant/70 flex items-center gap-1">
                                 vía{" "}
                                 {peerTypeIcons[gatewayMember.peer_type] ?? <Laptop className="h-3 w-3" />}
                                 <span>{gatewayMember.peer_name}</span>
@@ -681,8 +681,8 @@ function GroupRow({
                 <div className="space-y-2 border-t pt-3">
                   <div className="flex items-center justify-between">
                     <div>
-                      <p className="text-xs font-semibold text-foreground">Redes de Destino</p>
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-xs font-semibold text-on-surface">Redes de Destino</p>
+                      <p className="text-[11px] text-on-surface-variant">
                         Redes específicas asignadas a este grupo. Controla qué redes pueden acceder los peers del grupo.
                       </p>
                     </div>
@@ -691,20 +691,20 @@ function GroupRow({
                     </Button>
                   </div>
                   {networkAssignments.length === 0 ? (
-                    <p className="text-xs text-muted-foreground/60 italic">
+                    <p className="text-xs text-on-surface-variant/60 italic">
                       No hay redes asignadas directamente — las políticas grupo→grupo controlan el acceso.
                     </p>
                   ) : (
                     <div className="space-y-1">
                       {networkAssignments.map((a) => (
-                        <div key={a.id} className="flex items-center gap-3 text-xs py-1 px-2 rounded bg-muted/20">
+                        <div key={a.id} className="flex items-center gap-3 text-xs py-1 px-2 rounded bg-surface-2/20">
                           {a.action === "allow" ? (
                             <Shield className="h-3 w-3 text-green-500 shrink-0" />
                           ) : (
                             <ShieldAlert className="h-3 w-3 text-red-500 shrink-0" />
                           )}
                           <span className="font-medium">{a.network_name}</span>
-                          <code className="font-mono text-muted-foreground bg-muted/40 px-1 rounded">{a.subnet}</code>
+                          <code className="font-mono text-on-surface-variant bg-surface-2/40 px-1 rounded">{a.subnet}</code>
                           <Badge variant={a.action === "allow" ? "default" : "destructive"} className="text-[10px]">
                             {a.action === "allow" ? "Permitir" : "Denegar"}
                           </Badge>
@@ -715,7 +715,7 @@ function GroupRow({
                             className="h-5 w-5 ml-auto"
                             onClick={() => onRemoveNetworkAssignment(a.network_id)}
                           >
-                            <X className="h-3 w-3 text-destructive" />
+                            <X className="h-3 w-3 text-danger" />
                           </Button>
                         </div>
                       ))}

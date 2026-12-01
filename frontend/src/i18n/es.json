@@ -1,0 +1,267 @@
+{
+  "nav": {
+    "label": "Navegación principal",
+    "map": "Mapa",
+    "devices": "Equipos",
+    "sites": "Sitios",
+    "people": "Personas",
+    "access": "Accesos",
+    "activity": "Actividad",
+    "settings": "Ajustes",
+    "sub": {
+      "dashboard": "Resumen",
+      "peers": "Equipos",
+      "networks": "Redes de los sitios",
+      "routes": "Rutas",
+      "sync": "Sincronización",
+      "users": "Usuarios",
+      "groups": "Grupos",
+      "policies": "Reglas",
+      "ipGroups": "Recursos",
+      "logs": "Registros",
+      "system": "Ajustes del sistema",
+      "access": "Matriz"
+    },
+    "context": "Secciones de {{section}}",
+    "collapse": "Ocultar panel",
+    "expand": "Mostrar panel",
+    "intro": {
+      "networks": "Las redes LAN que cada sitio expone a la VPN.",
+      "routes": "Rutas que NetLoom instala en el servidor y su estado real.",
+      "sync": "Quién tiene la configuración actual: equipos, apps y routers MikroTik / OPNsense gestionados por SSH.",
+      "users": "Personas que usan NetLoom: ingreso, grupos y redes asignadas.",
+      "groups": "Grupos de equipos y personas. Los accesos se definen por grupo.",
+      "policies": "Reglas entre grupos y hacia recursos (IP sueltas), en orden de evaluación.",
+      "ipGroups": "Recursos: listas de IPs puntuales (servidores, impresoras) que se pueden usar en reglas.",
+      "logs": "Conexiones, desconexiones y cambios: qué pasó y cuándo.",
+      "system": "Servidor, seguridad, Active Directory, copias de seguridad y estado del sistema.",
+      "dashboard": "",
+      "peers": "",
+      "access": ""
+    }
+  },
+  "user": {
+    "menu": "Menú de usuario",
+    "admin": "Administrador",
+    "theme": "Tema",
+    "language": "Idioma",
+    "changePassword": "Cambiar contraseña",
+    "logout": "Cerrar sesión"
+  },
+  "theme": {
+    "dracula": "Dracula",
+    "light": "Claro"
+  },
+  "language": {
+    "es": "Español",
+    "en": "English"
+  },
+  "common": {
+    "skipToContent": "Saltar al contenido"
+  },
+  "time": {
+    "never": "Nunca",
+    "agoSeconds": "hace {{n}} s",
+    "agoMinutes": "hace {{n}} min",
+    "agoHours": "hace {{n}} h",
+    "agoDays": "hace {{n}} d"
+  },
+  "devices": {
+    "title": "Equipos",
+    "subtitle": "Laptops, teléfonos, servidores y sitios conectados a la VPN. Elegí uno para ver su estado y a qué llega.",
+    "add": "Agregar equipo",
+    "addUser": "Usuario remoto",
+    "addSite": "Sitio (router o servidor)",
+    "search": "Buscar equipos",
+    "searchPlaceholder": "Buscar por nombre, persona o IP…",
+    "filters": {
+      "label": "Filtrar equipos",
+      "all": "Todos",
+      "connected": "Conectados",
+      "disconnected": "Desconectados",
+      "pending": "Sin aplicar"
+    },
+    "col": {
+      "device": "Equipo",
+      "ip": "IP VPN",
+      "groups": "Grupos",
+      "tunnel": "Túnel",
+      "config": "Configuración"
+    },
+    "empty": "No hay equipos que coincidan",
+    "emptyAll": "Todavía no hay equipos. Agregá el primero.",
+    "site": "Sitio",
+    "noOwner": "Sin dueño",
+    "presence": {
+      "yes": "Sí",
+      "no": "No",
+      "never": "Nunca",
+      "na": "No aplica"
+    },
+    "tunnelState": {
+      "yes": "Funciona",
+      "no": "Caído",
+      "never": "Nunca",
+      "na": "No aplica"
+    },
+    "config": {
+      "applied": "Al día",
+      "pending": "Sin aplicar",
+      "error": "Con error"
+    },
+    "detail": {
+      "label": "Detalle de {{name}}",
+      "close": "Volver a la lista",
+      "connected": "Conectado",
+      "tunnel": "Túnel",
+      "config": "Configuración",
+      "revision": "Revisión {{n}}",
+      "reach": "A qué puede llegar",
+      "reachHint": "Calculado a partir de sus grupos y excepciones.",
+      "reachNone": "No llega a ninguna red: todo está bloqueado por defecto.",
+      "viaGroup": "Grupo {{name}}",
+      "viaOverride": "Excepción del equipo",
+      "loading": "Calculando…",
+      "download": "Descargar configuración",
+      "qr": "Código QR",
+      "mikrotik": "Script MikroTik",
+      "edit": "Editar",
+      "groups": "Grupos",
+      "apply": "Aplicar configuración",
+      "regenerate": "Regenerar claves",
+      "disable": "Suspender",
+      "enable": "Activar",
+      "delete": "Eliminar"
+    },
+    "confirm": {
+      "deleteTitle": "¿Eliminar {{name}}?",
+      "deleteBody": "El equipo pierde el acceso a la VPN y su configuración deja de funcionar. No se puede deshacer.",
+      "deleteAction": "Eliminar equipo",
+      "regenTitle": "¿Regenerar las claves de {{name}}?",
+      "regenBody": "La configuración actual deja de funcionar: vas a tener que instalar la nueva en el equipo.",
+      "regenAction": "Regenerar claves",
+      "cancel": "Cancelar"
+    },
+    "groupsDialog": {
+      "title": "Grupos de {{name}}",
+      "save": "Guardar",
+      "none": "No hay grupos creados todavía."
+    }
+  },
+  "map": {
+    "title": "Mapa de la red",
+    "subtitle": "Se arma solo con los sitios, equipos y accesos que cargues. Tocá un nodo para ver a qué llega y por qué.",
+    "addDevice": "Agregar equipo",
+    "summary": "Resumen",
+    "devicesOnline": "Equipos conectados",
+    "sitesOnline": "Sitios en línea",
+    "pending": "Cambios sin aplicar",
+    "firewall": "Firewall",
+    "firewallOn": "Activo",
+    "firewallOff": "Apagado",
+    "firewallOffBanner": "Firewall desactivado: todos los equipos llegan a todas las redes. Activalo en Ajustes para que las reglas de Accesos se apliquen.",
+    "groupsLabel": "Ver accesos de",
+    "allGroups": "Todos",
+    "empty": "Todavía no hay equipos ni sitios. Agregá el primero y el mapa se dibuja solo.",
+    "loading": "Dibujando el mapa…",
+    "error": "No se pudo cargar el mapa.",
+    "legend": {
+      "up": "Conectado",
+      "down": "Desconectado",
+      "pending": "Cambios sin aplicar",
+      "off": "Suspendido"
+    },
+    "traffic": "Tráfico y estadísticas",
+    "detail": {
+      "label": "Detalle de {{name}}",
+      "server": "Servidor",
+      "site": "Sitio",
+      "lan": "Red del sitio",
+      "device": "Equipo",
+      "group": "Grupo",
+      "reaches": "Puede llegar a",
+      "whoEnters": "Quién puede entrar",
+      "nothing": "Nada: todo bloqueado por defecto.",
+      "via": "Por {{reasons}}",
+      "viaGroup": "Grupo {{name}}",
+      "open": "Ver en Equipos",
+      "access": "Editar accesos",
+      "state": {
+        "up": "Conectado",
+        "down": "Desconectado",
+        "pending": "Cambios sin aplicar",
+        "off": "Suspendido"
+      },
+      "endpoint": "Dirección pública",
+      "devices": "Equipos",
+      "sites": "Sitios"
+    },
+    "meshDirect": "Directo (mesh)",
+    "meshRelayed": "Por el servidor",
+    "meshOn": "Mesh activo",
+    "meshOff": "Mesh apagado"
+  },
+  "access": {
+    "title": "Accesos",
+    "subtitle": "Quién llega a qué, en un solo lugar. Tocá una celda para cambiarla. Lo que no está permitido queda bloqueado.",
+    "group": "Grupo",
+    "devices_one": "{{count}} equipo",
+    "devices_other": "{{count}} equipos",
+    "cellLabel": "{{group}} → {{network}}",
+    "cell": {
+      "allow": "Permitido",
+      "deny": "Bloqueado",
+      "none": "Sin regla",
+      "allowHint": "Toda la red",
+      "denyHint": "Bloqueo explícito",
+      "noneHint": "Bloqueado por defecto",
+      "pending": "Cambio sin aplicar"
+    },
+    "pending_one": "{{count}} cambio sin aplicar",
+    "pending_other": "{{count}} cambios sin aplicar",
+    "discard": "Descartar",
+    "review": "Revisar y aplicar",
+    "firewallOff": "El firewall está apagado: esta matriz no se está aplicando y todos los equipos llegan a todas las redes. Activalo en Ajustes.",
+    "empty": "Para armar accesos necesitás al menos un grupo (en Personas) y una red (en Sitios).",
+    "reviewTitle": "Revisá los cambios antes de aplicarlos",
+    "reviewHint": "Se aplican a la VPN en cuanto confirmes. Los equipos reciben la nueva configuración al conectarse.",
+    "change": {
+      "allow": "{{group}} podrá entrar a {{network}} ({{devices}})",
+      "deny": "{{group}} queda bloqueado en {{network}} ({{devices}})",
+      "none": "{{group}} deja de tener regla para {{network}}: queda bloqueado por defecto ({{devices}})"
+    },
+    "apply": "Aplicar cambios",
+    "applying": "Aplicando…",
+    "applyError": "No se pudieron aplicar los cambios. No se modificó nada.",
+    "cancel": "Cancelar",
+    "check": {
+      "title": "Probar un acceso",
+      "from": "Desde",
+      "to": "Hacia (IP)",
+      "choose": "Elegí un equipo",
+      "submit": "Probar",
+      "invalidIp": "Escribí una IP válida, por ejemplo 10.10.10.25",
+      "allowed": "Permitido",
+      "blocked": "Bloqueado",
+      "by": "por {{via}}",
+      "reason": {
+        "firewall_off": "El firewall está apagado: todo pasa.",
+        "allowed": "Lo permite una regla.",
+        "denied": "Una regla lo bloquea explícitamente.",
+        "no_rule": "Ninguna regla lo permite, así que se bloquea por defecto.",
+        "no_network": "Esa IP no pertenece a ninguna red cargada en NetLoom.",
+        "disabled": "El equipo está suspendido."
+      },
+      "network": "Red: {{name}}"
+    },
+    "savedPending": "Se guardó, pero todavía no se aplicó a la VPN: el servidor no pudo actualizar WireGuard o el firewall. Revisá el estado del servidor en Ajustes.",
+    "via": {
+      "group": "Grupo {{name}}",
+      "user": "Usuario {{name}}",
+      "override": "Excepción del equipo",
+      "direct": "Acceso directo del equipo",
+      "ip_rule": "Regla de recurso (IP)",
+      "policy": "Regla entre grupos"
+    }
+  }
+}

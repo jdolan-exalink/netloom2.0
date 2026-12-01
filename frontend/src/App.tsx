@@ -3,14 +3,16 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useQuery } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
-import { AppLayout } from "@/components/layout/AppLayout";
+import { AppShell } from "@/components/shell/AppShell";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { ChangePasswordForm } from "@/components/auth/ChangePasswordForm";
 import { OnboardingWizard } from "@/components/auth/OnboardingWizard";
 import { IpGroupsPage } from "@/pages/IpGroupsPage";
-import { DashboardPage } from "@/pages/DashboardPage";
-import { PeersPage } from "@/pages/PeersPage";
+import { MapPage } from "@/pages/map/MapPage";
+import { AccessPage } from "@/pages/access/AccessPage";
+import { DevicesPage } from "@/pages/devices/DevicesPage";
 import { RoutesPage } from "@/pages/RoutesPage";
+import { SyncPage } from "@/pages/sync/SyncPage";
 import { NetworksPage } from "@/pages/NetworksPage";
 import { UsersPage } from "@/pages/UsersPage";
 import { GroupsPage } from "@/pages/GroupsPage";
@@ -35,7 +37,7 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
     enabled: isAuthenticated,
   });
 
-  if (isLoading) return <div className="flex h-screen items-center justify-center text-muted-foreground">Loading...</div>;
+  if (isLoading) return <div className="flex h-screen items-center justify-center text-on-surface-variant">Cargando…</div>;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   if (user?.must_change_password) return <Navigate to="/change-password" replace />;
   
@@ -60,17 +62,19 @@ export default function App() {
             <Route
               element={
                 <RequireAuth>
-                  <AppLayout />
+                  <AppShell />
                 </RequireAuth>
               }
             >
-              <Route path="/" element={<DashboardPage />} />
-              <Route path="/peers" element={<PeersPage />} />
+              <Route path="/" element={<MapPage />} />
+              <Route path="/peers" element={<DevicesPage />} />
               <Route path="/networks" element={<NetworksPage />} />
               <Route path="/routes" element={<RoutesPage />} />
+              <Route path="/sync" element={<SyncPage />} />
               <Route path="/ip-groups" element={<IpGroupsPage />} />
               <Route path="/users" element={<UsersPage />} />
               <Route path="/groups" element={<GroupsPage />} />
+              <Route path="/access" element={<AccessPage />} />
               <Route path="/policies" element={<PoliciesPage />} />
               <Route path="/system" element={<SystemPage />} />
               <Route path="/logs" element={<LogsPage />} />

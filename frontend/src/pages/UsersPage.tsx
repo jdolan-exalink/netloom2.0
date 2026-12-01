@@ -52,7 +52,7 @@ const resetPasswordSchema = z.object({
 type ResetPasswordFormData = z.infer<typeof resetPasswordSchema>;
 
 function formatDate(dateStr: string | null): string {
-  if (!dateStr) return "Never";
+  if (!dateStr) return "Nunca";
   return new Date(dateStr).toLocaleString();
 }
 
@@ -238,11 +238,11 @@ export function UsersPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-on-surface">Usuarios</h1>
-          <p className="text-sm text-outline">Manage system users and their access</p>
+          <p className="text-sm text-outline">Personas que usan NetLoom y a qué acceden</p>
         </div>
         <Button onClick={() => setShowCreateDialog(true)}>
           <Plus className="h-4 w-4 mr-2" />
-          Create User
+          Crear persona
         </Button>
       </div>
 
@@ -252,7 +252,7 @@ export function UsersPage() {
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-outline" />
             <Input
-              placeholder="Search users..."
+              placeholder="Buscar personas…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="pl-10"
@@ -264,7 +264,7 @@ export function UsersPage() {
       {/* Users Table */}
       <Card>
         <CardHeader>
-          <CardTitle>Users</CardTitle>
+          <CardTitle>Usuarios</CardTitle>
         </CardHeader>
         <CardContent>
           {usersLoading ? (
@@ -286,7 +286,7 @@ export function UsersPage() {
                 </thead>
                 <tbody>
                   {users.map((user) => (
-                    <tr key={user.id} className="border-b border-outline-variant/10 hover:bg-surface-container-hover/50">
+                    <tr key={user.id} className="border-b border-outline-variant/10 hover:bg-surface-2/50">
                       <td className="py-3 px-4">
                         <div>
                           <div className="font-medium text-on-surface">{user.username}</div>
@@ -297,14 +297,14 @@ export function UsersPage() {
                       </td>
                       <td className="py-3 px-4">
                         <Badge variant={user.is_active ? "default" : "secondary"}>
-                          {user.is_active ? "Active" : "Inactive"}
+                          {user.is_active ? "Activo" : "Inactivo"}
                         </Badge>
                       </td>
                       <td className="py-3 px-4">
                         {user.is_admin ? (
                           <Badge variant="outline">Admin</Badge>
                         ) : (
-                          <span className="text-outline">User</span>
+                          <span className="text-outline">Usuario</span>
                         )}
                       </td>
                       <td className="py-3 px-4 text-outline">
@@ -327,7 +327,7 @@ export function UsersPage() {
                             variant="ghost"
                             size="sm"
                             onClick={() => setEditingUser(user)}
-                            title="Edit user"
+                            title="Editar persona"
                           >
                             <Pencil className="h-4 w-4" />
                           </Button>
@@ -335,7 +335,7 @@ export function UsersPage() {
                             variant="ghost"
                             size="sm"
                             onClick={() => setResettingUser(user)}
-                            title="Reset password"
+                            title="Restablecer contraseña"
                           >
                             <KeyRound className="h-4 w-4" />
                           </Button>
@@ -363,9 +363,9 @@ export function UsersPage() {
                             disabled={user.username === "admin"}
                           >
                             {user.is_active ? (
-                              <UserX className="h-4 w-4 text-error" />
+                              <UserX className="h-4 w-4 text-danger" />
                             ) : (
-                              <UserCheck className="h-4 w-4 text-tertiary" />
+                              <UserCheck className="h-4 w-4 text-success" />
                             )}
                           </Button>
                         </div>
@@ -383,36 +383,36 @@ export function UsersPage() {
       <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Create User</DialogTitle>
-            <DialogDescription>Add a new user to the system</DialogDescription>
+            <DialogTitle>Crear persona</DialogTitle>
+            <DialogDescription>Agregá una persona al sistema</DialogDescription>
           </DialogHeader>
           <form onSubmit={createForm.handleSubmit(handleCreateUser)} className="space-y-4">
             <div>
               <Label>Username</Label>
               <Input {...createForm.register("username")} />
               {createForm.formState.errors.username && (
-                <p className="text-xs text-error mt-1">{createForm.formState.errors.username.message}</p>
+                <p className="text-xs text-danger mt-1">{createForm.formState.errors.username.message}</p>
               )}
             </div>
             <div>
-              <Label>Email (optional)</Label>
+              <Label>Email (opcional)</Label>
               <Input {...createForm.register("email")} type="email" />
               {createForm.formState.errors.email && (
-                <p className="text-xs text-error mt-1">{createForm.formState.errors.email.message}</p>
+                <p className="text-xs text-danger mt-1">{createForm.formState.errors.email.message}</p>
               )}
             </div>
             <div>
-              <Label>Password</Label>
+              <Label>Contraseña</Label>
               <Input {...createForm.register("password")} type="password" />
               {createForm.formState.errors.password && (
-                <p className="text-xs text-error mt-1">{createForm.formState.errors.password.message}</p>
+                <p className="text-xs text-danger mt-1">{createForm.formState.errors.password.message}</p>
               )}
             </div>
             <div>
-              <Label>Confirm Password</Label>
+              <Label>Confirmar contraseña</Label>
               <Input {...createForm.register("password_confirm")} type="password" />
               {createForm.formState.errors.password_confirm && (
-                <p className="text-xs text-error mt-1">{createForm.formState.errors.password_confirm.message}</p>
+                <p className="text-xs text-danger mt-1">{createForm.formState.errors.password_confirm.message}</p>
               )}
             </div>
             <div className="flex items-center gap-4">
@@ -422,7 +422,7 @@ export function UsersPage() {
                   checked={createForm.watch("is_active")}
                   onCheckedChange={(checked: boolean) => createForm.setValue("is_active", checked)}
                 />
-                <Label htmlFor="is_active">Active</Label>
+                <Label htmlFor="is_active">Activo</Label>
               </div>
               <div className="flex items-center gap-2">
                 <Checkbox
@@ -435,7 +435,7 @@ export function UsersPage() {
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setShowCreateDialog(false)}>
-                Cancel
+                Cancelar
               </Button>
               <Button type="submit" disabled={createUserMutation.isPending}>
                 {createUserMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
@@ -450,8 +450,8 @@ export function UsersPage() {
       <Dialog open={!!editingUser} onOpenChange={(open) => !open && setEditingUser(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Edit User: {editingUser?.username}</DialogTitle>
-            <DialogDescription>Modify user settings and permissions</DialogDescription>
+            <DialogTitle>Editar persona: {editingUser?.username}</DialogTitle>
+            <DialogDescription>Cambiá los datos y permisos de la persona</DialogDescription>
           </DialogHeader>
           {editingUser && (
             <form
@@ -481,7 +481,7 @@ export function UsersPage() {
                     defaultChecked={editingUser.is_active}
                     disabled={editingUser.username === "admin"}
                   />
-                  <Label htmlFor="edit_is_active" className={editingUser.username === "admin" ? "opacity-50" : ""}>Active</Label>
+                  <Label htmlFor="edit_is_active" className={editingUser.username === "admin" ? "opacity-50" : ""}>Activo</Label>
                 </div>
                 <div className="flex items-center gap-2">
                   <Checkbox
@@ -494,11 +494,11 @@ export function UsersPage() {
               </div>
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setEditingUser(null)}>
-                  Cancel
+                  Cancelar
                 </Button>
                 <Button type="submit" disabled={updateUserMutation.isPending}>
                   {updateUserMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                  Save
+                  Guardar
                 </Button>
               </DialogFooter>
             </form>
@@ -511,26 +511,26 @@ export function UsersPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Reset Password: {resettingUser?.username}</DialogTitle>
-            <DialogDescription>The user will be required to change their password on next login</DialogDescription>
+            <DialogDescription>Va a tener que cambiar la contraseña al próximo ingreso</DialogDescription>
           </DialogHeader>
           <form onSubmit={resetForm.handleSubmit(handleResetPassword)} className="space-y-4">
             <div>
-              <Label>New Password</Label>
+              <Label>Contraseña nueva</Label>
               <Input {...resetForm.register("new_password")} type="password" />
               {resetForm.formState.errors.new_password && (
-                <p className="text-xs text-error mt-1">{resetForm.formState.errors.new_password.message}</p>
+                <p className="text-xs text-danger mt-1">{resetForm.formState.errors.new_password.message}</p>
               )}
             </div>
             <div>
-              <Label>Confirm New Password</Label>
+              <Label>Confirmar contraseña nueva</Label>
               <Input {...resetForm.register("new_password_confirm")} type="password" />
               {resetForm.formState.errors.new_password_confirm && (
-                <p className="text-xs text-error mt-1">{resetForm.formState.errors.new_password_confirm.message}</p>
+                <p className="text-xs text-danger mt-1">{resetForm.formState.errors.new_password_confirm.message}</p>
               )}
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setResettingUser(null)}>
-                Cancel
+                Cancelar
               </Button>
               <Button type="submit" disabled={resetPasswordMutation.isPending}>
                 {resetPasswordMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
@@ -546,7 +546,7 @@ export function UsersPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Manage Groups: {managingGroupsUser?.username}</DialogTitle>
-            <DialogDescription>Select groups to assign to this user</DialogDescription>
+            <DialogDescription>Elegí los grupos de esta persona</DialogDescription>
           </DialogHeader>
           {managingGroupsUser && (
             <div className="space-y-4">
@@ -599,20 +599,20 @@ export function UsersPage() {
                 </Button>
               </div>
               {userNetworks.length === 0 ? (
-                <p className="text-sm text-muted-foreground italic">
+                <p className="text-sm text-on-surface-variant italic">
                   No hay redes asignadas directamente — el acceso se controla mediante grupos y políticas.
                 </p>
               ) : (
                 <div className="space-y-1 max-h-64 overflow-y-auto">
                   {userNetworks.map((a) => (
-                    <div key={a.id} className="flex items-center gap-3 text-sm py-2 px-3 rounded bg-muted/20">
+                    <div key={a.id} className="flex items-center gap-3 text-sm py-2 px-3 rounded bg-surface-2/20">
                       {a.action === "allow" ? (
                         <Shield className="h-4 w-4 text-green-500 shrink-0" />
                       ) : (
                         <ShieldAlert className="h-4 w-4 text-red-500 shrink-0" />
                       )}
                       <span className="font-medium">{a.network_name}</span>
-                      <code className="font-mono text-muted-foreground bg-muted/40 px-1 rounded text-xs">{a.subnet}</code>
+                      <code className="font-mono text-on-surface-variant bg-surface-2/40 px-1 rounded text-xs">{a.subnet}</code>
                       <Badge variant={a.action === "allow" ? "default" : "destructive"} className="text-[10px]">
                         {a.action === "allow" ? "Permitir" : "Denegar"}
                       </Badge>
@@ -623,7 +623,7 @@ export function UsersPage() {
                         className="h-6 w-6 ml-auto"
                         onClick={() => removeNetworkMutation.mutate({ userId: managingNetworksUser.id, networkId: a.network_id })}
                       >
-                        <UserX className="h-3 w-3 text-destructive" />
+                        <UserX className="h-3 w-3 text-danger" />
                       </Button>
                     </div>
                   ))}
@@ -662,7 +662,7 @@ export function UsersPage() {
                     <SelectItem key={n.id} value={String(n.id)}>
                       <div className="flex items-center gap-2">
                         <span className="font-medium">{n.name}</span>
-                        <code className="text-xs font-mono text-muted-foreground">{n.subnet}</code>
+                        <code className="text-xs font-mono text-on-surface-variant">{n.subnet}</code>
                         <Badge variant="outline" className="text-[10px]">{n.network_type}</Badge>
                       </div>
                     </SelectItem>
@@ -693,7 +693,7 @@ export function UsersPage() {
               </Select>
             </div>
             {assignNetworkError && (
-              <p className="text-xs text-destructive">{assignNetworkError}</p>
+              <p className="text-xs text-danger">{assignNetworkError}</p>
             )}
           </div>
           <DialogFooter>
@@ -736,27 +736,27 @@ export function UsersPage() {
                   <p className="font-medium">{viewingUser.email || "—"}</p>
                 </div>
                 <div>
-                  <span className="text-outline">Status:</span>
+                  <span className="text-outline">Estado:</span>
                   <p>
                     <Badge variant={viewingUser.is_active ? "default" : "secondary"}>
-                      {viewingUser.is_active ? "Active" : "Inactive"}
+                      {viewingUser.is_active ? "Activo" : "Inactivo"}
                     </Badge>
                   </p>
                 </div>
                 <div>
                   <span className="text-outline">Role:</span>
-                  <p>{viewingUser.is_admin ? "Admin" : "User"}</p>
+                  <p>{viewingUser.is_admin ? "Admin" : "Usuario"}</p>
                 </div>
                 <div>
-                  <span className="text-outline">Last Login:</span>
+                  <span className="text-outline">Último ingreso:</span>
                   <p>{formatDate(viewingUser.last_login_at)}</p>
                 </div>
                 <div>
-                  <span className="text-outline">Failed Attempts:</span>
+                  <span className="text-outline">Intentos fallidos:</span>
                   <p>{viewingUser.failed_login_count}</p>
                 </div>
                 <div>
-                  <span className="text-outline">Created:</span>
+                  <span className="text-outline">Creado:</span>
                   <p>{formatDate(viewingUser.created_at)}</p>
                 </div>
                 <div>
@@ -765,7 +765,7 @@ export function UsersPage() {
                 </div>
               </div>
               <DialogFooter>
-                <Button onClick={() => setViewingUser(null)}>Close</Button>
+                <Button onClick={() => setViewingUser(null)}>Cerrar</Button>
               </DialogFooter>
             </div>
           )}

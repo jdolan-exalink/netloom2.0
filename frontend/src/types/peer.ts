@@ -30,6 +30,9 @@ export interface Peer {
   applied_config_revision: number | null;
   last_config_applied_at: string | null;
   last_config_downloaded_at: string | null;
+  last_seen_at: string | null;
+  last_handshake: number;
+  owner: string | null;
 }
 
 export interface PeerStatus {

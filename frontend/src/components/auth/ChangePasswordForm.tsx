@@ -38,42 +38,42 @@ export function ChangePasswordForm() {
       await refresh();
       navigate("/onboarding");
     } catch (err: any) {
-      setError(err.response?.data?.detail ?? "Failed to change password");
+      setError(err.response?.data?.detail ?? "No se pudo cambiar la contraseña");
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-muted/40">
+    <div className="min-h-screen flex items-center justify-center bg-surface-2/40">
       <Card className="w-full max-w-sm">
         <CardHeader className="text-center">
           <div className="flex justify-center mb-2">
             <KeyRound className="h-8 w-8 text-primary" />
           </div>
-          <CardTitle>Change Password</CardTitle>
-          <CardDescription>You must set a new password before continuing</CardDescription>
+          <CardTitle>Cambiar contraseña</CardTitle>
+          <CardDescription>Tenés que elegir una contraseña nueva para seguir</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div className="space-y-1">
-              <Label>Current Password</Label>
+              <Label>Contraseña actual</Label>
               <Input type="password" {...register("current_password")} />
-              {errors.current_password && <p className="text-xs text-destructive">{errors.current_password.message}</p>}
+              {errors.current_password && <p className="text-xs text-danger">{errors.current_password.message}</p>}
             </div>
             <div className="space-y-1">
-              <Label>New Password</Label>
+              <Label>Contraseña nueva</Label>
               <Input type="password" {...register("new_password")} />
-              {errors.new_password && <p className="text-xs text-destructive">{errors.new_password.message}</p>}
+              {errors.new_password && <p className="text-xs text-danger">{errors.new_password.message}</p>}
             </div>
             <div className="space-y-1">
-              <Label>Confirm New Password</Label>
+              <Label>Confirmar contraseña nueva</Label>
               <Input type="password" {...register("confirm_password")} />
-              {errors.confirm_password && <p className="text-xs text-destructive">{errors.confirm_password.message}</p>}
+              {errors.confirm_password && <p className="text-xs text-danger">{errors.confirm_password.message}</p>}
             </div>
             {error && (
-              <div className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>
+              <div className="rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>
             )}
             <Button type="submit" className="w-full" disabled={isSubmitting}>
-              {isSubmitting ? "Saving..." : "Set New Password"}
+              {isSubmitting ? "Guardando…" : "Guardar contraseña nueva"}
             </Button>
           </form>
         </CardContent>

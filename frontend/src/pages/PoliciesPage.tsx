@@ -292,13 +292,13 @@ export function PoliciesPage() {
     <div className="space-y-4 pb-24">
 
       {/* ── Firewall master toggle ──────────────────────────────────────────── */}
-      <Card className={firewallOn ? "border-primary/40" : "border-muted"}>
+      <Card className={firewallOn ? "border-primary/40" : "border-surface-2"}>
         <CardContent className="p-4">
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               {firewallOn
                 ? <ShieldCheck className="h-6 w-6 text-primary" />
-                : <ShieldOff   className="h-6 w-6 text-muted-foreground" />
+                : <ShieldOff   className="h-6 w-6 text-on-surface-variant" />
               }
               <div>
                 <p className="font-semibold text-sm">
@@ -307,7 +307,7 @@ export function PoliciesPage() {
                     {firewallOn ? "ACTIVO" : "INACTIVO"}
                   </Badge>
                 </p>
-                <p className="text-xs text-muted-foreground mt-0.5">
+                <p className="text-xs text-on-surface-variant mt-0.5">
                   {firewallOn
                     ? `${visiblePolicies.length} regla${visiblePolicies.length !== 1 ? "s" : ""} activa${visiblePolicies.length !== 1 ? "s" : ""} — el acceso se rige por las políticas definidas`
                     : "Modo permisivo — todo el tráfico está permitido (regla implícita: All → All Allow)"
@@ -326,7 +326,7 @@ export function PoliciesPage() {
 
       <Card><CardHeader><CardTitle>Accesos efectivos con firewall activo</CardTitle><CardDescription>Vista de las políticas guardadas. Las denegaciones tienen prioridad; sin asignaciones se deniega el acceso. Los cambios sin guardar no aparecen aquí.</CardDescription></CardHeader><CardContent>
         {preview.isLoading && <p>Calculando permisos…</p>}
-        {preview.error && <p role="alert" className="text-destructive">No se pudo calcular la vista previa de permisos.</p>}
+        {preview.error && <p role="alert" className="text-danger">No se pudo calcular la vista previa de permisos.</p>}
         <div className="max-h-80 overflow-auto"><table className="w-full text-sm"><thead><tr className="border-b text-left"><th className="p-2">Host</th><th className="p-2">Origen</th><th className="p-2">Destinos permitidos</th></tr></thead><tbody>{preview.data?.map(p => <tr key={p.peer_id} className="border-b"><td className="p-2">{p.name}</td><td className="p-2 font-mono text-xs">{p.source}</td><td className="p-2 font-mono text-xs">{p.allowed_cidrs.join(", ") || "Sin acceso"}</td></tr>)}</tbody></table></div>
       </CardContent></Card>
       {/* ── Default rule banner (when firewall off) ─────────────────────────── */}
@@ -356,7 +356,7 @@ export function PoliciesPage() {
               <CardContent>
                 <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
                   <div className="space-y-1">
-                    <label className="text-xs text-muted-foreground">Origen (Grupo)</label>
+                    <label className="text-xs text-on-surface-variant">Origen (Grupo)</label>
                     <Select value={newSource} onValueChange={setNewSource}>
                       <SelectTrigger><SelectValue placeholder="Seleccionar" /></SelectTrigger>
                       <SelectContent>
@@ -364,7 +364,7 @@ export function PoliciesPage() {
                           <SelectItem key={g.id} value={String(g.id)}>
                             {g.name}
                             {g.member_count != null && (
-                              <span className="text-muted-foreground ml-1">({g.member_count})</span>
+                              <span className="text-on-surface-variant ml-1">({g.member_count})</span>
                             )}
                           </SelectItem>
                         ))}
@@ -372,7 +372,7 @@ export function PoliciesPage() {
                     </Select>
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs text-muted-foreground">Tipo Destino</label>
+                    <label className="text-xs text-on-surface-variant">Tipo Destino</label>
                     <Select value={newDestType} onValueChange={(v) => { setNewDestType(v as "group" | "ip-group"); setNewDest(""); setNewIpGroup(""); }}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
@@ -383,7 +383,7 @@ export function PoliciesPage() {
                   </div>
                   {newDestType === "group" ? (
                     <div className="space-y-1">
-                      <label className="text-xs text-muted-foreground">Destino (Grupo)</label>
+                      <label className="text-xs text-on-surface-variant">Destino (Grupo)</label>
                       <Select value={newDest} onValueChange={setNewDest}>
                         <SelectTrigger><SelectValue placeholder="Seleccionar" /></SelectTrigger>
                         <SelectContent>
@@ -391,7 +391,7 @@ export function PoliciesPage() {
                             <SelectItem key={g.id} value={String(g.id)}>
                               {g.name}
                               {g.member_count != null && (
-                                <span className="text-muted-foreground ml-1">({g.member_count})</span>
+                                <span className="text-on-surface-variant ml-1">({g.member_count})</span>
                               )}
                             </SelectItem>
                           ))}
@@ -400,14 +400,14 @@ export function PoliciesPage() {
                     </div>
                   ) : (
                     <div className="space-y-1">
-                      <label className="text-xs text-muted-foreground">Destino (IPs)</label>
+                      <label className="text-xs text-on-surface-variant">Destino (IPs)</label>
                       <Select value={newIpGroup} onValueChange={setNewIpGroup}>
                         <SelectTrigger><SelectValue placeholder="Seleccionar" /></SelectTrigger>
                         <SelectContent>
                           {(ipGroups ?? []).map((g: IpGroup) => (
                             <SelectItem key={g.id} value={String(g.id)}>
                               {g.name}
-                              <span className="text-muted-foreground ml-1">({g.entry_count} IPs)</span>
+                              <span className="text-on-surface-variant ml-1">({g.entry_count} IPs)</span>
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -415,7 +415,7 @@ export function PoliciesPage() {
                     </div>
                   )}
                   <div className="space-y-1">
-                    <label className="text-xs text-muted-foreground">Dirección</label>
+                    <label className="text-xs text-on-surface-variant">Dirección</label>
                     <Select value={newDir} onValueChange={(v) => setNewDir(v as typeof newDir)}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
@@ -426,7 +426,7 @@ export function PoliciesPage() {
                     </Select>
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs text-muted-foreground">Acción</label>
+                    <label className="text-xs text-on-surface-variant">Acción</label>
                     <Select value={newAction} onValueChange={(v) => setNewAction(v as typeof newAction)}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
@@ -467,15 +467,15 @@ export function PoliciesPage() {
             </CardHeader>
             <CardContent className="p-0 overflow-x-auto">
               {visiblePolicies.length === 0 ? (
-                <p className="px-6 py-8 text-center text-sm text-muted-foreground">
+                <p className="px-6 py-8 text-center text-sm text-on-surface-variant">
                   Sin reglas. Con firewall activo y sin reglas, <strong>todo el tráfico será bloqueado</strong>.
                 </p>
               ) : (
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="border-b bg-muted/40">
+                    <tr className="border-b bg-surface-2/40">
                       <th className="w-8 px-2 py-2" title="Arrastrar para reordenar" />
-                      <th className="text-left px-2 py-2 font-medium w-6 text-muted-foreground">#</th>
+                      <th className="text-left px-2 py-2 font-medium w-6 text-on-surface-variant">#</th>
                       <th className="text-left px-4 py-2 font-medium w-8">Activa</th>
                       <th className="text-left px-4 py-2 font-medium">Origen</th>
                       <th className="text-left px-4 py-2 font-medium">Dirección</th>
@@ -503,14 +503,14 @@ export function PoliciesPage() {
                             isDragging ? "opacity-30" :
                             isOver    ? "border-t-2 border-t-primary bg-primary/5" :
                             !p.enabled ? "opacity-50" : ""
-                          } ${isNew ? "bg-primary/5" : "hover:bg-muted/10"}`}
+                          } ${isNew ? "bg-primary/5" : "hover:bg-surface-2/10"}`}
                         >
                           {/* drag handle */}
                           <td className="px-2 py-2">
-                            <GripVertical className="h-4 w-4 text-muted-foreground cursor-grab active:cursor-grabbing" />
+                            <GripVertical className="h-4 w-4 text-on-surface-variant cursor-grab active:cursor-grabbing" />
                           </td>
                           {/* row number */}
-                          <td className="px-2 py-2 text-xs text-muted-foreground font-mono">
+                          <td className="px-2 py-2 text-xs text-on-surface-variant font-mono">
                             {idx + 1}
                           </td>
                           {/* enabled toggle */}
@@ -539,7 +539,7 @@ export function PoliciesPage() {
                           <td className="px-4 py-2 font-medium">
                             {p.dest_ip_group_id ? (
                               <span className="inline-flex items-center gap-1">
-                                <MapPin className="h-3 w-3 text-muted-foreground" />
+                                <MapPin className="h-3 w-3 text-on-surface-variant" />
                                 {p.dest_ip_group_name ?? `IPs ${p.dest_ip_group_id}`}
                               </span>
                             ) : (
@@ -569,7 +569,7 @@ export function PoliciesPage() {
                               size="icon"
                               onClick={() => stageDelete(key)}
                             >
-                              <Trash2 className="h-4 w-4 text-destructive" />
+                              <Trash2 className="h-4 w-4 text-danger" />
                             </Button>
                           </td>
                         </tr>
@@ -613,14 +613,14 @@ export function PoliciesPage() {
             </span>
           </div>
           {fwRules.length === 0 ? (
-            <p className="px-6 py-6 text-center text-sm text-muted-foreground">
+            <p className="px-6 py-6 text-center text-sm text-on-surface-variant">
               Sin reglas activas en iptables.
             </p>
           ) : (
             <table className="w-full text-xs font-mono">
               <thead>
-                <tr className="border-b bg-muted/40">
-                  <th className="w-8 px-3 py-2 text-left font-semibold font-sans text-muted-foreground">#</th>
+                <tr className="border-b bg-surface-2/40">
+                  <th className="w-8 px-3 py-2 text-left font-semibold font-sans text-on-surface-variant">#</th>
                   <th className="w-6 px-3 py-2" />
                   <th className="text-left px-3 py-2 font-semibold font-sans">Acción</th>
                   <th className="text-left px-3 py-2 font-semibold font-sans">Origen</th>
@@ -641,7 +641,7 @@ export function PoliciesPage() {
                         : ""
                       }`}
                     >
-                      <td className="px-3 py-1.5 text-muted-foreground font-sans">{i + 1}</td>
+                      <td className="px-3 py-1.5 text-on-surface-variant font-sans">{i + 1}</td>
                       <td className="px-3 py-1.5">
                         {isAccept ? <Check className="h-3 w-3 text-green-500" />
                           : isDrop ? <X className="h-3 w-3 text-red-500" />
@@ -659,9 +659,9 @@ export function PoliciesPage() {
                           {rule.target}
                         </Badge>
                       </td>
-                      <td className="px-3 py-1.5 text-foreground">{rule.src}</td>
-                      <td className="px-3 py-1.5 text-foreground">{rule.dst}</td>
-                      <td className="px-3 py-1.5 text-muted-foreground">{rule.extra || "—"}</td>
+                      <td className="px-3 py-1.5 text-on-surface">{rule.src}</td>
+                      <td className="px-3 py-1.5 text-on-surface">{rule.dst}</td>
+                      <td className="px-3 py-1.5 text-on-surface-variant">{rule.extra || "—"}</td>
                     </tr>
                   );
                 })}
@@ -673,8 +673,8 @@ export function PoliciesPage() {
 
       {/* ── Save / Cancel bar (sticky bottom) ──────────────────────────────── */}
       {hasPendingChanges && (
-        <div className="fixed bottom-0 left-0 right-0 z-50 flex items-center justify-between gap-3 border-t bg-background/95 backdrop-blur px-6 py-3 shadow-lg">
-          <span className="text-sm text-muted-foreground">
+        <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-50 md:bottom-0 md:left-(--rail-w) flex items-center justify-between gap-3 border-t bg-surface-dim/95 backdrop-blur-sm px-6 py-3 shadow-lg">
+          <span className="text-sm text-on-surface-variant">
             Hay cambios sin guardar —&nbsp;
             {stagedPolicies.filter((p) => p._pending === "create").length > 0 &&
               `${stagedPolicies.filter((p) => p._pending === "create").length} nueva(s), `}

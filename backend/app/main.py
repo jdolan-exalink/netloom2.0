@@ -1,3 +1,4 @@
+from app.version import VERSION
 from contextlib import asynccontextmanager
 from pathlib import Path
 import asyncio
@@ -12,11 +13,14 @@ from app.config import settings
 from app.database import Base, SessionLocal, engine
 from app.middleware.csrf import CSRFMiddleware
 from app.middleware.rate_limit import RateLimitMiddleware
+from app.routers.topology import router as topology_router
+from app.routers.access import router as access_router
 from app.routers import audit, auth, connection_logs, dashboard, groups, networks, onboarding, peers, policies, speedtest, system, users, version
 from app.routers.devices import router as devices_router
 from app.routers.client import router as client_router
 from app.routers.ip_groups import router as ip_groups_router
 from app.routers.routes import router as routes_router
+from app.routers.router_targets import router as router_targets_router, sync_router
 from app.services.auth_service import create_admin_user, create_server_config
 
 
@@ -36,6 +40,14 @@ async def watch_routes():
         await asyncio.to_thread(check)
 
 
+async def watch_routers():
+    """Push new routes to routers that have automatic sync enabled."""
+    from app.services.routers.service import auto_sync_tick
+    while True:
+        await asyncio.sleep(max(30, settings.config_sync_interval))
+        await asyncio.to_thread(auto_sync_tick, SessionLocal)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Seed defaults if not present
@@ -46,21 +58,22 @@ async def lifespan(app: FastAPI):
     finally:
         db.close()
 
-    watcher = asyncio.create_task(watch_routes())
+    watchers = [asyncio.create_task(watch_routes()), asyncio.create_task(watch_routers())]
     try:
         yield
     finally:
-        watcher.cancel()
-        try:
-            await watcher
-        except asyncio.CancelledError:
-            pass
+        for watcher in watchers:
+            watcher.cancel()
+            try:
+                await watcher
+            except asyncio.CancelledError:
+                pass
 
 
 app = FastAPI(
     title="NetLoom",
     description="Open-source WireGuard control plane",
-    version="0.1.0",
+    version=VERSION,
     lifespan=lifespan,
     docs_url="/api/docs",
     redoc_url="/api/redoc",
@@ -92,6 +105,8 @@ app.include_router(dashboard.router)
 app.include_router(peers.router)
 app.include_router(networks.router)
 app.include_router(routes_router)
+app.include_router(router_targets_router)
+app.include_router(sync_router)
 app.include_router(groups.router)
 app.include_router(policies.router)
 app.include_router(ip_groups_router)
@@ -103,6 +118,8 @@ app.include_router(devices_router)
 app.include_router(client_router)
 app.include_router(connection_logs.router)
 app.include_router(version.router)
+app.include_router(topology_router)
+app.include_router(access_router)
 
 # Serve built React SPA (production)
 _static_dir = Path(__file__).parent.parent / "static"

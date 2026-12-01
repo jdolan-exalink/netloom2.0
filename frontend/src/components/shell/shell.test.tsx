@@ -1,0 +1,133 @@
+import { act, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ThemeProvider } from "@/contexts/ThemeContext";
+import { setLanguage } from "@/i18n";
+import { AppShell } from "./AppShell";
+import { sectionForPath } from "./nav";
+
+vi.mock("@/contexts/AuthContext", () => ({
+  useAuth: () => ({ user: { username: "admin", is_admin: true }, logout: vi.fn() }),
+}));
+
+let phone = false;
+function stubViewport() {
+  vi.stubGlobal("matchMedia", (q: string) => ({
+    matches: q.includes("48rem") ? phone : false,
+    media: q,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+}
+
+const PATHS = ["/", "/peers", "/networks", "/routes", "/users", "/groups", "/policies", "/ip-groups", "/logs", "/system"];
+
+function renderAt(path: string) {
+  return render(
+    <ThemeProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route element={<AppShell />}>
+            {PATHS.map((p) => (
+              <Route key={p} path={p} element={<p>page {p}</p>} />
+            ))}
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </ThemeProvider>,
+  );
+}
+
+describe("AppShell", () => {
+  beforeEach(() => {
+    phone = false;
+    stubViewport();
+    localStorage.clear();
+    act(() => setLanguage("es"));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("shows the 7 sections in order in the rail", () => {
+    renderAt("/peers");
+    const rail = screen.getByRole("navigation", { name: "Navegación principal" });
+    expect(within(rail).getAllByRole("link").map((a) => a.textContent)).toEqual([
+      "Mapa", "Equipos", "Sitios", "Personas", "Accesos", "Actividad", "Ajustes",
+    ]);
+  });
+
+  it("marks the section of a deep-linked old route and lists its sibling pages", () => {
+    renderAt("/ip-groups");
+    const rail = screen.getByRole("navigation", { name: "Navegación principal" });
+    expect(within(rail).getByRole("link", { name: "Accesos" })).toHaveAttribute("aria-current", "page");
+    const ctx = screen.getByRole("navigation", { name: "Secciones de Accesos" });
+    expect(within(ctx).getByRole("link", { name: "Reglas" })).toHaveAttribute("href", "/policies");
+    expect(within(ctx).getByRole("link", { name: "Recursos" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("has no context panel for single-page sections", () => {
+    renderAt("/peers");
+    expect(screen.queryByRole("navigation", { name: /Secciones de/ })).toBeNull();
+    expect(screen.getByText("page /peers")).toBeInTheDocument();
+  });
+
+  it("switches theme and language from the user menu", async () => {
+    renderAt("/peers");
+    await userEvent.click(screen.getByRole("button", { name: "Menú de usuario" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Claro" }));
+    expect(document.documentElement.dataset.theme).toBe("light");
+    await userEvent.click(screen.getByRole("radio", { name: "English" }));
+    const rail = screen.getByRole("navigation", { name: "Main navigation" });
+    expect(within(rail).getByRole("link", { name: "Devices" })).toBeInTheDocument();
+  });
+
+  it("returns focus to the user menu button when closed with Escape", async () => {
+    renderAt("/peers");
+    const button = screen.getByRole("button", { name: "Menú de usuario" });
+    await userEvent.click(button);
+    expect(screen.getByRole("dialog", { name: "Menú de usuario" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Menú de usuario" })).toBeNull();
+    expect(button).toHaveFocus();
+  });
+
+  it("uses a bottom bar instead of the rail on phones", () => {
+    phone = true;
+    stubViewport();
+    renderAt("/groups");
+    const nav = screen.getByRole("navigation", { name: "Navegación principal" });
+    expect(nav).toHaveAttribute("data-shell-region", "bottom-nav");
+    expect(within(nav).getAllByRole("link")).toHaveLength(7);
+  });
+});
+
+describe("page titles for 1.x pages", () => {
+  beforeEach(() => {
+    phone = false;
+    stubViewport();
+    act(() => setLanguage("es"));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("titles pages that have no header of their own", () => {
+    renderAt("/groups");
+    expect(screen.getByRole("heading", { level: 1, name: "Grupos" })).toBeInTheDocument();
+  });
+
+  it("leaves redesigned pages to render their own title", () => {
+    renderAt("/peers");
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+  });
+});
+
+describe("sectionForPath", () => {
+  it("maps old routes to their section", () => {
+    expect(sectionForPath("/routes").id).toBe("sites");
+    expect(sectionForPath("/groups").id).toBe("people");
+    expect(sectionForPath("/").id).toBe("map");
+  });
+
+  it("falls back to the map for unknown paths", () => {
+    expect(sectionForPath("/nope").id).toBe("map");
+  });
+});

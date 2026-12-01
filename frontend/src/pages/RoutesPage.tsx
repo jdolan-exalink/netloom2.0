@@ -37,15 +37,15 @@ export function RoutesPage() {
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
-        <p className="text-sm text-muted-foreground">{expected.length} redes registradas · {issues.length} pendientes. <Link to="/networks" className="text-primary underline">Configurar redes y gateways</Link></p>
+        <p className="text-sm text-on-surface-variant">{expected.length} redes registradas · {issues.length} pendientes. <Link to="/networks" className="text-primary underline">Configurar redes y gateways</Link></p>
         {query.isLoading && <p role="status">Consultando rutas…</p>}
-        {query.error && <p role="alert" className="text-destructive">No se pudieron leer las rutas: {errorText(query.error)}</p>}
-        {reconcile.error && <p role="alert" className="text-destructive">{errorText(reconcile.error)}</p>}
+        {query.error && <p role="alert" className="text-danger">No se pudieron leer las rutas: {errorText(query.error)}</p>}
+        {reconcile.error && <p role="alert" className="text-danger">{errorText(reconcile.error)}</p>}
         {reconcile.isSuccess && <p role="status" className="text-green-600">Reconciliación finalizada. Revisá los estados pendientes.</p>}
         {query.data?.warnings.map(w => <p key={w} className="flex items-center gap-2 text-sm text-amber-600"><AlertTriangle className="h-4 w-4 shrink-0" />{w}</p>)}
         <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b text-left">
           {["Red", "Destino", "Gateway", "Interfaz", "Estado"].map(t => <th key={t} className="p-3">{t}</th>)}</tr></thead><tbody>
-          {expected.map(r => <tr key={r.network_id} className="border-b"><td className="p-3">{r.name}</td><td className="p-3 font-mono text-xs">{r.destination}</td><td className="p-3">{r.peer_name ?? r.gateway ?? "Directa / sin definir"}</td><td className="p-3 font-mono">{r.interface ?? "—"}</td><td className="p-3"><Badge title={r.message} variant={["active", "connected"].includes(r.status) ? "secondary" : "outline"}>{labels[r.status]}</Badge><p className="mt-1 text-xs text-muted-foreground">{r.message}</p></td></tr>)}
+          {expected.map(r => <tr key={r.network_id} className="border-b"><td className="p-3">{r.name}</td><td className="p-3 font-mono text-xs">{r.destination}</td><td className="p-3">{r.peer_name ?? r.gateway ?? "Directa / sin definir"}</td><td className="p-3 font-mono">{r.interface ?? "—"}</td><td className="p-3"><Badge title={r.message} variant={["active", "connected"].includes(r.status) ? "secondary" : "outline"}>{labels[r.status]}</Badge><p className="mt-1 text-xs text-on-surface-variant">{r.message}</p></td></tr>)}
         </tbody></table></div>
       </CardContent>
     </Card>

@@ -115,18 +115,18 @@ function StatCard({
 }) {
   const valueColor =
     accent === "green"
-      ? "text-tertiary"
+      ? "text-success"
       : accent === "red"
-        ? "text-error"
+        ? "text-danger"
         : accent === "blue"
           ? "text-primary"
           : "text-on-surface";
 
   const iconBg =
     accent === "green"
-      ? "bg-tertiary-container/20 text-tertiary"
+      ? "bg-success-container/20 text-success"
       : accent === "red"
-        ? "bg-error-container/20 text-error"
+        ? "bg-danger-container/20 text-danger"
         : accent === "blue"
           ? "bg-primary-container/10 text-primary"
           : "bg-primary-container/10 text-primary";
@@ -135,25 +135,25 @@ function StatCard({
     return (
       <div className="kinetic-gradient p-5 rounded-xl flex flex-col gap-3 kinetic-glow">
         <div className="flex justify-between items-start">
-          <span className="font-label text-[11px] uppercase tracking-widest text-on-primary-container/80">
+          <span className="font-sans text-[11px] uppercase tracking-widest text-on-primary-container/80">
             {label}
           </span>
           <div className="p-1.5 rounded-lg bg-white/10 text-white">
             {icon}
           </div>
         </div>
-        <span className="text-3xl font-bold font-headline text-white leading-none">{value}</span>
+        <span className="text-3xl font-bold font-sans text-white leading-none">{value}</span>
       </div>
     );
   }
 
   return (
-    <div className="bg-surface-container p-5 rounded-xl flex flex-col gap-3 hover:bg-surface-container-high transition-colors border border-outline-variant/10">
+    <div className="bg-surface-1 p-5 rounded-xl flex flex-col gap-3 hover:bg-surface-2 transition-colors border border-outline-variant/10">
       <div className="flex justify-between items-start">
-        <span className="font-label text-[11px] uppercase tracking-widest text-outline">{label}</span>
+        <span className="font-sans text-[11px] uppercase tracking-widest text-outline">{label}</span>
         <div className={`p-1.5 rounded-lg ${iconBg}`}>{icon}</div>
       </div>
-      <span className={`text-3xl font-bold font-headline leading-none ${valueColor}`}>{value}</span>
+      <span className={`text-3xl font-bold font-sans leading-none ${valueColor}`}>{value}</span>
     </div>
   );
 }
@@ -162,7 +162,7 @@ function StatCard({
 function BwTooltip({ active, payload, label }: any) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="bg-surface-container-highest border border-outline-variant/20 rounded-lg px-3 py-2 text-xs font-label shadow-xl">
+    <div className="bg-surface-3 border border-outline-variant/20 rounded-lg px-3 py-2 text-xs font-sans shadow-xl">
       <p className="text-outline mb-1">{label}</p>
       {payload.map((p: any) => (
         <p key={p.dataKey} style={{ color: p.color }}>
@@ -236,7 +236,7 @@ export function DashboardPage() {
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         <StatCard
           icon={<Users className="w-4 h-4" />}
-          label="Total Peers"
+          label="Equipos"
           value={stats?.total_peers ?? "—"}
         />
         <StatCard
@@ -260,21 +260,21 @@ export function DashboardPage() {
       </div>
 
       {/* ── Live bandwidth chart ───────────────────── */}
-      <div className="bg-surface-container rounded-xl border border-outline-variant/10 p-5">
+      <div className="bg-surface-1 rounded-xl border border-outline-variant/10 p-5">
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h4 className="font-headline font-semibold text-sm text-on-surface">Live Bandwidth</h4>
-            <p className="text-[11px] text-outline mt-0.5 font-label">Aggregate RX / TX · updates every 10 s</p>
+            <h4 className="font-sans font-semibold text-sm text-on-surface">Live Bandwidth</h4>
+            <p className="text-[11px] text-outline mt-0.5 font-sans">Aggregate RX / TX · updates every 10 s</p>
           </div>
           {latestBw && (
-            <div className="flex items-center gap-4 text-xs font-label">
+            <div className="flex items-center gap-4 text-xs font-sans">
               <span className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-primary inline-block" />
                 <span className="text-outline">RX</span>
                 <span className="text-on-surface font-semibold">{formatBytesMB(latestBw.rx)}/s</span>
               </span>
               <span className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-tertiary inline-block" />
+                <span className="w-2 h-2 rounded-full bg-success inline-block" />
                 <span className="text-outline">TX</span>
                 <span className="text-on-surface font-semibold">{formatBytesMB(latestBw.tx)}/s</span>
               </span>
@@ -283,7 +283,7 @@ export function DashboardPage() {
         </div>
 
         {bwHistory.length < 2 ? (
-          <div className="h-36 flex items-center justify-center text-outline text-xs font-label">
+          <div className="h-36 flex items-center justify-center text-outline text-xs font-sans">
             <span className="flex items-center gap-2">
               <Activity className="w-4 h-4 animate-pulse" />
               Collecting data… (requires ≥ 2 poll cycles)
@@ -294,24 +294,24 @@ export function DashboardPage() {
             <AreaChart data={bwHistory} margin={{ top: 4, right: 0, left: -24, bottom: 0 }}>
               <defs>
                 <linearGradient id="rxGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="rgb(var(--c-primary))" stopOpacity={0.2} />
-                  <stop offset="95%" stopColor="rgb(var(--c-primary))" stopOpacity={0} />
+                  <stop offset="5%" stopColor="var(--md-primary)" stopOpacity={0.2} />
+                  <stop offset="95%" stopColor="var(--md-primary)" stopOpacity={0} />
                 </linearGradient>
                 <linearGradient id="txGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="rgb(var(--c-success))" stopOpacity={0.2} />
-                  <stop offset="95%" stopColor="rgb(var(--c-success))" stopOpacity={0} />
+                  <stop offset="5%" stopColor="var(--md-success)" stopOpacity={0.2} />
+                  <stop offset="95%" stopColor="var(--md-success)" stopOpacity={0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--c-border))" vertical={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--md-outline-variant)" vertical={false} />
               <XAxis
                 dataKey="t"
-                tick={{ fontSize: 9, fill: "rgb(var(--c-muted))", fontFamily: "Space Grotesk" }}
+                tick={{ fontSize: 9, fill: "var(--md-muted)", fontFamily: "Manrope Variable, sans-serif" }}
                 tickLine={false}
                 axisLine={false}
                 interval="preserveStartEnd"
               />
               <YAxis
-                tick={{ fontSize: 9, fill: "rgb(var(--c-muted))", fontFamily: "Space Grotesk" }}
+                tick={{ fontSize: 9, fill: "var(--md-muted)", fontFamily: "Manrope Variable, sans-serif" }}
                 tickLine={false}
                 axisLine={false}
                 tickFormatter={(v) => (v >= 1024 ? `${Math.round(v / 1024)}K` : `${v}`)}
@@ -321,7 +321,7 @@ export function DashboardPage() {
                 type="monotone"
                 dataKey="rx"
                 name="RX"
-                stroke="rgb(var(--c-primary))"
+                stroke="var(--md-primary)"
                 strokeWidth={2}
                 fill="url(#rxGrad)"
                 dot={false}
@@ -331,7 +331,7 @@ export function DashboardPage() {
                 type="monotone"
                 dataKey="tx"
                 name="TX"
-                stroke="rgb(var(--c-success))"
+                stroke="var(--md-success)"
                 strokeWidth={2}
                 fill="url(#txGrad)"
                 dot={false}
@@ -345,61 +345,61 @@ export function DashboardPage() {
       {/* ── Analytics row ─────────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Top Peers by Traffic */}
-        <div className="lg:col-span-2 bg-surface-container rounded-xl border border-outline-variant/10 p-5">
-          <h4 className="font-headline font-semibold text-sm text-on-surface mb-1">
+        <div className="lg:col-span-2 bg-surface-1 rounded-xl border border-outline-variant/10 p-5">
+          <h4 className="font-sans font-semibold text-sm text-on-surface mb-1">
             Top Peers by Traffic
           </h4>
-          <p className="text-[11px] text-outline mb-4 font-label">Cumulative bytes · top 8 peers</p>
+          <p className="text-[11px] text-outline mb-4 font-sans">Bytes acumulados · 8 equipos con más tráfico</p>
           {topTraffic.length === 0 ? (
             <p className="text-sm text-outline py-8 text-center">No traffic data yet</p>
           ) : (
             <ResponsiveContainer width="100%" height={200}>
               <BarChart data={topTraffic} margin={{ top: 0, right: 0, left: -24, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--c-border))" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--md-outline-variant)" vertical={false} />
                 <XAxis
                   dataKey="name"
-                  tick={{ fontSize: 10, fill: "rgb(var(--c-muted))", fontFamily: "Space Grotesk" }}
+                  tick={{ fontSize: 10, fill: "var(--md-muted)", fontFamily: "Manrope Variable, sans-serif" }}
                   tickLine={false}
                   axisLine={false}
                 />
                 <YAxis
-                  tick={{ fontSize: 10, fill: "rgb(var(--c-muted))", fontFamily: "Space Grotesk" }}
+                  tick={{ fontSize: 10, fill: "var(--md-muted)", fontFamily: "Manrope Variable, sans-serif" }}
                   tickLine={false}
                   axisLine={false}
                   tickFormatter={(v) => v >= 1024 ? (v / 1024).toFixed(0) + "G" : v.toFixed(0) + "M"}
                 />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: "rgb(var(--c-high))",
-                    border: "1px solid rgb(var(--c-border))",
+                    backgroundColor: "var(--md-surface-2)",
+                    border: "1px solid var(--md-outline-variant)",
                     borderRadius: "8px",
                     fontSize: 11,
-                    fontFamily: "Space Grotesk",
-                    color: "rgb(var(--c-text))",
+                    fontFamily: "Manrope Variable, sans-serif",
+                    color: "var(--md-on-surface)",
                   }}
                   formatter={(v: number) => [`${v >= 1024 ? (v / 1024).toFixed(1) + "GB" : v.toFixed(1) + "MB"}`, ""]}
                 />
                 <Legend
-                  wrapperStyle={{ fontSize: 10, fontFamily: "Space Grotesk", color: "rgb(var(--c-muted))" }}
+                  wrapperStyle={{ fontSize: 10, fontFamily: "Manrope Variable, sans-serif", color: "var(--md-muted)" }}
                 />
-                <Bar dataKey="RX" fill="rgb(var(--c-accent))" radius={[3, 3, 0, 0]} />
-                <Bar dataKey="TX" fill="rgb(var(--c-success))" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="RX" fill="var(--md-primary)" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="TX" fill="var(--md-success)" radius={[3, 3, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           )}
         </div>
 
         {/* Global Health */}
-        <div className="bg-surface-container rounded-xl border border-outline-variant/10 p-5">
-          <h4 className="font-headline font-semibold text-sm text-on-surface mb-4">Global Health</h4>
+        <div className="bg-surface-1 rounded-xl border border-outline-variant/10 p-5">
+          <h4 className="font-sans font-semibold text-sm text-on-surface mb-4">Global Health</h4>
           <div className="space-y-5">
             {[
               {
-                label: "Peers Online",
+                label: "Equipos conectados",
                 value: stats?.online_peers ?? 0,
                 total: stats?.total_peers ?? 0,
-                color: "bg-tertiary",
-                textColor: "text-tertiary",
+                color: "bg-success",
+                textColor: "text-success",
               },
               {
                 label: "RoadWarriors",
@@ -409,7 +409,7 @@ export function DashboardPage() {
                 textColor: "text-primary",
               },
               {
-                label: "Branch Offices",
+                label: "Sitios",
                 value: stats?.branch_office_count ?? 0,
                 total: stats?.total_peers ?? 0,
                 color: "bg-on-surface-variant",
@@ -417,11 +417,11 @@ export function DashboardPage() {
               },
             ].map(({ label, value, total, color, textColor }) => (
               <div key={label}>
-                <div className="flex justify-between text-[11px] font-label mb-1.5">
+                <div className="flex justify-between text-[11px] font-sans mb-1.5">
                   <span className="text-outline uppercase tracking-wide">{label}</span>
                   <span className={textColor}>{value} / {total}</span>
                 </div>
-                <div className="h-1 bg-surface-container-highest rounded-full overflow-hidden">
+                <div className="h-1 bg-surface-3 rounded-full overflow-hidden">
                   <div
                     className={`h-full ${color} rounded-full transition-all duration-700`}
                     style={{ width: total > 0 ? `${(value / total) * 100}%` : "0%" }}
@@ -434,18 +434,18 @@ export function DashboardPage() {
       </div>
 
       {/* ── Peer status table ─────────────────────── */}
-      <div className="bg-surface-container rounded-xl border border-outline-variant/10 overflow-hidden">
+      <div className="bg-surface-1 rounded-xl border border-outline-variant/10 overflow-hidden">
         <div className="px-5 py-4 border-b border-outline-variant/10">
-          <h4 className="font-headline font-semibold text-sm text-on-surface">Active Peer List</h4>
+          <h4 className="font-sans font-semibold text-sm text-on-surface">Active Peer List</h4>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="bg-surface-container-high/40">
+              <tr className="bg-surface-2/40">
                 {["Peer", "Type", "IP Address", "OS", "Status", "Last Handshake", "RX / TX"].map((h) => (
                   <th
                     key={h}
-                    className="text-left px-5 py-3 font-label text-[10px] uppercase tracking-widest text-outline font-semibold"
+                    className="text-left px-5 py-3 font-sans text-[10px] uppercase tracking-widest text-outline font-semibold"
                   >
                     {h}
                   </th>
@@ -457,11 +457,11 @@ export function DashboardPage() {
                 <tr>
                   <td colSpan={7} className="px-5 py-14 text-center">
                     <div className="flex flex-col items-center gap-3">
-                      <div className="w-12 h-12 rounded-xl bg-surface-container-high flex items-center justify-center">
+                      <div className="w-12 h-12 rounded-xl bg-surface-2 flex items-center justify-center">
                         <Users className="w-6 h-6 text-outline/40" />
                       </div>
-                      <p className="font-headline font-semibold text-on-surface">No peers yet</p>
-                      <p className="text-xs text-outline">Create your first peer to get started</p>
+                      <p className="font-sans font-semibold text-on-surface">Todavía no hay equipos</p>
+                      <p className="text-xs text-outline">Agregá tu primer equipo para empezar</p>
                     </div>
                   </td>
                 </tr>
@@ -469,12 +469,12 @@ export function DashboardPage() {
                 peerStatuses.map((p) => (
                   <tr
                     key={p.id}
-                    className="hover:bg-surface-container-high/30 transition-colors"
+                    className="hover:bg-surface-2/30 transition-colors"
                   >
                     {/* Peer name + icon */}
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-lg bg-surface-container-highest border border-outline-variant/10 flex items-center justify-center flex-shrink-0">
+                        <div className="w-8 h-8 rounded-lg bg-surface-3 border border-outline-variant/10 flex items-center justify-center shrink-0">
                           <DeviceIcon
                             peerType={p.peer_type}
                             os={p.os}
@@ -489,7 +489,7 @@ export function DashboardPage() {
 
                     {/* Type */}
                     <td className="px-5 py-3.5">
-                      <span className="font-label text-[11px] text-outline capitalize">
+                      <span className="font-sans text-[11px] text-outline capitalize">
                         {p.peer_type.replace("_", " ")}
                       </span>
                     </td>
@@ -503,7 +503,7 @@ export function DashboardPage() {
 
                     {/* OS */}
                     <td className="px-5 py-3.5">
-                      <span className="font-label text-[11px] text-outline capitalize">
+                      <span className="font-sans text-[11px] text-outline capitalize">
                         {p.os ?? "—"}
                       </span>
                     </td>
@@ -511,15 +511,15 @@ export function DashboardPage() {
                     {/* Status */}
                     <td className="px-5 py-3.5">
                       <span
-                        className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[10px] font-label font-semibold uppercase tracking-wide border ${
+                        className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[10px] font-sans font-semibold uppercase tracking-wide border ${
                           p.is_online
-                            ? "bg-tertiary-container/15 text-tertiary border-tertiary/15"
-                            : "bg-error-container/15 text-error border-error/15"
+                            ? "bg-success-container/15 text-success border-success/15"
+                            : "bg-danger-container/15 text-danger border-danger/15"
                         }`}
                       >
                         <span
                           className={`w-1.5 h-1.5 rounded-full ${
-                            p.is_online ? "bg-tertiary status-pulse" : "bg-error"
+                            p.is_online ? "bg-success status-pulse" : "bg-danger"
                           }`}
                         />
                         {p.is_online ? "Online" : "Offline"}
@@ -528,14 +528,14 @@ export function DashboardPage() {
 
                     {/* Handshake */}
                     <td className="px-5 py-3.5">
-                      <span className="font-label text-[11px] text-outline">
+                      <span className="font-sans text-[11px] text-outline">
                         {formatHandshake(p.last_handshake)}
                       </span>
                     </td>
 
                     {/* Traffic */}
                     <td className="px-5 py-3.5">
-                      <span className="font-label text-[11px]">
+                      <span className="font-sans text-[11px]">
                         <span className="text-primary">{formatBytes(p.rx_bytes)}</span>
                         <span className="text-outline mx-1">/</span>
                         <span className="text-outline">{formatBytes(p.tx_bytes)}</span>

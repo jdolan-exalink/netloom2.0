@@ -1,113 +1,119 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
-@layer base {
-  /* ══════════════════════════════════════════════════
-     LIGHT MODE — Netbird-inspired clean slate
-  ══════════════════════════════════════════════════ */
-  :root {
-    --c-base:          241 245 249;   /* slate-100  #f1f5f9 */
-    --c-surface-low:   248 250 252;   /* slate-50   #f8fafc */
-    --c-surface:       255 255 255;   /* white               */
-    --c-card:          255 255 255;   /* white               */
-    --c-elevated:      241 245 249;   /* slate-100           */
-    --c-high:          226 232 240;   /* slate-200  #e2e8f0  */
-    --c-bright:        203 213 225;   /* slate-300  #cbd5e1  */
-    --c-text:           15  23  42;   /* slate-900  #0f172a  */
-    --c-text-muted:     71  85 105;   /* slate-600  #475569  */
-    --c-primary:        37  99 235;   /* blue-600   #2563eb  */
-    --c-accent:          0 102 255;   /* brand      #0066ff  */
-    --c-on-accent:     219 234 254;   /* blue-100   #dbeafe  */
-    --c-success:         5 150 105;   /* emerald-600 #059669 */
-    --c-success-bg:    209 250 229;   /* emerald-100 #d1fae5 */
-    --c-success-text:    6  95  70;   /* emerald-800 #065f46 */
-    --c-error:         220  38  38;   /* red-600    #dc2626  */
-    --c-error-bg:      254 226 226;   /* red-100    #fee2e2  */
-    --c-error-text:    153  27  27;   /* red-800    #991b1b  */
-    --c-muted:         100 116 139;   /* slate-500  #64748b  */
-    --c-border:        226 232 240;   /* slate-200  #e2e8f0  */
+/* NetLoom 2.0 design tokens — copied from OpenVMS (apps/web/src/index.css) so both products look alike.
+   Themes are selected with data-theme on <html> (dracula, light); see lib/theme.ts.
+   Dracula is also the plain :root fallback so an unthemed document stays dark. */
+@custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
+@custom-variant dark (&:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *));
 
-    /* shadcn / Radix compatibility */
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --primary: 221.2 83.2% 53.3%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --ring: 221.2 83.2% 53.3%;
-    --radius: 0.5rem;
-  }
+@theme {
+  --font-sans: "Manrope Variable", "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 
-  /* ══════════════════════════════════════════════════
-     DARK MODE — Ubiquiti-inspired deep navy
-  ══════════════════════════════════════════════════ */
-  .dark {
-    --c-base:           11  15  26;   /* #0b0f1a */
-    --c-surface-low:    13  18  32;   /* #0d1220 */
-    --c-surface:        17  24  39;   /* #111827 */
-    --c-card:           20  30  46;   /* #141e2e */
-    --c-elevated:       26  37  64;   /* #1a2540 */
-    --c-high:           36  51  84;   /* #243354 */
-    --c-bright:         45  62  94;   /* #2d3e5e */
-    --c-text:          241 245 249;   /* slate-100 #f1f5f9 */
-    --c-text-muted:    148 163 184;   /* slate-400 #94a3b8 */
-    --c-primary:        96 165 250;   /* blue-400  #60a5fa */
-    --c-accent:          0 102 255;   /* brand     #0066ff */
-    --c-on-accent:     219 234 254;   /* blue-100  #dbeafe */
-    --c-success:        16 185 129;   /* emerald-500 #10b981 */
-    --c-success-bg:      6  78  59;   /* emerald-900 #064e3b */
-    --c-success-text:  167 243 208;   /* emerald-200 #a7f3d0 */
-    --c-error:         252 165 165;   /* red-300   #fca5a5 */
-    --c-error-bg:      127  29  29;   /* red-900   #7f1d1d */
-    --c-error-text:    254 202 202;   /* red-200   #fecaca */
-    --c-muted:          71  85 105;   /* slate-600 #475569 */
-    --c-border:         30  41  59;   /* slate-800 #1e293b */
+  /* Material 3 role utilities — new code uses these (spec §5.2). */
+  --color-surface-dim: var(--md-surface-dim);
+  --color-surface: var(--md-surface);
+  --color-surface-1: var(--md-surface-1);
+  --color-surface-2: var(--md-surface-2);
+  --color-surface-3: var(--md-surface-3);
+  --color-outline: var(--md-outline);
+  --color-outline-variant: var(--md-outline-variant);
+  --color-on-surface: var(--md-on-surface);
+  --color-on-surface-variant: var(--md-on-surface-variant);
+  --color-muted-fg: var(--md-muted);
+  --color-primary: var(--md-primary);
+  --color-on-primary: var(--md-on-primary);
+  --color-primary-container: var(--md-primary-container);
+  --color-on-primary-container: var(--md-on-primary-container);
+  --color-secondary-container: var(--md-secondary-container);
+  --color-on-secondary-container: var(--md-on-secondary-container);
+  --color-tertiary-role: var(--md-tertiary);
+  --color-success: var(--md-success);
+  --color-warning: var(--md-warning);
+  --color-danger: var(--md-danger);
+  --color-scrim: var(--md-scrim);
 
-    /* shadcn / Radix compatibility */
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --primary: 217.2 91.2% 59.8%;
-    --primary-foreground: 222.2 47.4% 11.2%;
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-    --ring: 224.3 76.3% 48%;
-  }
+  --color-success-container: color-mix(in oklab, var(--md-success) 18%, var(--md-surface));
+  --color-danger-container: color-mix(in oklab, var(--md-danger) 18%, var(--md-surface));
+
+  /* Shape scale (prefixed m3 so Tailwind's own rounded-* keep their size). */
+  --radius-m3-xs: 4px;
+  --radius-m3-sm: 8px;
+  --radius-m3-md: 12px;
+  --radius-m3-lg: 16px;
+  --radius-m3-xl: 28px;
+  --radius-m3-2xl: 36px;
+}
+
+:root {
+  /* Desktop navigation rail width (icon + label). */
+  --rail-w: 4.5rem;
+  --md-motion-effects-fast: 150ms cubic-bezier(0.31, 0.94, 0.34, 1);
+  --md-motion-effects: 200ms cubic-bezier(0.34, 0.8, 0.34, 1);
+}
+
+:root,
+:root[data-theme="dracula"] {
+  --md-surface-dim: #1e1f29;
+  --md-surface: #282a36;
+  --md-surface-1: #2e3040;
+  --md-surface-2: #363849;
+  --md-surface-3: #44475a;
+  --md-outline: #6f7db0;
+  --md-outline-variant: #3f4256;
+  --md-on-surface: #f8f8f2;
+  --md-on-surface-variant: #c3c6d8;
+  --md-muted: #959bc0;
+  --md-primary: #bd93f9;
+  --md-on-primary: #1e1236;
+  --md-primary-container: #47386b;
+  --md-on-primary-container: #ebdcff;
+  --md-secondary: #8be9fd;
+  --md-secondary-container: #1d4954;
+  --md-on-secondary-container: #cdf6ff;
+  --md-tertiary: #ff79c6;
+  --md-success: #50fa7b;
+  --md-warning: #f1fa8c;
+  --md-danger: #ff5555;
+  --md-scrim: rgba(14, 14, 20, 0.6);
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  --md-surface-dim: #e9eaef;
+  --md-surface: #f7f7fa;
+  --md-surface-1: #ffffff;
+  --md-surface-2: #eff0f5;
+  --md-surface-3: #e5e7ee;
+  --md-outline: #767a88;
+  --md-outline-variant: #d6d9e2;
+  --md-on-surface: #191b22;
+  --md-on-surface-variant: #444856;
+  --md-muted: #5f6371;
+  --md-primary: #3352c9;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #dde3ff;
+  --md-on-primary-container: #0d1c5c;
+  --md-secondary: #006a6a;
+  --md-secondary-container: #c4ecea;
+  --md-on-secondary-container: #002020;
+  --md-tertiary: #7a4fa8;
+  --md-success: #2e7d32;
+  --md-warning: #8a5a00;
+  --md-danger: #c0262d;
+  --md-scrim: rgba(20, 22, 30, 0.4);
+  color-scheme: light;
 }
 
 @layer base {
-  * {
-    @apply border-border;
+  *,
+  ::after,
+  ::before {
+    border-color: var(--color-outline-variant);
   }
   body {
-    @apply bg-background text-foreground;
-    font-feature-settings: "rlig" 1, "calt" 1;
+    @apply bg-surface-dim text-on-surface font-sans antialiased;
   }
-  /* Smooth scrollbar in dark mode */
   ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
@@ -116,109 +122,63 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: rgb(var(--c-border));
+    background: var(--md-outline-variant);
     border-radius: 3px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: rgb(var(--c-muted));
+    background: var(--md-outline);
   }
 }
 
-/* ══════════════════════════════════════════════════
-   Material Symbols
-══════════════════════════════════════════════════ */
-.material-symbols-outlined {
-  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
-  display: inline-block;
-  line-height: 1;
-  text-transform: none;
-  letter-spacing: normal;
-  word-wrap: normal;
-  white-space: nowrap;
-  direction: ltr;
-  vertical-align: middle;
-}
-
-.material-symbols-outlined.filled {
-  font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
-}
-
-/* ══════════════════════════════════════════════════
-   NetLoom v2 Surface Effects
-══════════════════════════════════════════════════ */
-
-/* Glass panel: adapts to theme via CSS vars */
+/* ── Legacy surface effects used by 1.x pages (re-pointed to the new roles) ── */
 .glass-panel {
-  background: linear-gradient(
-    135deg,
-    rgb(var(--c-card) / 0.85) 0%,
-    rgb(var(--c-base) / 0.92) 100%
-  );
+  background: color-mix(in oklab, var(--md-surface-1) 92%, transparent);
   backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
 }
-
 .glass-card {
-  background: rgb(var(--c-card) / 0.5);
+  background: color-mix(in oklab, var(--md-surface-1) 60%, transparent);
   backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-top: 1px solid rgb(var(--c-border) / 0.2);
+  border-top: 1px solid color-mix(in oklab, var(--md-outline-variant) 40%, transparent);
 }
-
-/* Brand gradient: blue → lighter blue (replaces purple→neon) */
 .kinetic-gradient {
-  background: linear-gradient(135deg, rgb(var(--c-accent)) 0%, rgb(var(--c-primary)) 100%);
+  background: var(--md-primary);
+  color: var(--md-on-primary);
 }
-
 .kinetic-gradient-subtle {
-  background: linear-gradient(135deg, rgb(var(--c-accent) / 0.12) 0%, rgb(var(--c-primary) / 0.08) 100%);
+  background: color-mix(in oklab, var(--md-primary) 12%, transparent);
 }
-
 .kinetic-glow {
-  box-shadow: 0 0 32px -8px rgb(var(--c-accent) / 0.35);
+  box-shadow: 0 0 32px -8px color-mix(in oklab, var(--md-primary) 35%, transparent);
 }
-
 .inner-glow {
   box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.06);
 }
 
-/* ══════════════════════════════════════════════════
-   Status Animations
-══════════════════════════════════════════════════ */
-
-/* Pulse for online status */
 @keyframes statusPulse {
-  0%, 100% {
-    box-shadow: 0 0 0 0 rgb(var(--c-success) / 0.6);
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--md-success) 60%, transparent);
   }
   50% {
-    box-shadow: 0 0 0 5px rgb(var(--c-success) / 0);
+    box-shadow: 0 0 0 5px transparent;
   }
 }
-
 .status-pulse {
   animation: statusPulse 2s ease-in-out infinite;
 }
-
-/* Traffic Light: green 3s → amber 3s (version mismatch indicator) */
 @keyframes trafficLight {
-  0%, 49.9% {
-    background-color: rgb(var(--c-success));
-    box-shadow: 0 0 6px rgb(var(--c-success) / 0.5);
+  0%,
+  49.9% {
+    background-color: var(--md-success);
   }
-  50%, 99.9% {
-    background-color: #f59e0b;
-    box-shadow: 0 0 6px rgb(245 158 11 / 0.5);
+  50%,
+  99.9% {
+    background-color: var(--md-warning);
   }
 }
 
-/* ══════════════════════════════════════════════════
-   Layout transitions
-══════════════════════════════════════════════════ */
-.sidebar-transition {
-  transition: width 300ms cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.content-transition {
-  transition: margin-left 300ms cubic-bezier(0.4, 0, 0.2, 1);
+@media (prefers-reduced-motion: reduce) {
+  .status-pulse {
+    animation: none;
+  }
 }
