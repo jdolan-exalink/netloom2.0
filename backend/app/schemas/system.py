@@ -1,4 +1,4 @@
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, field_validator, model_validator
 
 from app.utils.ip_utils import is_valid_cidr
 
@@ -38,6 +38,23 @@ class ServerConfigUpdate(BaseModel):
     api_https_port: int | None = None
     api_http_enabled: bool | None = None
     vpn_domain: str | None = None
+
+    @field_validator("api_http_port", "api_https_port")
+    @classmethod
+    def validate_client_port(cls, value: int | None) -> int | None:
+        if value is None:
+            return value
+        if not 1 <= value <= 65535:
+            raise ValueError("El puerto tiene que estar entre 1 y 65535")
+        if value in (7776, 7777, 51820):
+            raise ValueError("Ese puerto ya lo usa el panel o WireGuard")
+        return value
+
+    @model_validator(mode="after")
+    def ports_differ(self):
+        if self.api_http_port is not None and self.api_http_port == self.api_https_port:
+            raise ValueError("Los puertos HTTP y HTTPS de la API tienen que ser distintos")
+        return self
 
     @field_validator("address")
     @classmethod

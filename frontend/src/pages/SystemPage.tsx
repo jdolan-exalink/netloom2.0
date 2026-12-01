@@ -1620,6 +1620,9 @@ export function SystemPage() {
                   type="number"
                   className="max-w-32"
                 />
+                <p className="mt-1.5 text-xs text-on-surface-variant">
+                  Se aplica al guardar, sin reiniciar. Los clientes tienen que apuntar al puerto nuevo.
+                </p>
               </div>
 
               {/* Theme */}

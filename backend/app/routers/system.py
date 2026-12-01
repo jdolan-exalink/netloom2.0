@@ -103,6 +103,7 @@ def update_server_config(
 
     update_data = body.model_dump(exclude_none=True)
     legacy_before = cfg.api_http_enabled
+    ports_before = (cfg.api_http_port, cfg.api_https_port)
     for key, value in update_data.items():
         setattr(cfg, key, value)
 
@@ -123,6 +124,12 @@ def update_server_config(
             target_id=cfg.id,
             details={"port": app_settings.client_api_port, "insecure": True},
         )
+
+    if (cfg.api_http_port, cfg.api_https_port) != ports_before:
+        from app.legacy_http import https_listener, listener as http_listener
+
+        http_listener.set_port(cfg.api_http_port)
+        https_listener.set_port(cfg.api_https_port)
 
     wg_service.apply_config(db)
 

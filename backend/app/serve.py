@@ -50,8 +50,6 @@ def tls_sans(cfg: Settings) -> list[str]:
 def build_server_specs(cfg: Settings) -> list[ServerSpec]:
     """Decide which listeners to start from settings. Pure function (unit-tested)."""
     specs: list[ServerSpec] = []
-    if cfg.tls_enabled:
-        specs.append(ServerSpec("Client API HTTPS", "app.client_app:app", cfg.tls_host, cfg.client_api_tls_port, True))
     specs.append(ServerSpec("Dashboard HTTP", "app.main:app", cfg.host, cfg.http_port, False))
     if cfg.tls_enabled:
         specs.append(ServerSpec("Dashboard HTTPS", "app.main:app", cfg.tls_host, cfg.tls_port, True))
@@ -69,7 +67,13 @@ def legacy_http_wanted(cfg: Settings, db_flag: bool) -> bool:
     return bool(cfg.client_api_http_enabled or db_flag)
 
 
-def _db_legacy_flag() -> bool:
+def client_ports(cfg: Settings, db_http: int | None, db_https: int | None) -> tuple[int, int]:
+    """Ports set in Ajustes win over the .env defaults."""
+    return (db_http or cfg.client_api_port, db_https or cfg.client_api_tls_port)
+
+
+def _db_client_settings() -> tuple[bool, int | None, int | None]:
+    """(legacy http enabled, http port, https port) from server_config; safe defaults on any error."""
     try:
         from app.database import SessionLocal
         from app.models.server_config import ServerConfig
@@ -77,11 +81,13 @@ def _db_legacy_flag() -> bool:
         db = SessionLocal()
         try:
             row = db.query(ServerConfig).first()
-            return bool(row and row.api_http_enabled)
+            if not row:
+                return False, None, None
+            return bool(row.api_http_enabled), row.api_http_port, row.api_https_port
         finally:
             db.close()
     except Exception:  # noqa: BLE001 — never block startup on this
-        return False
+        return False, None, None
 
 
 def ensure_tls_material(cfg: Settings) -> None:
@@ -123,13 +129,18 @@ def main() -> None:
         print(f"==> Starting {spec.name} on {scheme}://{spec.host}:{spec.port}")
         servers.append(uvicorn.Server(config))
 
-    from app.legacy_http import listener
+    from app.legacy_http import https_listener, listener
 
-    listener.configure(settings.host, settings.client_api_port)
-    if legacy_http_wanted(settings, _db_legacy_flag()):
+    db_http_on, db_http_port, db_https_port = _db_client_settings()
+    http_port, https_port = client_ports(settings, db_http_port, db_https_port)
+    if settings.tls_enabled:
+        https_listener.configure(settings.tls_host, https_port)
+        https_listener.set_enabled(True)
+    listener.configure(settings.host, http_port)
+    if legacy_http_wanted(settings, db_http_on):
         listener.set_enabled(True)
     else:
-        print(f"==> Legacy client API HTTP port {settings.client_api_port} is disabled")
+        print(f"==> Legacy client API HTTP port {http_port} is disabled")
 
     # Run all but the last server in background threads; the last one owns the main thread.
     for server in servers[:-1]:
