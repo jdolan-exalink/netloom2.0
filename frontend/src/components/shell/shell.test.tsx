@@ -81,6 +81,16 @@ describe("AppShell", () => {
     expect(within(rail).getByRole("link", { name: "Devices" })).toBeInTheDocument();
   });
 
+  it("returns focus to the user menu button when closed with Escape", async () => {
+    renderAt("/peers");
+    const button = screen.getByRole("button", { name: "Menú de usuario" });
+    await userEvent.click(button);
+    expect(screen.getByRole("dialog", { name: "Menú de usuario" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Menú de usuario" })).toBeNull();
+    expect(button).toHaveFocus();
+  });
+
   it("uses a bottom bar instead of the rail on phones", () => {
     phone = true;
     stubViewport();

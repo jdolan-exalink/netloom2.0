@@ -18,6 +18,10 @@
           else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) t = "light";
         } catch (e) {}
         document.documentElement.dataset.theme = t;
+        var m = document.createElement("meta");
+        m.name = "theme-color";
+        m.content = { ristretto: "#2c2525", dracula: "#282a36", light: "#f7f7fa" }[t];
+        document.head.appendChild(m);
       })();
     </script>
   </head>

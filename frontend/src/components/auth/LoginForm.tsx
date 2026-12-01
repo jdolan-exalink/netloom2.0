@@ -87,7 +87,7 @@ export function LoginForm() {
         <div className="text-center mb-10">
           <div className="inline-flex items-center justify-center mb-4">
             <div className="w-16 h-16 rounded-xl kinetic-gradient flex items-center justify-center shadow-lg shadow-primary-container/20">
-              <Network className="text-on-primary-container filled size-9 " aria-hidden />
+              <Network className="text-on-primary-container size-9" aria-hidden />
             </div>
           </div>
           <h1 className="font-sans font-black text-4xl tracking-tighter text-on-surface">
@@ -157,7 +157,7 @@ export function LoginForm() {
                 </Label>
                 <div className="relative group">
                   <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none text-outline-variant group-focus-within:text-primary transition-colors">
-                    <CircleUser className="size-5 " aria-hidden />
+                    <CircleUser className="size-5" aria-hidden />
                   </div>
                   <Input
                     id="username"
@@ -177,7 +177,7 @@ export function LoginForm() {
                 </Label>
                 <div className="relative group">
                   <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none text-outline-variant group-focus-within:text-primary transition-colors">
-                    <Lock className="size-5 " aria-hidden />
+                    <Lock className="size-5" aria-hidden />
                   </div>
                   <Input
                     id="password"
@@ -219,11 +219,11 @@ export function LoginForm() {
         {/* Auxiliary Links */}
         <div className="mt-8 flex justify-center gap-8">
           <div className="flex items-center gap-2 text-outline-variant hover:text-outline transition-colors cursor-pointer">
-            <Shield className="size-[18px] " aria-hidden />
+            <Shield className="size-[18px]" aria-hidden />
             <span className="font-sans text-[10px] uppercase tracking-widest">Global Security</span>
           </div>
           <div className="flex items-center gap-2 text-outline-variant hover:text-outline transition-colors cursor-pointer">
-            <Globe className="size-[18px] " aria-hidden />
+            <Globe className="size-[18px]" aria-hidden />
             <span className="font-sans text-[10px] uppercase tracking-widest">Estado de la red</span>
           </div>
         </div>

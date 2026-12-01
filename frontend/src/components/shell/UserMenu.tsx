@@ -13,13 +13,18 @@ export function UserMenu() {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      buttonRef.current?.focus();
+    };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
     return () => {
@@ -38,10 +43,12 @@ export function UserMenu() {
   return (
     <div ref={rootRef} className="relative">
       <button
+        ref={buttonRef}
         type="button"
         aria-label={t("user.menu")}
         aria-expanded={open}
-        aria-haspopup="true"
+        aria-haspopup="dialog"
+        aria-controls="user-menu-panel"
         onClick={() => setOpen((v) => !v)}
         className="flex min-h-11 items-center gap-2 rounded-full border border-outline-variant px-2 pr-3 text-on-surface hover:bg-surface-2"
       >
@@ -53,7 +60,15 @@ export function UserMenu() {
       </button>
 
       {open && (
-        <div className="absolute right-0 z-50 mt-2 w-64 rounded-m3-lg border border-outline-variant bg-surface-1 p-2 shadow-2xl">
+        <div
+          id="user-menu-panel"
+          role="dialog"
+          aria-label={t("user.menu")}
+          onBlur={(e) => {
+            // Close when keyboard focus leaves the menu (Tab past the last item).
+            if (e.relatedTarget && !rootRef.current?.contains(e.relatedTarget as Node)) setOpen(false);
+          }}
+          className="absolute right-0 z-50 mt-2 w-64 rounded-m3-lg border border-outline-variant bg-surface-1 p-2 shadow-2xl">
           <div className="mb-2 px-2 pt-1">
             <p className="truncate text-sm font-semibold text-on-surface">{name}</p>
             {user?.is_admin && <p className="text-xs text-muted-fg">{t("user.admin")}</p>}
@@ -71,7 +86,7 @@ export function UserMenu() {
                   aria-checked={active}
                   onClick={() => setLanguage(lang)}
                   className={cn(
-                    "min-h-9 rounded-m3-sm text-xs font-semibold",
+                    "min-h-11 rounded-m3-sm text-xs font-semibold",
                     active ? "bg-primary-container text-on-primary-container" : "text-on-surface-variant hover:bg-surface-2",
                   )}
                 >

@@ -24,7 +24,7 @@ export function ThemePicker({ compact = false, className }: { compact?: boolean;
             aria-label={label}
             onClick={() => setTheme(id)}
             className={cn(
-              "flex min-h-9 items-center justify-center gap-1.5 rounded-m3-sm px-2 text-xs font-semibold transition-colors",
+              "flex min-h-11 items-center justify-center gap-1.5 rounded-m3-sm px-2 text-xs font-semibold transition-colors",
               active ? "bg-primary-container text-on-primary-container" : "text-on-surface-variant hover:bg-surface-2",
             )}
           >
