@@ -239,7 +239,11 @@ NetLoom/
 
 ## License
 
-MIT
+NetLoom 2.0 is licensed under the **GNU Affero General Public License v3.0 only** (`AGPL-3.0-only`). See [LICENSE](LICENSE).
+
+If you run a modified NetLoom as a network service, the AGPL requires you to offer the corresponding source code to its users.
+
+Note: NetLoom 1.x (`wg-lan`) was published stating the MIT license; copies obtained under that statement keep it. Third-party components keep their own licenses (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 
 ## Routes and permission updates
 
