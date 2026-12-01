@@ -1,3 +1,4 @@
+from app.version import VERSION
 from contextlib import asynccontextmanager
 from pathlib import Path
 import asyncio
@@ -62,7 +63,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="NetLoom",
     description="Open-source WireGuard control plane",
-    version="0.1.0",
+    version=VERSION,
     lifespan=lifespan,
     docs_url="/api/docs",
     redoc_url="/api/redoc",

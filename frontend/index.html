@@ -8,19 +8,19 @@
     <script>
       // Apply the theme before first paint. Mirrors resolveInitialTheme() in src/lib/theme.ts.
       (function () {
-        var ids = ["ristretto", "dracula", "light"];
-        var t = "ristretto";
+        var ids = ["dracula", "light"];
+        var t = "dracula";
         try {
           var s = localStorage.getItem("netloom.theme");
           var legacy = localStorage.getItem("netloom-theme");
-          if (s) t = ids.indexOf(s) >= 0 ? s : "ristretto";
-          else if (legacy) t = legacy === "light" ? "light" : "ristretto";
+          if (s) t = ids.indexOf(s) >= 0 ? s : "dracula";
+          else if (legacy) t = legacy === "light" ? "light" : "dracula";
           else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) t = "light";
         } catch (e) {}
         document.documentElement.dataset.theme = t;
         var m = document.createElement("meta");
         m.name = "theme-color";
-        m.content = { ristretto: "#2c2525", dracula: "#282a36", light: "#f7f7fa" }[t];
+        m.content = { dracula: "#282a36", light: "#f7f7fa" }[t];
         document.head.appendChild(m);
       })();
     </script>

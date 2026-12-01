@@ -1,7 +1,7 @@
 {
   "name": "netloom-frontend",
   "private": true,
-  "version": "0.1.0",
+  "version": "2.0.0-preview",
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {

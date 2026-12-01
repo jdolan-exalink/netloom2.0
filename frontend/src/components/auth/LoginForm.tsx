@@ -210,7 +210,7 @@ export function LoginForm() {
             {/* Bottom Action */}
             <div className="mt-8 pt-6 border-t border-outline-variant/10 text-center">
               <p className="text-sm text-outline font-sans">
-                DOLAN SS 2026 - V{version ? version.version : "0.7.1"}
+                DOLAN SS 2026 - V{version ? version.version : "2.0"}
               </p>
             </div>
           </CardContent>

@@ -1,16 +1,16 @@
-import { Coffee, Moon, Sun, type LucideIcon } from "lucide-react";
+import { Moon, Sun, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "@/contexts/ThemeContext";
 import { THEME_IDS, type ThemeId } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
-const THEME_ICON: Record<ThemeId, LucideIcon> = { ristretto: Coffee, dracula: Moon, light: Sun };
+const THEME_ICON: Record<ThemeId, LucideIcon> = { dracula: Moon, light: Sun };
 
 export function ThemePicker({ compact = false, className }: { compact?: boolean; className?: string }) {
   const { theme, setTheme } = useTheme();
   const { t } = useTranslation();
   return (
-    <div role="radiogroup" aria-label={t("user.theme")} className={cn("grid grid-cols-3 gap-1 rounded-m3-md bg-surface-dim p-1", className)}>
+    <div role="radiogroup" aria-label={t("user.theme")} className={cn("grid grid-cols-2 gap-1 rounded-m3-md bg-surface-dim p-1", className)}>
       {THEME_IDS.map((id) => {
         const Icon = THEME_ICON[id];
         const label = t(`theme.${id}`);

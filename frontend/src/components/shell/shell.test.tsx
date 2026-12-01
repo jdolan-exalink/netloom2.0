@@ -74,8 +74,8 @@ describe("AppShell", () => {
   it("switches theme and language from the user menu", async () => {
     renderAt("/peers");
     await userEvent.click(screen.getByRole("button", { name: "Menú de usuario" }));
-    await userEvent.click(screen.getByRole("radio", { name: "Dracula" }));
-    expect(document.documentElement.dataset.theme).toBe("dracula");
+    await userEvent.click(screen.getByRole("radio", { name: "Claro" }));
+    expect(document.documentElement.dataset.theme).toBe("light");
     await userEvent.click(screen.getByRole("radio", { name: "English" }));
     const rail = screen.getByRole("navigation", { name: "Main navigation" });
     expect(within(rail).getByRole("link", { name: "Devices" })).toBeInTheDocument();

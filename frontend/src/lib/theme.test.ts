@@ -20,8 +20,8 @@ describe("resolveInitialTheme", () => {
     vi.restoreAllMocks();
   });
 
-  it("exposes the three OpenVMS themes", () => {
-    expect(THEME_IDS).toEqual(["ristretto", "dracula", "light"]);
+  it("offers Dracula and Light only", () => {
+    expect(THEME_IDS).toEqual(["dracula", "light"]);
   });
 
   it("uses a valid stored theme", () => {
@@ -29,11 +29,11 @@ describe("resolveInitialTheme", () => {
     expect(resolveInitialTheme()).toBe("dracula");
   });
 
-  it("migrates the 1.x 'dark' preference to ristretto", () => {
+  it("migrates the 1.x 'dark' preference to dracula", () => {
     localStorage.setItem("netloom-theme", "dark");
-    expect(resolveInitialTheme()).toBe("ristretto");
+    expect(resolveInitialTheme()).toBe("dracula");
     expect(localStorage.getItem("netloom-theme")).toBeNull();
-    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("ristretto");
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("dracula");
   });
 
   it("migrates the 1.x 'light' preference to light", () => {
@@ -42,16 +42,18 @@ describe("resolveInitialTheme", () => {
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("light");
   });
 
-  it("falls back to ristretto on an invalid stored value", () => {
+  it("falls back to dracula on an invalid or retired stored value", () => {
     localStorage.setItem(THEME_STORAGE_KEY, "blue");
-    expect(resolveInitialTheme()).toBe("ristretto");
+    expect(resolveInitialTheme()).toBe("dracula");
+    localStorage.setItem(THEME_STORAGE_KEY, "ristretto");
+    expect(resolveInitialTheme()).toBe("dracula");
   });
 
   it("follows the system preference when nothing is stored", () => {
     stubPrefersLight(true);
     expect(resolveInitialTheme()).toBe("light");
     stubPrefersLight(false);
-    expect(resolveInitialTheme()).toBe("ristretto");
+    expect(resolveInitialTheme()).toBe("dracula");
   });
 
   it("does not throw when storage is unavailable", () => {
@@ -61,7 +63,7 @@ describe("resolveInitialTheme", () => {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("blocked");
     });
-    expect(resolveInitialTheme()).toBe("ristretto");
+    expect(resolveInitialTheme()).toBe("dracula");
     expect(() => applyTheme("dracula")).not.toThrow();
   });
 });

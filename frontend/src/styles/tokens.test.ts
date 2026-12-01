@@ -53,10 +53,11 @@ describe("design tokens", () => {
     (name) => expect(css).toMatch(new RegExp(`--color-${name}:`)),
   );
 
-  it("ships the three OpenVMS themes and Manrope", () => {
+  it("ships Dracula (default) and Light, without Ristretto", () => {
     expect(css).toContain('[data-theme="dracula"]');
     expect(css).toContain('[data-theme="light"]');
-    expect(css).toContain("--md-primary: #f38d70");
+    expect(css).not.toContain("ristretto");
+    expect(css).toMatch(/:root,\s*:root\[data-theme="dracula"\]/);
     expect(css).toContain('--font-sans: "Manrope Variable"');
   });
 });

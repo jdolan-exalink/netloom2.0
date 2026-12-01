@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 /* NetLoom 2.0 design tokens — copied from OpenVMS (apps/web/src/index.css) so both products look alike.
-   Themes are selected with data-theme on <html> (ristretto, dracula, light); see lib/theme.ts.
-   Ristretto is also the plain :root fallback so an unthemed document stays dark. */
+   Themes are selected with data-theme on <html> (dracula, light); see lib/theme.ts.
+   Dracula is also the plain :root fallback so an unthemed document stays dark. */
 @custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
 @custom-variant dark (&:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *));
 
@@ -53,32 +53,6 @@
 }
 
 :root,
-:root[data-theme="ristretto"] {
-  --md-surface-dim: #1f1a1a;
-  --md-surface: #2c2525;
-  --md-surface-1: #342c2c;
-  --md-surface-2: #3d3434;
-  --md-surface-3: #473d3d;
-  --md-outline: #7a6c6d;
-  --md-outline-variant: #4a4041;
-  --md-on-surface: #fff1f3;
-  --md-on-surface-variant: #c9bdbe;
-  --md-muted: #a39798;
-  --md-primary: #f38d70;
-  --md-on-primary: #2e140b;
-  --md-primary-container: #5c3326;
-  --md-on-primary-container: #ffdacd;
-  --md-secondary: #85dacc;
-  --md-secondary-container: #1f4a44;
-  --md-on-secondary-container: #c6f3ea;
-  --md-tertiary: #a8a9eb;
-  --md-success: #adda78;
-  --md-warning: #f9cc6c;
-  --md-danger: #fd6883;
-  --md-scrim: rgba(16, 12, 12, 0.6);
-  color-scheme: dark;
-}
-
 :root[data-theme="dracula"] {
   --md-surface-dim: #1e1f29;
   --md-surface: #282a36;

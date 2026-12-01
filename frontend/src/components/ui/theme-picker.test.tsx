@@ -10,18 +10,18 @@ describe("ThemePicker", () => {
     delete document.documentElement.dataset.theme;
   });
 
-  it("offers the three themes and applies the chosen one", async () => {
+  it("offers Dracula and Light and applies the chosen one", async () => {
     render(<ThemeProvider><ThemePicker /></ThemeProvider>);
     const group = screen.getByRole("radiogroup");
     expect(group).toBeInTheDocument();
-    expect(screen.getAllByRole("radio")).toHaveLength(3);
-    await userEvent.click(screen.getByRole("radio", { name: "Dracula" }));
-    expect(document.documentElement.dataset.theme).toBe("dracula");
-    expect(screen.getByRole("radio", { name: "Dracula" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getAllByRole("radio")).toHaveLength(2);
+    await userEvent.click(screen.getByRole("radio", { name: "Claro" }));
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(screen.getByRole("radio", { name: "Claro" })).toHaveAttribute("aria-checked", "true");
   });
 
-  it("starts with ristretto applied on first mount", () => {
+  it("starts with dracula applied on first mount", () => {
     render(<ThemeProvider><ThemePicker /></ThemeProvider>);
-    expect(document.documentElement.dataset.theme).toBe("ristretto");
+    expect(document.documentElement.dataset.theme).toBe("dracula");
   });
 });
