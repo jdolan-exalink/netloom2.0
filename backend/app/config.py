@@ -22,7 +22,9 @@ class Settings(BaseSettings):
     # WireGuard
     server_endpoint: str = "vpn.example.com"
     server_port: int = 51820
-    subnet: str = "100.169.0.0/16"
+    # "auto" (default): a fresh install picks a random /16 in 100.64.0.0/10,
+    # like NetBird/Netmaker. Set a CIDR to force one.
+    subnet: str = "auto"
     wg_config_path: str = "/etc/wireguard"
     wg_interface: str = "wg0"
     wg_default_keepalive: int = 25

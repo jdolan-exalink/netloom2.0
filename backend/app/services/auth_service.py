@@ -164,7 +164,9 @@ def create_server_config(db: Session) -> None:
         return
 
     private_key, public_key = safe_generate_keypair()
-    server_address = get_server_ip(settings.subnet)
+    from app.services.vpn_subnet import pick_new_subnet
+
+    server_address = get_server_ip(pick_new_subnet())
     interface = settings.wg_interface
 
     # iptables rules are now managed in entrypoint.sh for Docker compatibility
@@ -187,7 +189,12 @@ def create_server_config(db: Session) -> None:
 
 
 def create_admin_user(db: Session) -> None:
-    existing = db.query(User).filter(User.username == "admin").first()
+    """Seed the first admin on a fresh install only.
+
+    If any admin exists (even one renamed from "admin"), do nothing, so a
+    renamed or deleted default account never comes back on restart.
+    """
+    existing = db.query(User).filter(User.is_admin == True).first()  # noqa: E712
     if existing:
         return
     user = User(
@@ -213,7 +220,9 @@ def create_vpn_server_peer(db: Session) -> None:
     private_key, public_key = safe_generate_keypair()
     
     # Assign the server's own IP from the subnet
-    server_ip = get_server_ip(settings.subnet)
+    from app.services.vpn_subnet import current_subnet
+
+    server_ip = get_server_ip(current_subnet(db))
     
     peer = Peer(
         name="VPN Server",

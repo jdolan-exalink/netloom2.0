@@ -87,7 +87,7 @@ Key environment variables (see `.env` for the full list):
 | `NETLOOM_ADMIN_PASSWORD` | `admin123` | Initial admin password (first run only) |
 | `NETLOOM_SERVER_ENDPOINT` | `vpn.example.com` | Public hostname/IP peers connect to |
 | `NETLOOM_SERVER_PORT` | `51820` | WireGuard listen port |
-| `NETLOOM_SUBNET` | `100.169.0.0/16` | VPN subnet (server takes first host IP) |
+| `NETLOOM_SUBNET` | `auto` | VPN subnet. `auto` picks a random /16 inside 100.64.0.0/10 on first install (like NetBird); set a CIDR to force one. The server takes the first host IP and devices get random free IPs |
 | `NETLOOM_HTTP_PORT` | `7777` | Dashboard HTTP port |
 | `NETLOOM_CLIENT_API_TLS_PORT` | `7772` | Client sync API port (HTTPS) |
 | `NETLOOM_CLIENT_API_HTTP_ENABLED` | `false` | Also serve the legacy HTTP client API |

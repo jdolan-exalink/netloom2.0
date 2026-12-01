@@ -345,8 +345,12 @@ def compile_client_allowed_ips(db: Session, peer_id: int, force_split: bool = Fa
     # Always include VPN subnet
     from app.config import settings
     cfg = db.query(ServerConfig).first()
-    vpn_subnet = str(ipaddress.ip_network(cfg.address, strict=False)) if cfg else settings.subnet
-    if vpn_subnet not in allowed_cidrs:
+    if cfg:
+        vpn_subnet = str(ipaddress.ip_network(cfg.address, strict=False))
+    else:
+        from app.services.vpn_subnet import is_auto
+        vpn_subnet = None if is_auto() else settings.subnet
+    if vpn_subnet and vpn_subnet not in allowed_cidrs:
         allowed_cidrs.append(vpn_subnet)
     
     return sorted(allowed_cidrs)

@@ -1,3 +1,8 @@
+import os
+
+# Old tests assume a fixed subnet; random-subnet behaviour has its own tests.
+os.environ.setdefault("NETLOOM_SUBNET", "100.169.0.0/16")
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
