@@ -23,7 +23,16 @@ docker compose logs -f   # esperá "Starting Dashboard HTTPS on ..."
 
 ### Probar con una base 1.x (copia)
 
-Copiá `data/netloom.db` de una instalación 1.x a `data/` **en el servidor de pruebas** antes del `docker compose up`. Las migraciones nuevas son aditivas. Hacé siempre la prueba sobre una copia.
+1. En el 1.x: `docker compose stop` (así SQLite cierra limpio) y copiá `data/netloom.db`.
+2. En el 2.0: `docker compose down`, borrá `data/netloom.db`, `data/netloom.db-wal` y `data/netloom.db-shm` si existen, y poné la copia como `data/netloom.db`. **No dejes un `-wal`/`-shm` viejo al lado de otra base: SQLite lo aplica y la corrompe.**
+3. `docker compose up -d`: las migraciones nuevas corren solas (probado: los datos, claves y accesos de 1.x se mantienen).
+4. Entrás con la contraseña de admin de la 1.x; el sistema pide cambiarla en el primer ingreso.
+
+### Notas del despliegue probado (Proxmox LXC, Debian 13)
+
+- Funciona en un contenedor LXC **no privilegiado** con *nesting* activado (Docker 26 y Compose 2.26 de Debian). WireGuard usa el módulo del kernel del host.
+- `net.ipv4.ip_forward` no se puede cambiar desde adentro del LXC: tiene que estar en 1 en el host o en la config del contenedor (en la prueba ya estaba en 1).
+- La instalación desde cero de **1.x** con las dependencias actuales falla en las migraciones; 2.0 lo corrige.
 
 ## Opción B — solo ver la interfaz en Windows (sin WireGuard)
 
