@@ -36,7 +36,7 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
     enabled: isAuthenticated,
   });
 
-  if (isLoading) return <div className="flex h-screen items-center justify-center text-muted-foreground">Loading...</div>;
+  if (isLoading) return <div className="flex h-screen items-center justify-center text-on-surface-variant">Cargando…</div>;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   if (user?.must_change_password) return <Navigate to="/change-password" replace />;
   

@@ -44,13 +44,13 @@ export function OnboardingWizard() {
       await refresh();
       setStep("done");
     } catch (err: any) {
-      setError(err.response?.data?.detail ?? "Failed to complete onboarding");
+      setError(err.response?.data?.detail ?? "No se pudo terminar la configuración inicial");
       setStep("configure");
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-muted/40 p-4">
+    <div className="min-h-screen flex items-center justify-center bg-surface-2/40 p-4">
       <Card className="w-full max-w-lg">
         {step === "welcome" && (
           <>
@@ -58,30 +58,30 @@ export function OnboardingWizard() {
               <div className="flex justify-center mb-2">
                 <Rocket className="h-10 w-10 text-primary" />
               </div>
-              <CardTitle>Welcome to NetLoom</CardTitle>
-              <CardDescription>Let's set up your WireGuard network in 3 simple steps</CardDescription>
+              <CardTitle>Bienvenido a NetLoom</CardTitle>
+              <CardDescription>Configuremos tu red WireGuard en 3 pasos</CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="space-y-4">
                 <div className="flex items-start gap-3">
                   <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary font-bold text-sm shrink-0">1</div>
                   <div>
-                    <p className="font-medium">Define your server's LAN</p>
-                    <p className="text-sm text-muted-foreground">Tell us the local network behind the server (e.g., 192.168.1.0/24)</p>
+                    <p className="font-medium">Definí la red del servidor</p>
+                    <p className="text-sm text-on-surface-variant">Indicá la red local detrás del servidor (por ejemplo, 192.168.1.0/24)</p>
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
                   <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary font-bold text-sm shrink-0">2</div>
                   <div>
-                    <p className="font-medium">We create the "All" group</p>
-                    <p className="text-sm text-muted-foreground">All new peers start here with full access to everything</p>
+                    <p className="font-medium">Creamos el grupo "All"</p>
+                    <p className="text-sm text-on-surface-variant">Los equipos nuevos empiezan acá, con acceso a todo</p>
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
                   <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary font-bold text-sm shrink-0">3</div>
                   <div>
                     <p className="font-medium">Restrict via Groups later</p>
-                    <p className="text-sm text-muted-foreground">Remove peers from "All" and add to specific groups to limit access</p>
+                    <p className="text-sm text-on-surface-variant">Sacá equipos de "All" y sumalos a grupos para limitar el acceso</p>
                   </div>
                 </div>
               </div>
@@ -105,36 +105,36 @@ export function OnboardingWizard() {
               <div className="flex justify-center mb-2">
                 <Network className="h-8 w-8 text-primary" />
               </div>
-              <CardTitle>Configure Server LAN</CardTitle>
-              <CardDescription>Enter the CIDR of the local network where the server is deployed</CardDescription>
+              <CardTitle>Configurar la red del servidor</CardTitle>
+              <CardDescription>Escribí el CIDR de la red local donde está el servidor</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-1">
-                <Label>Zone Name</Label>
+                <Label>Nombre de la red</Label>
                 <Input {...register("server_lan_name")} placeholder="LAN Server" />
-                {errors.server_lan_name && <p className="text-xs text-destructive">{errors.server_lan_name.message}</p>}
+                {errors.server_lan_name && <p className="text-xs text-danger">{errors.server_lan_name.message}</p>}
               </div>
               <div className="space-y-1">
-                <Label>Server LAN CIDR</Label>
+                <Label>CIDR de la red del servidor</Label>
                 <Input {...register("server_lan_cidr")} placeholder="192.168.1.0/24" />
-                {errors.server_lan_cidr && <p className="text-xs text-destructive">{errors.server_lan_cidr.message}</p>}
-                <p className="text-xs text-muted-foreground">This is the network that peers will be able to reach through the VPN</p>
+                {errors.server_lan_cidr && <p className="text-xs text-danger">{errors.server_lan_cidr.message}</p>}
+                <p className="text-xs text-on-surface-variant">Es la red a la que los equipos van a poder llegar por la VPN</p>
               </div>
 
               <div className="rounded-md bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-800 px-4 py-3 text-sm text-amber-800 dark:text-amber-200">
                 <Shield className="h-4 w-4 inline mr-1" />
-                <strong>Default: Allow All</strong> — All peers will have access to this network. You can restrict access later using Groups and Policies.
+                <strong>Por defecto: permitir todo</strong> — All peers will have access to this network. You can restrict access later using Groups and Policies.
               </div>
             </CardContent>
             <CardFooter className="flex gap-2">
-              <Button type="button" variant="outline" onClick={() => setStep("welcome")}>Back</Button>
+              <Button type="button" variant="outline" onClick={() => setStep("welcome")}>Atrás</Button>
               <Button type="submit" className="flex-1" disabled={isSubmitting}>
                 {isSubmitting ? "Setting up..." : "Complete Setup"}
               </Button>
             </CardFooter>
             {error && (
               <div className="px-6 pb-4">
-                <div className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>
+                <div className="rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>
               </div>
             )}
           </form>
@@ -146,8 +146,8 @@ export function OnboardingWizard() {
               <div className="flex justify-center mb-2">
                 <div className="h-10 w-10 rounded-full border-4 border-primary border-t-transparent animate-spin" />
               </div>
-              <CardTitle>Setting up your network...</CardTitle>
-              <CardDescription>Creating zones, groups, and policies</CardDescription>
+              <CardTitle>Configurando tu red…</CardTitle>
+              <CardDescription>Creando redes, grupos y reglas</CardDescription>
             </CardHeader>
           </>
         )}
@@ -159,23 +159,23 @@ export function OnboardingWizard() {
                 <CheckCircle2 className="h-10 w-10 text-green-500" />
               </div>
               <CardTitle>Setup Complete!</CardTitle>
-              <CardDescription>Your WireGuard network is ready</CardDescription>
+              <CardDescription>Tu red WireGuard está lista</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid grid-cols-3 gap-3 text-center">
-                <div className="rounded-lg bg-muted p-3">
+                <div className="rounded-lg bg-surface-2 p-3">
                   <Globe className="h-5 w-5 mx-auto mb-1 text-primary" />
-                  <p className="text-xs text-muted-foreground">Zone</p>
+                  <p className="text-xs text-on-surface-variant">Zone</p>
                   <p className="font-mono text-sm font-medium">{result?.zone_id}</p>
                 </div>
-                <div className="rounded-lg bg-muted p-3">
+                <div className="rounded-lg bg-surface-2 p-3">
                   <Shield className="h-5 w-5 mx-auto mb-1 text-primary" />
-                  <p className="text-xs text-muted-foreground">Group</p>
+                  <p className="text-xs text-on-surface-variant">Group</p>
                   <p className="font-mono text-sm font-medium">{result?.group_id}</p>
                 </div>
-                <div className="rounded-lg bg-muted p-3">
+                <div className="rounded-lg bg-surface-2 p-3">
                   <Network className="h-5 w-5 mx-auto mb-1 text-primary" />
-                  <p className="text-xs text-muted-foreground">Policy</p>
+                  <p className="text-xs text-on-surface-variant">Policy</p>
                   <p className="font-mono text-sm font-medium">{result?.policy_id}</p>
                 </div>
               </div>
@@ -191,7 +191,7 @@ export function OnboardingWizard() {
 
               <div className="rounded-md bg-blue-50 dark:bg-blue-950 border border-blue-200 dark:border-blue-800 px-4 py-3 text-sm text-blue-800 dark:text-blue-200">
                 <Info className="h-4 w-4 inline mr-1" />
-                <strong>Next steps:</strong> Add peers from the Peers page. They'll automatically get access to all networks. To restrict access, remove them from "All" and add to specific groups.
+                <strong>Próximos pasos:</strong> Add peers from the Peers page. They'll automatically get access to all networks. To restrict access, remove them from "All" and add to specific groups.
               </div>
             </CardContent>
             <CardFooter>

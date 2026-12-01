@@ -138,11 +138,11 @@ export function QrCodeDialog({ peer, open, onOpenChange }: { peer: Peer | null; 
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>QR Code — {peer.name}</DialogTitle>
-          <DialogDescription>Scan with the WireGuard app to configure this peer.</DialogDescription>
+          <DialogDescription>Escanealo con la app de WireGuard para configurar este equipo.</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col items-center gap-4 py-4">
-          {loading && <p className="text-sm text-muted-foreground">Loading QR code...</p>}
-          {error && <p className="text-sm text-destructive">{error}</p>}
+          {loading && <p className="text-sm text-on-surface-variant">Loading QR code...</p>}
+          {error && <p className="text-sm text-danger">{error}</p>}
           {qrSrc && <img src={qrSrc} alt="QR code" className="max-w-xs border rounded" />}
           <div className="flex gap-2">
             <Button
@@ -183,8 +183,8 @@ export function ConfigSyncDialog({ peer, close }: { peer: Peer; close: () => voi
   return <Dialog open onOpenChange={v => { if (!v) close(); }}><DialogContent><DialogHeader><DialogTitle>Aplicar configuración — {peer.name}</DialogTitle><DialogDescription>Revisión {peer.config_revision}. {peer.sync_message}</DialogDescription></DialogHeader>
     <p className="text-sm">Descargá y aplicá la configuración en el equipo. La descarga no confirma su aplicación. Los clientes compatibles pueden confirmar la revisión automáticamente.</p>
     <Button variant="outline" onClick={() => void downloadPeerConfigFile(peer, "standard")}>Descargar configuración actual</Button>
-    {peer.peer_type === "branch_office" && <div className="space-y-2"><Label>Interfaz WireGuard existente en MikroTik</Label><Input value={iface} onChange={e => setIface(e.target.value)} placeholder="Ej.: wireguard1" /><Button variant="outline" onClick={() => void downloadUpdate()} disabled={!/^[a-zA-Z0-9_-]{1,32}$/.test(iface)}>Descargar actualización de rutas</Button><p className="text-xs text-muted-foreground">Actualiza el peer existente y reemplaza únicamente rutas con la marca de NetLoom. Revisá las rutas anteriores que se hayan creado manualmente.</p></div>}
-    {(error || ack.error) && <p role="alert" className="text-destructive text-sm">{error || (isAxiosError(ack.error) ? String(ack.error.response?.data?.detail ?? ack.error.message) : String(ack.error))}</p>}
+    {peer.peer_type === "branch_office" && <div className="space-y-2"><Label>Interfaz WireGuard existente en MikroTik</Label><Input value={iface} onChange={e => setIface(e.target.value)} placeholder="Ej.: wireguard1" /><Button variant="outline" onClick={() => void downloadUpdate()} disabled={!/^[a-zA-Z0-9_-]{1,32}$/.test(iface)}>Descargar actualización de rutas</Button><p className="text-xs text-on-surface-variant">Actualiza el equipo existente y reemplaza solo las rutas con la marca de NetLoom. Revisá las rutas anteriores creadas a mano.</p></div>}
+    {(error || ack.error) && <p role="alert" className="text-danger text-sm">{error || (isAxiosError(ack.error) ? String(ack.error.response?.data?.detail ?? ack.error.message) : String(ack.error))}</p>}
     {user?.is_admin && <Button onClick={() => ack.mutate()} disabled={ack.isPending || peer.config_revision <= 0}>Confirmar que apliqué la revisión {peer.config_revision}</Button>}
   </DialogContent></Dialog>;
 }
@@ -223,15 +223,15 @@ export function EditPeerForm({ peer, onSuccess, onCancel }: { peer: Peer; onSucc
       </div>
       <div>
         <Label className="text-xs font-semibold">Device Type</Label>
-        <select {...register("device_type")} className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm mt-1">
+        <select {...register("device_type")} className="flex h-9 w-full rounded-md border border-outline-variant bg-surface-dim px-3 py-1 text-sm mt-1">
           <option value="laptop">Laptop</option>
           <option value="ios">iOS</option>
           <option value="android">Android</option>
-          <option value="server">Server</option>
+          <option value="server">Servidor</option>
         </select>
       </div>
       <div className="flex justify-end gap-2 pt-2">
-        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
+        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancelar</Button>
         <Button type="submit" disabled={isSubmitting} size="sm">
           {isSubmitting ? "Saving…" : "Save"}
         </Button>
@@ -331,20 +331,20 @@ export function RoadWarriorWizard({ onDone, onCancel }: { onDone: () => void; on
                 <div className="space-y-1">
                   <Label>Name / Device</Label>
                   <Input placeholder="Juan iPhone" {...register("name")} />
-                  {errors.name && <p className="text-xs text-destructive">{errors.name.message}</p>}
+                  {errors.name && <p className="text-xs text-danger">{errors.name.message}</p>}
                 </div>
                 <div className="space-y-1">
                   <Label>Device Type</Label>
-                  <select className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm" {...register("device_type")}>
+                  <select className="flex h-9 w-full rounded-md border border-outline-variant bg-surface-dim px-3 py-1 text-sm" {...register("device_type")}>
                     <option value="laptop">Laptop / Desktop</option>
                     <option value="ios">iOS</option>
                     <option value="android">Android</option>
-                    <option value="server">Server</option>
+                    <option value="server">Servidor</option>
                   </select>
                 </div>
                 <div className="space-y-1">
                   <Label>Tunnel Mode</Label>
-                  <select className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm" {...register("tunnel_mode")}>
+                  <select className="flex h-9 w-full rounded-md border border-outline-variant bg-surface-dim px-3 py-1 text-sm" {...register("tunnel_mode")}>
                     <option value="split">Split Tunnel (route only allowed zones)</option>
                     <option value="full">Full Tunnel (all traffic through VPN)</option>
                   </select>
@@ -355,12 +355,12 @@ export function RoadWarriorWizard({ onDone, onCancel }: { onDone: () => void; on
               <div className="space-y-3">
                 <div className="space-y-1">
                   <Label>LAN Network (optional)</Label>
-                  <p className="text-xs text-muted-foreground">Associate with a LAN network if this peer belongs to a branch office</p>
-                  <select className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm" {...register("network_id")}>
+                  <p className="text-xs text-on-surface-variant">Asociala a una red si este equipo pertenece a un sitio</p>
+                  <select className="flex h-9 w-full rounded-md border border-outline-variant bg-surface-dim px-3 py-1 text-sm" {...register("network_id")}>
                     <option value="">None — VPN IP only</option>
                     {networks.filter(n => n.network_type === "lan").map((n) => <option key={n.id} value={n.id}>{n.name} ({n.subnet})</option>)}
                   </select>
-                  {errors.network_id && <p className="text-xs text-destructive">{errors.network_id.message}</p>}
+                  {errors.network_id && <p className="text-xs text-danger">{errors.network_id.message}</p>}
                 </div>
                 <div className="space-y-1">
                   <Label>DNS (optional)</Label>
@@ -370,12 +370,12 @@ export function RoadWarriorWizard({ onDone, onCancel }: { onDone: () => void; on
             )}
             {step === 2 && (
               <div className="space-y-3">
-                <p className="text-sm text-muted-foreground">Assign to groups to inherit access policies</p>
+                <p className="text-sm text-on-surface-variant">Assign to groups to inherit access policies</p>
                 {/* Hidden input to register group_ids with react-hook-form */}
                 <input type="hidden" {...register("group_ids")} />
                 <div className="space-y-2">
                   {groups.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No groups yet — peer will have no zone access</p>
+                    <p className="text-sm text-on-surface-variant">Sin grupos todavía: el equipo no va a llegar a ninguna red</p>
                   ) : groups.map((g) => {
                     const checked = selectedGroups.includes(g.id);
                     return (
@@ -391,7 +391,7 @@ export function RoadWarriorWizard({ onDone, onCancel }: { onDone: () => void; on
                           }}
                         />
                         <span className="text-sm font-mono">{g.name}</span>
-                        {g.description && <span className="text-xs text-muted-foreground">— {g.description}</span>}
+                        {g.description && <span className="text-xs text-on-surface-variant">— {g.description}</span>}
                       </label>
                     );
                   })}
@@ -404,7 +404,7 @@ export function RoadWarriorWizard({ onDone, onCancel }: { onDone: () => void; on
                 {step > 0 && <Button type="button" variant="outline" size="sm" onClick={() => setStep(step - 1)}><ChevronLeft className="h-4 w-4" /> Back</Button>}
               </div>
               <div className="flex gap-2">
-                <Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
+                <Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancelar</Button>
                 {step < 2
                   ? <Button type="button" size="sm" onClick={() => setStep(step + 1)}>Next <ChevronRight className="h-4 w-4" /></Button>
                   : <Button type="submit" size="sm" disabled={isSubmitting}>{isSubmitting ? "Creating..." : "Create Peer"}</Button>
@@ -447,7 +447,7 @@ export function RoadWarriorWizard({ onDone, onCancel }: { onDone: () => void; on
   );
 }
 
-// ─── Branch Office Wizard ───────────────────────────────────────────────────
+// ─── Sitio Wizard ───────────────────────────────────────────────────
 
 export function BranchOfficeWizard({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
   const [step, setStep] = useState(0);
@@ -478,7 +478,7 @@ export function BranchOfficeWizard({ onDone, onCancel }: { onDone: () => void; o
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-sm">New Branch Office</CardTitle>
+        <CardTitle className="text-sm">New Sitio</CardTitle>
         <CardDescription><StepIndicator steps={steps} current={step} /></CardDescription>
       </CardHeader>
       <CardContent>
@@ -489,29 +489,29 @@ export function BranchOfficeWizard({ onDone, onCancel }: { onDone: () => void; o
                 <div className="space-y-1">
                   <Label>Site Name</Label>
                   <Input placeholder="Sucursal Rosario" {...register("name")} />
-                  {errors.name && <p className="text-xs text-destructive">{errors.name.message}</p>}
+                  {errors.name && <p className="text-xs text-danger">{errors.name.message}</p>}
                 </div>
                 <div className="space-y-1">
                   <Label>Router Type</Label>
-                  <select className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm" {...register("device_type")}>
+                  <select className="flex h-9 w-full rounded-md border border-outline-variant bg-surface-dim px-3 py-1 text-sm" {...register("device_type")}>
                     <option value="router">Router (MikroTik, OPNsense, OpenWrt, Linux)</option>
-                    <option value="server">Server</option>
+                    <option value="server">Servidor</option>
                   </select>
                 </div>
                 <div className="space-y-1">
                   <Label>LAN Network (optional)</Label>
-                  <p className="text-xs text-muted-foreground">Associate with a LAN network if this peer belongs to a branch office</p>
-                  <select className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm" {...register("network_id")}>
+                  <p className="text-xs text-on-surface-variant">Asociala a una red si este equipo pertenece a un sitio</p>
+                  <select className="flex h-9 w-full rounded-md border border-outline-variant bg-surface-dim px-3 py-1 text-sm" {...register("network_id")}>
                     <option value="">None — VPN IP only</option>
                     {networks.filter(n => n.network_type === "lan").map((n) => <option key={n.id} value={n.id}>{n.name} ({n.subnet})</option>)}
                   </select>
-                  {errors.network_id && <p className="text-xs text-destructive">{errors.network_id.message}</p>}
+                  {errors.network_id && <p className="text-xs text-danger">{errors.network_id.message}</p>}
                 </div>
               </div>
             )}
             {step === 1 && (
               <div className="space-y-3">
-                <p className="text-sm text-muted-foreground">LAN subnets behind this router that the VPN should route</p>
+                <p className="text-sm text-on-surface-variant">LAN subnets behind this router that the VPN should route</p>
                 {fields.map((f, i) => (
                   <div key={f.id} className="flex gap-2">
                     <Input placeholder="192.168.50.0/24" {...register(`remote_subnets.${i}.cidr`)} />
@@ -533,12 +533,12 @@ export function BranchOfficeWizard({ onDone, onCancel }: { onDone: () => void; o
             )}
             {step === 2 && (
               <div className="space-y-3">
-                <p className="text-sm text-muted-foreground">Assign to groups to define which central zones this branch can reach</p>
+                <p className="text-sm text-on-surface-variant">Assign to groups to define which central zones this branch can reach</p>
                 {/* Hidden input to register group_ids with react-hook-form */}
                 <input type="hidden" {...register("group_ids")} />
                 <div className="space-y-2">
                   {groups.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No groups yet</p>
+                    <p className="text-sm text-on-surface-variant">No groups yet</p>
                   ) : groups.map((g) => {
                     const checked = selectedGroups.includes(g.id);
                     return (
@@ -564,7 +564,7 @@ export function BranchOfficeWizard({ onDone, onCancel }: { onDone: () => void; o
                 {step > 0 && <Button type="button" variant="outline" size="sm" onClick={() => setStep(step - 1)}><ChevronLeft className="h-4 w-4" /> Back</Button>}
               </div>
               <div className="flex gap-2">
-                <Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
+                <Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancelar</Button>
                 {step < 2
                   ? <Button type="button" size="sm" onClick={() => setStep(step + 1)}>Next <ChevronRight className="h-4 w-4" /></Button>
                   : <Button type="submit" size="sm" disabled={isSubmitting}>{isSubmitting ? "Creating..." : "Create Peer"}</Button>
@@ -608,10 +608,10 @@ export function StepIndicator({ steps, current }: { steps: string[]; current: nu
     <div className="flex items-center gap-2 mt-1">
       {steps.map((s, i) => (
         <div key={i} className="flex items-center gap-2">
-          <span className={`text-xs px-2 py-0.5 rounded-full ${i === current ? "bg-primary text-primary-foreground" : i < current ? "bg-green-100 text-green-700" : "bg-muted text-muted-foreground"}`}>
+          <span className={`text-xs px-2 py-0.5 rounded-full ${i === current ? "bg-primary text-on-primary" : i < current ? "bg-green-100 text-green-700" : "bg-surface-2 text-on-surface-variant"}`}>
             {s}
           </span>
-          {i < steps.length - 1 && <span className="text-muted-foreground">›</span>}
+          {i < steps.length - 1 && <span className="text-on-surface-variant">›</span>}
         </div>
       ))}
     </div>

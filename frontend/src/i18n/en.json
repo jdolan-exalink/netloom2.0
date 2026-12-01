@@ -23,7 +23,20 @@
     },
     "context": "{{section}} sections",
     "collapse": "Hide panel",
-    "expand": "Show panel"
+    "expand": "Show panel",
+    "intro": {
+      "networks": "The LAN networks each site exposes to the VPN.",
+      "routes": "Routes NetLoom installs on the server and their real state.",
+      "users": "People who use NetLoom: sign-in, groups and assigned networks.",
+      "groups": "Groups of devices and people. Access is defined per group.",
+      "policies": "Rules between groups and towards resources (single IPs), in evaluation order.",
+      "ipGroups": "Resources: lists of single IPs (servers, printers) usable in rules.",
+      "logs": "Connections, disconnections and changes: what happened and when.",
+      "system": "Server, security, Active Directory, backups and system status.",
+      "dashboard": "",
+      "peers": "",
+      "access": ""
+    }
   },
   "user": {
     "menu": "User menu",

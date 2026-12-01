@@ -23,7 +23,20 @@
     },
     "context": "Secciones de {{section}}",
     "collapse": "Ocultar panel",
-    "expand": "Mostrar panel"
+    "expand": "Mostrar panel",
+    "intro": {
+      "networks": "Las redes LAN que cada sitio expone a la VPN.",
+      "routes": "Rutas que NetLoom instala en el servidor y su estado real.",
+      "users": "Personas que usan NetLoom: ingreso, grupos y redes asignadas.",
+      "groups": "Grupos de equipos y personas. Los accesos se definen por grupo.",
+      "policies": "Reglas entre grupos y hacia recursos (IP sueltas), en orden de evaluación.",
+      "ipGroups": "Recursos: listas de IPs puntuales (servidores, impresoras) que se pueden usar en reglas.",
+      "logs": "Conexiones, desconexiones y cambios: qué pasó y cuándo.",
+      "system": "Servidor, seguridad, Active Directory, copias de seguridad y estado del sistema.",
+      "dashboard": "",
+      "peers": "",
+      "access": ""
+    }
   },
   "user": {
     "menu": "Menú de usuario",

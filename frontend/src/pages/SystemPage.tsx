@@ -97,7 +97,7 @@ function ADConfigurationTab() {
     },
     onError: (err) => {
       console.log("AD Groups error:", err);
-      setRefreshSuccess("Failed to fetch AD groups");
+      setRefreshSuccess("No se pudieron leer los grupos de AD");
       setTimeout(() => setRefreshSuccess(null), 3000);
     },
   });
@@ -142,12 +142,12 @@ function ADConfigurationTab() {
     }
   };
 
-  if (!adConfig) return <p className="text-sm text-on-surface-variant">Loading...</p>;
+  if (!adConfig) return <p className="text-sm text-on-surface-variant">Cargando…</p>;
 
   return (
     <div className="space-y-6">
       {/* AD Enable/Disable */}
-      <section className="bg-surface-container rounded-xl p-8 border border-outline-variant/10">
+      <section className="bg-surface-1 rounded-xl p-8 border border-outline-variant/10">
         <header className="mb-6">
           <h3 className="text-xl font-bold text-on-surface flex items-center gap-2">
             <Users className="h-5 w-5 text-primary" />
@@ -166,7 +166,7 @@ function ADConfigurationTab() {
               onClick={() => setADValue("ad_enabled", !watchAD("ad_enabled"))}
               className={cn(
                 "relative inline-flex h-6 w-11 items-center rounded-full transition-colors",
-                watchAD("ad_enabled") ? "bg-primary" : "bg-surface-container-high"
+                watchAD("ad_enabled") ? "bg-primary" : "bg-surface-2"
               )}
             >
               <span
@@ -176,7 +176,7 @@ function ADConfigurationTab() {
                 )}
               />
             </button>
-            <span className="text-sm font-medium">Enable Active Directory Authentication</span>
+            <span className="text-sm font-medium">Activar ingreso con Active Directory</span>
           </div>
 
           {watchAD("ad_enabled") && (
@@ -227,7 +227,7 @@ function ADConfigurationTab() {
                   placeholder="EMPRESA\Administrador"
                   className="max-w-md"
                 />
-                <p className="text-[11px] text-on-surface-variant mt-1">Format: DOMAIN\username</p>
+                <p className="text-[11px] text-on-surface-variant mt-1">Formato: DOMINIO\usuario</p>
               </div>
 
               {/* Bind Password */}
@@ -250,13 +250,13 @@ function ADConfigurationTab() {
                 </label>
                 <select
                   {...regAD("ad_user_filter")}
-                  className="w-full max-w-md h-10 px-3 rounded-lg border border-input bg-background focus-visible:ring-2 focus-visible:ring-primary"
+                  className="w-full max-w-md h-10 px-3 rounded-lg border border-outline-variant bg-surface-dim focus-visible:ring-2 focus-visible:ring-primary"
                 >
-                  <option value="(sAMAccountName={username})">Default: sAMAccountName = username</option>
+                  <option value="(sAMAccountName={username})">Por defecto: sAMAccountName = usuario</option>
                   <option value="(userPrincipalName={username})">UPN: userPrincipalName = username</option>
-                  <option value="(mail={username})">Email: mail = username</option>
-                  <option value="(employeeId={username})">Employee ID: employeeId = username</option>
-                  <option value="(sAMAccountName=*{username}*)">Contains: sAMAccountName contains username</option>
+                  <option value="(mail={username})">Email: mail = usuario</option>
+                  <option value="(employeeId={username})">Legajo: employeeId = usuario</option>
+                  <option value="(sAMAccountName=*{username}*)">Contiene: sAMAccountName contiene el usuario</option>
                 </select>
                 <p className="text-[11px] text-on-surface-variant mt-1">Use {"{username}"} placeholder</p>
               </div>
@@ -268,7 +268,7 @@ function ADConfigurationTab() {
                   onClick={() => setADValue("ad_use_ssl", !watchAD("ad_use_ssl"))}
                   className={cn(
                     "relative inline-flex h-6 w-11 items-center rounded-full transition-colors",
-                    watchAD("ad_use_ssl") ? "bg-primary" : "bg-surface-container-high"
+                    watchAD("ad_use_ssl") ? "bg-primary" : "bg-surface-2"
                   )}
                 >
                   <span
@@ -288,7 +288,7 @@ function ADConfigurationTab() {
                   onClick={() => setADValue("ad_require_membership", !watchAD("ad_require_membership"))}
                   className={cn(
                     "relative inline-flex h-6 w-11 items-center rounded-full transition-colors",
-                    watchAD("ad_require_membership") ? "bg-primary" : "bg-surface-container-high"
+                    watchAD("ad_require_membership") ? "bg-primary" : "bg-surface-2"
                   )}
                 >
                   <span
@@ -298,8 +298,8 @@ function ADConfigurationTab() {
                     )}
                   />
                 </button>
-                <span className="text-sm font-medium">Require AD Group Membership</span>
-                <span className="text-xs text-on-surface-variant">(Deny access if user not in mapped AD group)</span>
+                <span className="text-sm font-medium">Exigir pertenencia a un grupo de AD</span>
+                <span className="text-xs text-on-surface-variant">(Niega el acceso si la persona no está en un grupo de AD asociado)</span>
               </div>
 
               {/* Test Connection */}
@@ -311,12 +311,12 @@ function ADConfigurationTab() {
                   disabled={testConnection.isPending}
                 >
                   <Link className="h-4 w-4 mr-2" />
-                  {testConnection.isPending ? "Testing..." : "Test Connection"}
+                  {testConnection.isPending ? "Testing..." : "Probar conexión"}
                 </Button>
                 {testConnection.isSuccess && (
                   <span className={cn(
                     "text-sm font-medium",
-                    testConnection.data.data?.success ? "text-secondary" : "text-error"
+                    testConnection.data.data?.success ? "text-on-surface-variant" : "text-danger"
                   )}>
                     {testConnection.data.data?.success ? testConnection.data.data.message : testConnection.data.data?.error}
                   </span>
@@ -328,17 +328,17 @@ function ADConfigurationTab() {
           {/* Save */}
           <div className="flex items-center gap-4 pt-2">
             <Button type="submit" disabled={updateAD.isPending}>
-              {updateAD.isPending ? "Saving..." : "Save Configuration"}
+              {updateAD.isPending ? "Guardando…" : "Guardar configuración"}
             </Button>
-            {updateAD.isSuccess && <span className="text-sm text-secondary font-medium">Saved.</span>}
-            {updateAD.isError && <span className="text-sm text-error">Error saving.</span>}
+            {updateAD.isSuccess && <span className="text-sm text-on-surface-variant font-medium">Saved.</span>}
+            {updateAD.isError && <span className="text-sm text-danger">No se pudo guardar.</span>}
           </div>
         </form>
       </section>
 
       {/* Group Mappings */}
       {adConfig.ad_enabled && (
-        <section className="bg-surface-container rounded-xl p-8 border border-outline-variant/10">
+        <section className="bg-surface-1 rounded-xl p-8 border border-outline-variant/10">
           <header className="mb-6 flex items-center justify-between">
             <div>
               <h3 className="text-xl font-bold text-on-surface flex items-center gap-2">
@@ -369,16 +369,16 @@ function ADConfigurationTab() {
           {refreshSuccess && (
             <div className={cn(
               "mb-4 p-3 rounded-lg text-sm",
-              refreshSuccess.startsWith("Failed")
-                ? "bg-error/10 text-error"
-                : "bg-secondary/10 text-secondary"
+              refreshSuccess.startsWith("Falló")
+                ? "bg-danger/10 text-danger"
+                : "bg-on-surface-variant/10 text-on-surface-variant"
             )}>
               {refreshSuccess}
             </div>
           )}
 
           {mappingSuccess && (
-            <div className="mb-4 p-3 bg-secondary/10 text-secondary rounded-lg text-sm">
+            <div className="mb-4 p-3 bg-on-surface-variant/10 text-on-surface-variant rounded-lg text-sm">
               Mapping created successfully!
             </div>
           )}
@@ -388,10 +388,10 @@ function ADConfigurationTab() {
             <table className="w-full">
               <thead>
                 <tr className="border-b border-outline-variant/20">
-                  <th className="text-left py-3 px-4 text-xs font-semibold text-on-surface-variant uppercase">AD Group</th>
-                  <th className="text-left py-3 px-4 text-xs font-semibold text-on-surface-variant uppercase">NetLoom Group</th>
-                  <th className="text-center py-3 px-4 text-xs font-semibold text-on-surface-variant uppercase">Enabled</th>
-                  <th className="text-center py-3 px-4 text-xs font-semibold text-on-surface-variant uppercase">Actions</th>
+                  <th className="text-left py-3 px-4 text-xs font-semibold text-on-surface-variant uppercase">Grupo de AD</th>
+                  <th className="text-left py-3 px-4 text-xs font-semibold text-on-surface-variant uppercase">Grupo de NetLoom</th>
+                  <th className="text-center py-3 px-4 text-xs font-semibold text-on-surface-variant uppercase">Activado</th>
+                  <th className="text-center py-3 px-4 text-xs font-semibold text-on-surface-variant uppercase">Acciones</th>
                 </tr>
               </thead>
               <tbody>
@@ -403,7 +403,7 @@ function ADConfigurationTab() {
                   </tr>
                 ) : (
                   mappings.map((m) => (
-                    <tr key={m.id} className="border-b border-outline-variant/10 hover:bg-surface-container-high/50">
+                    <tr key={m.id} className="border-b border-outline-variant/10 hover:bg-surface-2/50">
                       <td className="py-3 px-4">
                         <div className="font-medium">{m.ad_group_name}</div>
                         <div className="text-xs text-on-surface-variant font-mono">{m.ad_group_dn}</div>
@@ -418,7 +418,7 @@ function ADConfigurationTab() {
                           onClick={() => systemApi.updateADGroupMapping(m.id, { enabled: !m.enabled }).then(() => qc.invalidateQueries({ queryKey: ["ad-group-mappings"] }))}
                           className={cn(
                             "relative inline-flex h-5 w-9 items-center rounded-full transition-colors",
-                            m.enabled ? "bg-primary" : "bg-surface-container-high"
+                            m.enabled ? "bg-primary" : "bg-surface-2"
                           )}
                         >
                           <span
@@ -433,7 +433,7 @@ function ADConfigurationTab() {
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="h-8 w-8 text-error hover:bg-error/10"
+                          className="h-8 w-8 text-danger hover:bg-danger/10"
                           onClick={() => deleteMapping.mutate(m.id)}
                         >
                           <Trash2 className="h-4 w-4" />
@@ -452,7 +452,7 @@ function ADConfigurationTab() {
       <Dialog open={showMappingForm} onOpenChange={(open) => { setShowMappingForm(open); if (!open) { setNewMapping(null); setAdGroupSearch(""); } }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Add AD Group Mapping</DialogTitle>
+            <DialogTitle>Asociar grupo de AD</DialogTitle>
             <DialogDescription>
               Select an AD group and map it to a NetLoom group
             </DialogDescription>
@@ -460,19 +460,19 @@ function ADConfigurationTab() {
           
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <label className="text-sm font-medium">AD Group</label>
+              <label className="text-sm font-medium">Grupo de AD</label>
               <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-on-surface-variant" />
                 <input
                   type="text"
                   placeholder="Search groups..."
                   value={adGroupSearch}
                   onChange={(e) => setAdGroupSearch(e.target.value)}
-                  className="w-full h-10 pl-9 px-3 rounded-lg border border-input bg-background focus-visible:ring-2 focus-visible:ring-primary text-sm"
+                  className="w-full h-10 pl-9 px-3 rounded-lg border border-outline-variant bg-surface-dim focus-visible:ring-2 focus-visible:ring-primary text-sm"
                 />
               </div>
               <select
-                className="w-full h-32 px-3 rounded-lg border border-input bg-background focus-visible:ring-2 focus-visible:ring-primary text-sm"
+                className="w-full h-32 px-3 rounded-lg border border-outline-variant bg-surface-dim focus-visible:ring-2 focus-visible:ring-primary text-sm"
                 size={8}
                 onChange={(e) => {
                   const selected = adGroups.find(g => g.dn === e.target.value);
@@ -501,7 +501,7 @@ function ADConfigurationTab() {
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium">NetLoom Group</label>
+              <label className="text-sm font-medium">Grupo de NetLoom</label>
               <div className="flex gap-2">
                 <Select
                   value={newMapping?.netloom_group_id?.toString() ?? ""}
@@ -522,7 +522,7 @@ function ADConfigurationTab() {
                     {netloomGroups.map((g) => (
                       <SelectItem key={g.id} value={g.id.toString()}>{g.name}</SelectItem>
                     ))}
-                    <SelectItem value="__new__">+ Create new group...</SelectItem>
+                    <SelectItem value="__new__">+ Crear grupo nuevo…</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -537,7 +537,7 @@ function ADConfigurationTab() {
               onClick={handleCreateMapping}
               disabled={!newMapping?.ad_group_dn || !newMapping?.netloom_group_id || createMapping.isPending}
             >
-              {createMapping.isPending ? "Creating..." : "Create Mapping"}
+              {createMapping.isPending ? "Creating..." : "Crear asociación"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -547,7 +547,7 @@ function ADConfigurationTab() {
       <Dialog open={showNewGroupDialog} onOpenChange={(open) => { setShowNewGroupDialog(open); if (!open) setNewGroupName(""); }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Create New Group</DialogTitle>
+            <DialogTitle>Crear grupo nuevo</DialogTitle>
             <DialogDescription>
               Enter a name for the new NetLoom group
             </DialogDescription>
@@ -588,7 +588,7 @@ function ADConfigurationTab() {
               }}
               disabled={!newGroupName.trim() || createNetloomGroup.isPending}
             >
-              {createNetloomGroup.isPending ? "Creating..." : "Create"}
+              {createNetloomGroup.isPending ? "Creating..." : "Crear"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -619,10 +619,10 @@ function CopyButton({ value }: { value: string }) {
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
       }}
-      className="p-1 rounded hover:bg-surface-container text-outline transition-colors"
+      className="p-1 rounded hover:bg-surface-1 text-outline transition-colors"
       title="Copy"
     >
-      {copied ? <Check className="h-4 w-4 text-secondary" /> : <Copy className="h-4 w-4" />}
+      {copied ? <Check className="h-4 w-4 text-on-surface-variant" /> : <Copy className="h-4 w-4" />}
     </button>
   );
 }
@@ -633,7 +633,7 @@ function ConfirmDialog({
   title,
   description,
   onConfirm,
-  confirmLabel = "Confirm",
+  confirmLabel = "Confirmar",
   danger = false,
 }: {
   open: boolean;
@@ -654,7 +654,7 @@ function ConfirmDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
           <Button
             variant={danger ? "destructive" : "default"}
             onClick={() => { onConfirm(); onOpenChange(false); }}
@@ -676,7 +676,7 @@ function DonutGauge({ percent, colorClass, icon: Icon }: { percent: number; colo
     <div className="relative w-24 h-24 shrink-0">
       <svg className="w-full h-full -rotate-90" viewBox="0 0 96 96">
         <circle cx="48" cy="48" r="40" fill="transparent" strokeWidth="8"
-          stroke="currentColor" className="text-surface-container" />
+          stroke="currentColor" className="text-surface-1" />
         <circle cx="48" cy="48" r="40" fill="transparent" strokeWidth="8"
           stroke="currentColor" strokeDasharray={CIRC} strokeDashoffset={dashOffset}
           strokeLinecap="round"
@@ -734,7 +734,7 @@ function PasswordChangeForm() {
       setTimeout(() => setSuccess(false), 3000);
     },
     onError: (err: any) => {
-      setServerError(err?.response?.data?.detail ?? "Failed to update password");
+      setServerError(err?.response?.data?.detail ?? "No se pudo cambiar la contraseña");
     },
   });
 
@@ -768,7 +768,7 @@ function PasswordChangeForm() {
             {...register("new_password", { required: true, minLength: 8 })}
           />
           {errors.new_password?.type === "minLength" && (
-            <p className="text-xs text-error pl-1">Minimum 8 characters</p>
+            <p className="text-xs text-danger pl-1">Minimum 8 characters</p>
           )}
         </div>
         <div className="space-y-1.5">
@@ -785,20 +785,20 @@ function PasswordChangeForm() {
             })}
           />
           {errors.confirm_password && (
-            <p className="text-xs text-error pl-1">{errors.confirm_password.message}</p>
+            <p className="text-xs text-danger pl-1">{errors.confirm_password.message}</p>
           )}
         </div>
       </div>
-      {serverError && <p className="text-sm text-error">{serverError}</p>}
+      {serverError && <p className="text-sm text-danger">{serverError}</p>}
       <div className="pt-2 flex items-center gap-4">
         <button
           type="submit"
           disabled={mutation.isPending}
           className="bg-primary text-on-primary font-bold py-3 px-8 rounded-full shadow-lg shadow-primary/20 hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-60"
         >
-          {mutation.isPending ? "Updating…" : "Update Password"}
+          {mutation.isPending ? "Updating…" : "Cambiar contraseña"}
         </button>
-        {success && <span className="text-sm text-secondary font-medium">Password updated!</span>}
+        {success && <span className="text-sm text-on-surface-variant font-medium">¡Contraseña actualizada!</span>}
       </div>
     </form>
   );
@@ -826,11 +826,11 @@ function SpeedTestTab() {
   const [isRunning, setIsRunning] = useState(false);
 
   const getScoreColor = (score: number) => {
-    if (score >= 90) return "text-tertiary";
+    if (score >= 90) return "text-success";
     if (score >= 75) return "text-primary";
     if (score >= 50) return "text-yellow-500";
     if (score >= 25) return "text-orange-500";
-    return "text-error";
+    return "text-danger";
   };
 
   const calcQuality = (p: number, d: number, u: number): [number, string] => {
@@ -959,7 +959,7 @@ function SpeedTestTab() {
       }
     } catch {
       setPhase("error");
-      setError("Test failed. Check your connection.");
+      setError("La prueba falló. Revisá la conexión.");
     } finally {
       setIsRunning(false);
     }
@@ -999,10 +999,10 @@ function SpeedTestTab() {
             className={cn(
               "transition-all duration-500",
               phase === "ping" ? "text-primary" :
-              phase === "download" ? "text-tertiary" :
-              phase === "upload" ? "text-secondary" :
+              phase === "download" ? "text-success" :
+              phase === "upload" ? "text-on-surface-variant" :
               phase === "done" ? getScoreColor(qualityScore) :
-              "text-error"
+              "text-danger"
             )}
           />
         </svg>
@@ -1018,7 +1018,7 @@ function SpeedTestTab() {
               <span className={cn(
                 "text-4xl md:text-5xl font-bold",
                 phase === "ping" ? "text-primary" :
-                phase === "download" ? "text-tertiary" : "text-secondary"
+                phase === "download" ? "text-success" : "text-on-surface-variant"
               )}>
                 {gaugeValue}
               </span>
@@ -1043,7 +1043,7 @@ function SpeedTestTab() {
           )}
           {phase === "error" && (
             <>
-              <span className="text-2xl font-bold text-error">Error</span>
+              <span className="text-2xl font-bold text-danger">Error</span>
               <span className="text-xs text-on-surface-variant mt-1">{error}</span>
             </>
           )}
@@ -1057,18 +1057,18 @@ function SpeedTestTab() {
             <div className={cn(
               "w-2 h-2 rounded-full",
               phase === p ? "bg-primary animate-pulse" :
-              (p === "ping" && (phase === "download" || phase === "upload" || phase === "done")) ? "bg-tertiary" :
-              (p === "download" && (phase === "upload" || phase === "done")) ? "bg-secondary" :
+              (p === "ping" && (phase === "download" || phase === "upload" || phase === "done")) ? "bg-success" :
+              (p === "download" && (phase === "upload" || phase === "done")) ? "bg-on-surface-variant" :
               "bg-on-surface/10"
             )} />
             <span className={cn(
               "text-xs font-medium uppercase tracking-wider",
               phase === p ? "text-primary" :
-              (p === "ping" && (phase === "download" || phase === "upload" || phase === "done")) ? "text-tertiary" :
-              (p === "download" && (phase === "upload" || phase === "done")) ? "text-secondary" :
+              (p === "ping" && (phase === "download" || phase === "upload" || phase === "done")) ? "text-success" :
+              (p === "download" && (phase === "upload" || phase === "done")) ? "text-on-surface-variant" :
               "text-on-surface-variant/40"
             )}>
-              {p === "ping" ? "Ping" : p === "download" ? "Download" : "Upload"}
+              {p === "ping" ? "Ping" : p === "download" ? "Descargar" : "Subir"}
             </span>
           </div>
         ))}
@@ -1087,13 +1087,13 @@ function SpeedTestTab() {
             )}
           </div>
           <div className="text-center">
-            <p className="text-2xl font-bold text-tertiary">
+            <p className="text-2xl font-bold text-success">
               {finalDl > 0 ? `${finalDl}` : "—"}
             </p>
             <p className="text-xs text-on-surface-variant">Mbps down</p>
           </div>
           <div className="text-center">
-            <p className="text-2xl font-bold text-secondary">
+            <p className="text-2xl font-bold text-on-surface-variant">
               {finalUl > 0 ? `${finalUl}` : "—"}
             </p>
             <p className="text-xs text-on-surface-variant">Mbps up</p>
@@ -1103,12 +1103,12 @@ function SpeedTestTab() {
 
       {/* Test mode selector + Run button */}
       <div className="flex items-center gap-3">
-        <div className="flex gap-1 bg-surface-container rounded-lg p-1">
+        <div className="flex gap-1 bg-surface-1 rounded-lg p-1">
           {([
             { value: "full" as TestMode, label: "Full" },
             { value: "ping" as TestMode, label: "Ping" },
-            { value: "download" as TestMode, label: "Download" },
-            { value: "upload" as TestMode, label: "Upload" },
+            { value: "download" as TestMode, label: "Descargar" },
+            { value: "upload" as TestMode, label: "Subir" },
           ]).map((m) => (
             <button
               key={m.value}
@@ -1128,7 +1128,7 @@ function SpeedTestTab() {
         <button
           onClick={runTest}
           disabled={isRunning}
-          className="px-6 py-2 bg-tertiary text-white text-sm font-bold rounded-lg hover:opacity-90 transition-opacity flex items-center gap-2 disabled:opacity-50"
+          className="px-6 py-2 bg-success text-white text-sm font-bold rounded-lg hover:opacity-90 transition-opacity flex items-center gap-2 disabled:opacity-50"
         >
           {isRunning ? (
             <>
@@ -1148,7 +1148,7 @@ function SpeedTestTab() {
       {(phase === "done" || phase === "error") && (
         <button
           onClick={runTest}
-          className="px-6 py-2 bg-tertiary text-white text-sm font-bold rounded-lg hover:opacity-90 transition-opacity flex items-center gap-2"
+          className="px-6 py-2 bg-success text-white text-sm font-bold rounded-lg hover:opacity-90 transition-opacity flex items-center gap-2"
         >
           <RefreshCw className="w-4 h-4" />
           Run Again
@@ -1156,7 +1156,7 @@ function SpeedTestTab() {
       )}
 
       {/* API Info */}
-      <section className="w-full max-w-lg bg-surface-container rounded-xl p-4 border border-outline-variant/10">
+      <section className="w-full max-w-lg bg-surface-1 rounded-xl p-4 border border-outline-variant/10">
         <h4 className="text-sm font-bold text-on-surface mb-2 flex items-center gap-1">
           <Gauge className="w-3 h-3 text-primary" />
           API Endpoints
@@ -1292,14 +1292,14 @@ export function SystemPage() {
     onSuccess: () => {
       setRestoreDialog(false);
       setRestoreFile(null);
-      alert("Backup restored. Please restart the service.");
+      alert("Copia restaurada. Reiniciá el servicio.");
     },
     onError: (err) => {
       alert(`Restore failed: ${err}`);
     },
   });
 
-  if (isLoading) return <p className="text-sm text-on-surface-variant">Loading…</p>;
+  if (isLoading) return <p className="text-sm text-on-surface-variant">Cargando…</p>;
   if (!cfg) return null;
 
   const wgUp = health?.wg_interface === "up";
@@ -1312,9 +1312,9 @@ export function SystemPage() {
       {/* Tab Navigation */}
       <div className="flex border-b border-outline-variant/20">
         {[
-          { id: "monitor" as const, label: "System Monitor" },
-          { id: "general" as const, label: "General Settings" },
-          { id: "test" as const, label: "Test" },
+          { id: "monitor" as const, label: "Estado del sistema" },
+          { id: "general" as const, label: "Configuración general" },
+          { id: "test" as const, label: "Prueba" },
           { id: "ad" as const, label: "Active Directory" },
         ].map((tab) => (
           <button
@@ -1336,7 +1336,7 @@ export function SystemPage() {
       {activeTab === "monitor" && (
         <section id="monitor">
           {/* Server Status - full width */}
-          <div className="bg-surface-container rounded-xl p-5 md:p-7 border border-outline-variant/10 mb-6">
+          <div className="bg-surface-1 rounded-xl p-5 md:p-7 border border-outline-variant/10 mb-6">
             <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
               Server Status
             </span>
@@ -1344,23 +1344,23 @@ export function SystemPage() {
               {/* Database */}
               <div className={cn(
                 "flex flex-col items-center gap-1.5 md:gap-2 p-3 md:p-4 rounded-xl",
-                dbOk ? "bg-tertiary/10" : "bg-error/10"
+                dbOk ? "bg-success/10" : "bg-danger/10"
               )}>
-                <div className={cn("w-2.5 h-2.5 md:w-3 md:h-3 rounded-full", dbOk ? "bg-tertiary animate-pulse" : "bg-error")} />
-                <span className={cn("text-base md:text-lg font-bold", dbOk ? "text-tertiary" : "text-error")}>
+                <div className={cn("w-2.5 h-2.5 md:w-3 md:h-3 rounded-full", dbOk ? "bg-success animate-pulse" : "bg-danger")} />
+                <span className={cn("text-base md:text-lg font-bold", dbOk ? "text-success" : "text-danger")}>
                   {dbOk ? "OK" : "Error"}
                 </span>
-                <span className="text-[10px] md:text-xs text-on-surface-variant">Database</span>
+                <span className="text-[10px] md:text-xs text-on-surface-variant">Base de datos</span>
               </div>
 
               {/* WireGuard */}
               <div className={cn(
                 "flex flex-col items-center gap-1.5 md:gap-2 p-3 md:p-4 rounded-xl",
-                wgUp ? "bg-tertiary/10" : "bg-error/10"
+                wgUp ? "bg-success/10" : "bg-danger/10"
               )}>
-                <div className={cn("w-2.5 h-2.5 md:w-3 md:h-3 rounded-full", wgUp ? "bg-tertiary animate-pulse" : "bg-error")} />
-                <span className={cn("text-base md:text-lg font-bold", wgUp ? "text-tertiary" : "text-error")}>
-                  {wgUp ? "Up" : "Down"}
+                <div className={cn("w-2.5 h-2.5 md:w-3 md:h-3 rounded-full", wgUp ? "bg-success animate-pulse" : "bg-danger")} />
+                <span className={cn("text-base md:text-lg font-bold", wgUp ? "text-success" : "text-danger")}>
+                  {wgUp ? "Up" : "Caído"}
                 </span>
                 <span className="text-[10px] md:text-xs text-on-surface-variant">WireGuard</span>
               </div>
@@ -1368,15 +1368,15 @@ export function SystemPage() {
               {/* Tunnels */}
               <div className="flex flex-col items-center gap-1.5 md:gap-2 p-3 md:p-4 rounded-xl bg-primary/10">
                 <span className="text-xl md:text-2xl font-bold text-primary">{health?.tunnel_count ?? 0}</span>
-                <span className="text-[10px] md:text-xs text-on-surface-variant">Tunnels</span>
+                <span className="text-[10px] md:text-xs text-on-surface-variant">Túneles</span>
               </div>
 
               {/* Uptime */}
-              <div className="flex flex-col items-center gap-1.5 md:gap-2 p-3 md:p-4 rounded-xl bg-secondary/10">
-                <span className="text-base md:text-lg font-bold text-secondary">
+              <div className="flex flex-col items-center gap-1.5 md:gap-2 p-3 md:p-4 rounded-xl bg-on-surface-variant/10">
+                <span className="text-base md:text-lg font-bold text-on-surface-variant">
                   {health?.uptime_seconds ? formatUptime(health.uptime_seconds) : "—"}
                 </span>
-                <span className="text-[10px] md:text-xs text-on-surface-variant">Uptime</span>
+                <span className="text-[10px] md:text-xs text-on-surface-variant">Tiempo activo</span>
               </div>
             </div>
           </div>
@@ -1384,30 +1384,30 @@ export function SystemPage() {
           {/* Resource cards - 3 equal columns */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {/* CPU card */}
-            <div className="bg-surface-container rounded-xl p-5 md:p-7 flex items-center justify-between border border-outline-variant/10 hover:bg-surface-container-high transition-colors">
+            <div className="bg-surface-1 rounded-xl p-5 md:p-7 flex items-center justify-between border border-outline-variant/10 hover:bg-surface-2 transition-colors">
               <div className="space-y-0 min-w-0">
                 <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
                   Host CPU Usage
                 </span>
                 <div className="flex items-baseline gap-2 mt-1">
-                  <span className="text-3xl md:text-4xl font-extrabold text-secondary tracking-tighter">
+                  <span className="text-3xl md:text-4xl font-extrabold text-on-surface-variant tracking-tighter">
                     {metrics ? `${metrics.cpu_percent}%` : "—"}
                   </span>
                   <span className="text-xs md:text-sm text-on-surface-variant font-medium">
                     {metrics ? `${metrics.cpu_count} Cores` : ""}
                   </span>
                 </div>
-                <Sparkline data={cpuHistory} colorClass="bg-secondary" />
+                <Sparkline data={cpuHistory} colorClass="bg-on-surface-variant" />
               </div>
               <DonutGauge
                 percent={metrics?.cpu_percent ?? 0}
-                colorClass="text-secondary"
+                colorClass="text-on-surface-variant"
                 icon={Cpu}
               />
             </div>
 
             {/* RAM card */}
-            <div className="bg-surface-container rounded-xl p-5 md:p-7 flex items-center justify-between border border-outline-variant/10 hover:bg-surface-container-high transition-colors">
+            <div className="bg-surface-1 rounded-xl p-5 md:p-7 flex items-center justify-between border border-outline-variant/10 hover:bg-surface-2 transition-colors">
               <div className="space-y-0 min-w-0">
                 <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
                   Host RAM Usage
@@ -1426,24 +1426,24 @@ export function SystemPage() {
             </div>
 
             {/* Disk card */}
-            <div className="bg-surface-container rounded-xl p-5 md:p-7 flex items-center justify-between border border-outline-variant/10 hover:bg-surface-container-high transition-colors">
+            <div className="bg-surface-1 rounded-xl p-5 md:p-7 flex items-center justify-between border border-outline-variant/10 hover:bg-surface-2 transition-colors">
               <div className="space-y-0 min-w-0">
                 <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
                   Host Disk Usage
                 </span>
                 <div className="flex items-baseline gap-2 mt-1">
-                  <span className="text-3xl md:text-4xl font-extrabold text-tertiary tracking-tighter">
+                  <span className="text-3xl md:text-4xl font-extrabold text-success tracking-tighter">
                     {metrics ? `${metrics.disk_percent}%` : "—"}
                   </span>
                   <span className="text-xs md:text-sm text-on-surface-variant font-medium">
                     {metrics ? `/ ${metrics.disk_total_gb} GB` : ""}
                   </span>
                 </div>
-                <Sparkline data={diskHistory} colorClass="bg-tertiary" />
+                <Sparkline data={diskHistory} colorClass="bg-success" />
               </div>
               <DonutGauge
                 percent={metrics?.disk_percent ?? 0}
-                colorClass="text-tertiary"
+                colorClass="text-success"
                 icon={HardDrive}
               />
             </div>
@@ -1454,7 +1454,7 @@ export function SystemPage() {
       {activeTab === "general" && (
         <div className="grid grid-cols-1 gap-6">
           {/* Server Config */}
-          <section className="bg-surface-container rounded-xl p-8 border border-outline-variant/10">
+          <section className="bg-surface-1 rounded-xl p-8 border border-outline-variant/10">
             <header className="mb-7">
               <h3 className="text-xl font-bold text-on-surface flex items-center gap-2">
                 <SlidersHorizontal className="text-primary " aria-hidden />
@@ -1469,21 +1469,21 @@ export function SystemPage() {
                   Server Public Key
                 </label>
                 <div className="flex items-center gap-2">
-                  <code className="flex-1 bg-surface-container-high px-4 py-3 rounded-lg font-mono text-sm text-on-surface break-all">
+                  <code className="flex-1 bg-surface-2 px-4 py-3 rounded-lg font-mono text-sm text-on-surface break-all">
                     {cfg?.public_key ?? "—"}
                   </code>
                   <CopyButton value={cfg?.public_key ?? ""} />
                   <button
                     type="button"
                     onClick={() => setRegenKeyDialog(true)}
-                    className="flex items-center gap-1.5 text-xs font-semibold text-outline hover:text-error transition-colors ml-1 whitespace-nowrap"
+                    className="flex items-center gap-1.5 text-xs font-semibold text-outline hover:text-danger transition-colors ml-1 whitespace-nowrap"
                   >
                     <KeyRound className="h-3.5 w-3.5" />
                     Regenerate
                   </button>
                 </div>
                 {regenerateKey.isSuccess && (
-                  <p className="text-xs text-secondary font-medium mt-2 pl-1">Keypair regenerated.</p>
+                  <p className="text-xs text-on-surface-variant font-medium mt-2 pl-1">Keypair regenerated.</p>
                 )}
               </div>
 
@@ -1521,7 +1521,7 @@ export function SystemPage() {
                   placeholder="1.1.1.1, 8.8.8.8"
                   className="max-w-md"
                 />
-                <p className="text-[11px] text-on-surface-variant mt-1">Comma-separated list of DNS servers for clients</p>
+                <p className="text-[11px] text-on-surface-variant mt-1">Servidores DNS para los clientes, separados por coma</p>
               </div>
 
               {/* MTU */}
@@ -1556,13 +1556,13 @@ export function SystemPage() {
                     <button
                       type="button"
                       onClick={() => setSubnetDialog(null)}
-                      className="text-xs text-error hover:underline"
+                      className="text-xs text-danger hover:underline"
                     >
                       Cancel
                     </button>
                   )}
                 </div>
-                <p className="text-[11px] text-on-surface-variant mt-1">Changing this disconnects all clients</p>
+                <p className="text-[11px] text-on-surface-variant mt-1">Cambiarlo desconecta a todos los clientes</p>
               </div>
 
               {/* VPN Domain */}
@@ -1575,7 +1575,7 @@ export function SystemPage() {
                   placeholder="example.vpn"
                   className="max-w-md"
                 />
-                <p className="text-[11px] text-on-surface-variant mt-1">Used for future hostname implementations</p>
+                <p className="text-[11px] text-on-surface-variant mt-1">Se usará para nombres de host</p>
               </div>
 
               {/* Admin Port */}
@@ -1612,7 +1612,7 @@ export function SystemPage() {
                   onClick={() => setCfgValue("api_http_enabled", !watchCfg("api_http_enabled"))}
                   className={cn(
                     "relative inline-flex h-6 w-11 items-center rounded-full transition-colors",
-                    watchCfg("api_http_enabled") ? "bg-primary" : "bg-surface-container-high"
+                    watchCfg("api_http_enabled") ? "bg-primary" : "bg-surface-2"
                   )}
                 >
                   <span
@@ -1649,16 +1649,16 @@ export function SystemPage() {
                   disabled={updateCfg.isPending || !cfgDirty}
                   className="bg-primary text-on-primary font-bold py-3 px-8 rounded-full shadow-lg shadow-primary/20 hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-50 disabled:scale-100"
                 >
-                  {updateCfg.isPending ? "Saving…" : "Save Changes"}
+                  {updateCfg.isPending ? "Saving…" : "Guardar cambios"}
                 </button>
-                {updateCfg.isSuccess && <span className="text-sm text-secondary font-medium">Saved.</span>}
-                {updateCfg.isError && <span className="text-sm text-error">Error saving.</span>}
+                {updateCfg.isSuccess && <span className="text-sm text-on-surface-variant font-medium">Saved.</span>}
+                {updateCfg.isError && <span className="text-sm text-danger">No se pudo guardar.</span>}
               </div>
             </form>
           </section>
 
           {/* Backup & Restore - full width */}
-          <section className="bg-surface-container rounded-xl p-8 border border-outline-variant/10">
+          <section className="bg-surface-1 rounded-xl p-8 border border-outline-variant/10">
             <header className="mb-6">
               <h3 className="text-xl font-bold text-on-surface flex items-center gap-2">
                 <CloudUpload className="text-primary " aria-hidden />
@@ -1669,11 +1669,11 @@ export function SystemPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
               {/* Download Backup */}
               <div className="text-center">
-                <div className="bg-surface-container-high rounded-xl p-6 mb-4">
+                <div className="bg-surface-2 rounded-xl p-6 mb-4">
                   <Download className="size-9 text-primary " aria-hidden />
                 </div>
-                <h4 className="font-bold text-on-surface mb-2">Download Backup</h4>
-                <p className="text-sm text-on-surface-variant mb-4">Export database and .env</p>
+                <h4 className="font-bold text-on-surface mb-2">Descargar copia</h4>
+                <p className="text-sm text-on-surface-variant mb-4">Exportar base de datos y .env</p>
                 <Button onClick={() => setBackupDialog(true)} variant="outline">
                   Download Backup
                 </Button>
@@ -1681,13 +1681,13 @@ export function SystemPage() {
 
               {/* Restore Backup */}
               <div className="text-center">
-                <div className="bg-surface-container-high rounded-xl p-6 mb-4">
-                  <Upload className="size-9 text-tertiary " aria-hidden />
+                <div className="bg-surface-2 rounded-xl p-6 mb-4">
+                  <Upload className="size-9 text-success " aria-hidden />
                 </div>
-                <h4 className="font-bold text-on-surface mb-2">Restore Backup</h4>
-                <p className="text-sm text-on-surface-variant mb-4">Upload a backup file</p>
-                <label className="inline-flex items-center gap-2 px-4 py-2 bg-tertiary text-white text-sm font-bold rounded-full cursor-pointer hover:opacity-90 transition-opacity">
-                  <span>Choose File</span>
+                <h4 className="font-bold text-on-surface mb-2">Restaurar copia</h4>
+                <p className="text-sm text-on-surface-variant mb-4">Subí un archivo de copia</p>
+                <label className="inline-flex items-center gap-2 px-4 py-2 bg-success text-white text-sm font-bold rounded-full cursor-pointer hover:opacity-90 transition-opacity">
+                  <span>Elegir archivo</span>
                   <input
                     id="restore-file"
                     type="file"
@@ -1716,30 +1716,30 @@ export function SystemPage() {
 
             {/* Reboot WG */}
             <div className="mt-8 pt-6 border-t border-outline-variant/20">
-              <div className="flex items-center justify-between p-4 bg-tertiary/10 rounded-xl">
+              <div className="flex items-center justify-between p-4 bg-success/10 rounded-xl">
                 <div className="flex items-center gap-3">
-                  <TriangleAlert className="text-tertiary " aria-hidden />
+                  <TriangleAlert className="text-success " aria-hidden />
                   <div>
-                    <p className="text-xs font-bold text-tertiary uppercase tracking-wide">Advanced Action</p>
-                    <p className="text-[10px] text-tertiary/80 leading-tight">Disconnects all peers briefly</p>
+                    <p className="text-xs font-bold text-success uppercase tracking-wide">Acción avanzada</p>
+                    <p className="text-[10px] text-success/80 leading-tight">Desconecta a todos los equipos un momento</p>
                   </div>
                 </div>
                 <button
                   onClick={() => setRebootDialog(true)}
                   disabled={wgRestart.isPending}
-                  className="px-4 py-2 bg-tertiary text-white text-xs font-bold rounded-full hover:opacity-90 transition-opacity disabled:opacity-60"
+                  className="px-4 py-2 bg-success text-white text-xs font-bold rounded-full hover:opacity-90 transition-opacity disabled:opacity-60"
                 >
                   {wgRestart.isPending ? "…" : "Reboot WG"}
                 </button>
               </div>
               {wgRestart.isSuccess && (
-                <p className="text-xs text-secondary font-medium text-center mt-2">WireGuard restarted.</p>
+                <p className="text-xs text-on-surface-variant font-medium text-center mt-2">WireGuard restarted.</p>
               )}
             </div>
           </section>
 
           {/* Reset Onboarding */}
-          <section className="bg-surface-container rounded-xl p-8 border border-outline-variant/10">
+          <section className="bg-surface-1 rounded-xl p-8 border border-outline-variant/10">
             <header className="mb-6">
               <h3 className="text-xl font-bold text-on-surface flex items-center gap-2">
                 <RefreshCw className="text-primary " aria-hidden />
@@ -1752,7 +1752,7 @@ export function SystemPage() {
             <Button
               variant="outline"
               onClick={() => {
-                if (confirm("Are you sure you want to reset the setup wizard?")) {
+                if (confirm("¿Seguro que querés reiniciar el asistente de configuración?")) {
                   systemApi.resetOnboarding().then(() => {
                     window.location.reload();
                   });
@@ -1777,7 +1777,7 @@ export function SystemPage() {
         open={regenKeyDialog}
         onOpenChange={setRegenKeyDialog}
         title="Regenerate Server Keypair"
-        description="This will generate a new keypair and disconnect all clients. All peer configs must be regenerated."
+        description="Se generan claves nuevas y se desconectan todos los clientes. Hay que regenerar la configuración de todos los equipos."
         onConfirm={() => regenerateKey.mutate()}
         confirmLabel="Regenerate Key"
         danger
@@ -1810,7 +1810,7 @@ export function SystemPage() {
         onConfirm={() => {
           if (subnetDialog) updateCfg.mutate({ address: subnetDialog.pending });
         }}
-        confirmLabel="Change Subnet"
+        confirmLabel="Cambiar subred"
         danger
       />
 
@@ -1831,7 +1831,7 @@ export function SystemPage() {
         onConfirm={() => {
           if (portDialog) updateCfg.mutate({ listen_port: portDialog.pending });
         }}
-        confirmLabel="Change Port"
+        confirmLabel="Cambiar puerto"
         danger
       />
 
@@ -1839,12 +1839,12 @@ export function SystemPage() {
         open={backupDialog}
         onOpenChange={setBackupDialog}
         title="Download Backup"
-        description="This will export the database file and .env configuration as a backup."
+        description="Se exporta la base de datos y la configuración .env como copia de seguridad."
         onConfirm={() => {
           setBackupDialog(false);
           systemApi.exportBackup();
         }}
-        confirmLabel="Download"
+        confirmLabel="Descargar"
       />
 
       <ConfirmDialog
@@ -1856,7 +1856,7 @@ export function SystemPage() {
         title="Restore Backup"
         description={
           <>
-            <span className="text-error font-bold">Warning:</span> Restoring a backup will replace all current data. 
+            <span className="text-danger font-bold">Warning:</span> Restoring a backup will replace all current data. 
             This action cannot be undone.
             <br /><br />
             Selected file: <code className="font-mono">{restoreFile?.name}</code>
@@ -1865,7 +1865,7 @@ export function SystemPage() {
         onConfirm={() => {
           if (restoreFile) restoreBackup.mutate(restoreFile);
         }}
-        confirmLabel="Restore"
+        confirmLabel="Restaurar"
         danger
       />
     </div>

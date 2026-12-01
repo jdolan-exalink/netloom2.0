@@ -91,6 +91,25 @@ describe("AppShell", () => {
   });
 });
 
+describe("page titles for 1.x pages", () => {
+  beforeEach(() => {
+    phone = false;
+    stubViewport();
+    act(() => setLanguage("es"));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("titles pages that have no header of their own", () => {
+    renderAt("/groups");
+    expect(screen.getByRole("heading", { level: 1, name: "Grupos" })).toBeInTheDocument();
+  });
+
+  it("leaves redesigned pages to render their own title", () => {
+    renderAt("/peers");
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+  });
+});
+
 describe("sectionForPath", () => {
   it("maps old routes to their section", () => {
     expect(sectionForPath("/routes").id).toBe("sites");

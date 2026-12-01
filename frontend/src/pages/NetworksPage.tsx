@@ -64,14 +64,14 @@ const peerTypeIcons: Record<string, React.ReactNode> = {
 };
 
 function GatewayBadge({ peerId, allPeers }: { peerId: number | null; allPeers: Peer[] }) {
-  if (!peerId) return <span className="text-xs text-muted-foreground/50">Sin gateway</span>;
+  if (!peerId) return <span className="text-xs text-on-surface-variant/50">Sin gateway</span>;
   const peer = allPeers.find((p) => p.id === peerId);
-  if (!peer) return <span className="text-xs text-muted-foreground/50">Desconocido</span>;
+  if (!peer) return <span className="text-xs text-on-surface-variant/50">Desconocido</span>;
   return (
     <div className="flex items-center gap-2">
-      <span className="text-muted-foreground">{peerTypeIcons[peer.device_type ?? peer.peer_type]}</span>
+      <span className="text-on-surface-variant">{peerTypeIcons[peer.device_type ?? peer.peer_type]}</span>
       <span className="text-xs font-medium">{peer.name}</span>
-      <span className="text-[10px] font-mono text-muted-foreground">{peer.assigned_ip}</span>
+      <span className="text-[10px] font-mono text-on-surface-variant">{peer.assigned_ip}</span>
     </div>
   );
 }
@@ -97,13 +97,13 @@ function AddPeerToNetwork({ networkId, allPeers, assignedPeerIds }: { networkId:
 
   return (
     <>
-      <Button variant="ghost" size="icon" onClick={() => setOpen(true)} title="Agregar peer a esta red">
+      <Button variant="ghost" size="icon" onClick={() => setOpen(true)} title="Agregar equipo a esta red">
         <Plus className="h-4 w-4" />
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Agregar peer a la red</DialogTitle>
+            <DialogTitle>Agregar equipo a la red</DialogTitle>
             <DialogDescription>Seleccioná el peer que querés agregar.</DialogDescription>
           </DialogHeader>
           <div className="py-4 space-y-2">
@@ -112,7 +112,7 @@ function AddPeerToNetwork({ networkId, allPeers, assignedPeerIds }: { networkId:
               onValueChange={(v) => setSelectedPeerId(parseInt(v))}
             >
               <SelectTrigger>
-                <SelectValue placeholder="Elegir peer..." />
+                <SelectValue placeholder="Elegir equipo…" />
               </SelectTrigger>
               <SelectContent>
                 {available.map((p) => (
@@ -121,12 +121,12 @@ function AddPeerToNetwork({ networkId, allPeers, assignedPeerIds }: { networkId:
                       {peerTypeIcons[p.device_type ?? p.peer_type]}
                       <span>{p.name}</span>
                       {p.is_system && (
-                        <Badge variant="secondary" className="text-[10px]">Server</Badge>
+                        <Badge variant="secondary" className="text-[10px]">Servidor</Badge>
                       )}
                       {!p.is_system && (
                         <Badge variant="outline" className="text-[10px]">{p.peer_type}</Badge>
                       )}
-                      <span className="text-xs font-mono text-muted-foreground">{p.assigned_ip}</span>
+                      <span className="text-xs font-mono text-on-surface-variant">{p.assigned_ip}</span>
                     </div>
                   </SelectItem>
                 ))}
@@ -187,7 +187,7 @@ function NetworkRow({ network, allPeers }: { network: Network; allPeers: Peer[] 
 
   return (
     <>
-      <tr className="border-b last:border-0 hover:bg-muted/20">
+      <tr className="border-b last:border-0 hover:bg-surface-2/20">
         <td className="px-4 py-3">
           <button
             onClick={() => setExpanded(!expanded)}
@@ -214,7 +214,7 @@ function NetworkRow({ network, allPeers }: { network: Network; allPeers: Peer[] 
               onCheckedChange={(checked) => toggleNat.mutate({ id: network.id, nat_enabled: checked })}
               disabled={toggleNat.isPending}
             />
-            <span className="text-xs text-muted-foreground">
+            <span className="text-xs text-on-surface-variant">
               {network.nat_enabled
                 ? <span className="flex items-center gap-1 text-green-600"><Shield className="h-3 w-3" />NAT</span>
                 : <span className="flex items-center gap-1 text-amber-600"><ShieldOff className="h-3 w-3" />Sin NAT</span>
@@ -229,26 +229,26 @@ function NetworkRow({ network, allPeers }: { network: Network; allPeers: Peer[] 
           {network.peer_count > 0 ? (
             <Badge variant="outline">{network.peer_count} peer{network.peer_count !== 1 ? "s" : ""}</Badge>
           ) : (
-            <span className="text-muted-foreground/50">—</span>
+            <span className="text-on-surface-variant/50">—</span>
           )}
         </td>
         <td className="px-4 py-3 text-right">
           <div className="flex items-center justify-end gap-1">
             <AddPeerToNetwork networkId={network.id} allPeers={allPeers} assignedPeerIds={assignedPeerIds} />
             <Button variant="ghost" size="icon" onClick={() => del.mutate(network.id)}>
-              <Trash2 className="h-4 w-4 text-destructive" />
+              <Trash2 className="h-4 w-4 text-danger" />
             </Button>
           </div>
         </td>
       </tr>
-      {(del.error || toggleNat.error || setGateway.error || setNextHop.error || removePeer.error) && <tr><td colSpan={7} role="alert" className="px-4 py-2 text-destructive text-sm">{errorText(del.error || toggleNat.error || setGateway.error || setNextHop.error || removePeer.error)}</td></tr>}
+      {(del.error || toggleNat.error || setGateway.error || setNextHop.error || removePeer.error) && <tr><td colSpan={7} role="alert" className="px-4 py-2 text-danger text-sm">{errorText(del.error || toggleNat.error || setGateway.error || setNextHop.error || removePeer.error)}</td></tr>}
       {expanded && (
-        <tr className="bg-muted/10">
+        <tr className="bg-surface-2/10">
           <td colSpan={7} className="px-4 py-3">
             <div className="ml-6 space-y-3">
               <div className="flex items-center gap-2 text-xs">
-                <Router className="h-3.5 w-3.5 text-muted-foreground" />
-                <span className="text-muted-foreground">Gateway:</span>
+                <Router className="h-3.5 w-3.5 text-on-surface-variant" />
+                <span className="text-on-surface-variant">Gateway:</span>
                 <Select
                   value={network.peer_id?.toString() ?? "__none__"}
                   onValueChange={(v) =>
@@ -260,54 +260,54 @@ function NetworkRow({ network, allPeers }: { network: Network; allPeers: Peer[] 
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__none__">
-                      <span className="text-muted-foreground">Sin gateway</span>
+                      <span className="text-on-surface-variant">Sin gateway</span>
                     </SelectItem>
                     {allPeers.filter(p => p.peer_type === "branch_office" || p.is_system).map((p) => (
                       <SelectItem key={p.id} value={p.id.toString()}>
                         <div className="flex items-center gap-2">
                           {peerTypeIcons[p.device_type ?? p.peer_type]}
                           <span>{p.name}</span>
-                          <span className="font-mono text-xs text-muted-foreground">{p.assigned_ip}</span>
+                          <span className="font-mono text-xs text-on-surface-variant">{p.assigned_ip}</span>
                         </div>
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                <ArrowRight className="h-3 w-3 mx-1 text-muted-foreground" />
-                <span className="text-muted-foreground">Red:</span>
+                <ArrowRight className="h-3 w-3 mx-1 text-on-surface-variant" />
+                <span className="text-on-surface-variant">Red:</span>
                 <span className="font-mono text-primary">{network.subnet}</span>
               </div>
               <form className="flex flex-wrap items-center gap-2" onSubmit={e => { e.preventDefault(); setNextHop.mutate(); }}>
                 <Label htmlFor={`gateway-${network.id}`}>O gateway por IP:</Label>
                 <Input id={`gateway-${network.id}`} className="w-44 h-8" placeholder="192.168.70.1" value={gatewayIp} onChange={e => setGatewayIp(e.target.value)} />
                 <Button size="sm" variant="outline" disabled={setNextHop.isPending}>Guardar gateway IP</Button>
-                <span className="text-xs text-muted-foreground">Debe ser un router directamente conectado al servidor.</span>
+                <span className="text-xs text-on-surface-variant">Debe ser un router directamente conectado al servidor.</span>
               </form>
-              <div className="border-t border-muted-foreground/10 pt-2">
-                <p className="text-xs text-muted-foreground font-medium mb-2">Peers con acceso:</p>
+              <div className="border-t border-on-surface-variant/10 pt-2">
+                <p className="text-xs text-on-surface-variant font-medium mb-2">Equipos con acceso:</p>
                 {network.peers.length === 0 ? (
-                  <p className="text-xs text-muted-foreground/50">Ningún peer tiene acceso asignado</p>
+                  <p className="text-xs text-on-surface-variant/50">Ningún equipo tiene acceso asignado</p>
                 ) : (
                   <div className="space-y-1">
                     {network.peers.map((peer: any) => (
-                      <div key={peer.id} className="flex items-center gap-3 text-xs py-1 px-2 rounded hover:bg-muted/30">
-                        <span className="text-muted-foreground">
+                      <div key={peer.id} className="flex items-center gap-3 text-xs py-1 px-2 rounded hover:bg-surface-2/30">
+                        <span className="text-on-surface-variant">
                           {peerTypeIcons[peer.device_type ?? peer.peer_type] ?? <Laptop className="h-3 w-3" />}
                         </span>
                         <span className="font-medium">{peer.name}</span>
                         {peer.is_system ? (
-                          <Badge variant="secondary" className="text-[10px]">Server</Badge>
+                          <Badge variant="secondary" className="text-[10px]">Servidor</Badge>
                         ) : (
                           <Badge variant="outline" className="text-[10px]">{peer.peer_type}</Badge>
                         )}
-                        <span className="font-mono text-muted-foreground">{peer.assigned_ip}</span>
+                        <span className="font-mono text-on-surface-variant">{peer.assigned_ip}</span>
                         <Button
                           variant="ghost"
                           size="icon"
                           className="h-5 w-5 ml-auto"
                           onClick={() => removePeer.mutate({ networkId: network.id, peerId: peer.id })}
                         >
-                          <X className="h-3 w-3 text-destructive" />
+                          <X className="h-3 w-3 text-danger" />
                         </Button>
                       </div>
                     ))}
@@ -365,41 +365,41 @@ export function NetworksPage() {
   return (
     <div className="space-y-6">
       {/* Explanation Card */}
-      <Card className="bg-surface-container-low border-primary/10">
+      <Card className="bg-surface border-primary/10">
         <CardContent className="pt-6">
           <div className="flex items-start gap-3">
             <div className="p-2 rounded-lg bg-primary/10 mt-0.5">
               <Info className="h-5 w-5 text-primary" />
             </div>
             <div className="space-y-2">
-              <h3 className="font-headline font-bold text-on-surface">Redes y acceso entre peers</h3>
-              <p className="text-sm text-muted-foreground">
-                Acá se gestionan las redes que los peers BOVPN exponen al resto de la VPN.
-                Cuando creás un Branch Office, las subredes remotas se registran automáticamente como redes con ese peer como <strong>gateway</strong>.
+              <h3 className="font-sans font-bold text-on-surface">Redes y acceso entre equipos</h3>
+              <p className="text-sm text-on-surface-variant">
+                Acá se gestionan las redes que los sitios exponen al resto de la VPN.
+                Cuando creás un Sitio, las subredes remotas se registran automáticamente como redes con ese peer como <strong>gateway</strong>.
               </p>
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <div className="flex items-center gap-2 text-xs text-on-surface-variant">
                 <Router className="h-3.5 w-3.5" />
-                <span>Gateway BOVPN</span>
+                <span>Gateway del sitio</span>
                 <ArrowRight className="h-3 w-3" />
                 <span>Expone su red local</span>
                 <ArrowRight className="h-3 w-3" />
-                <span>Otros peers acceden según las políticas</span>
+                <span>Otros equipos acceden según las reglas</span>
               </div>
             </div>
           </div>
         </CardContent>
       </Card>
 
-      <p className="text-sm text-muted-foreground"><Link to="/routes" className="text-primary underline">Ver rutas existentes y pendientes</Link></p>
-      {applyChanges.error && <p role="alert" className="text-destructive">{errorText(applyChanges.error)}</p>}
+      <p className="text-sm text-on-surface-variant"><Link to="/routes" className="text-primary underline">Ver rutas existentes y pendientes</Link></p>
+      {applyChanges.error && <p role="alert" className="text-danger">{errorText(applyChanges.error)}</p>}
       {/* BOVPN Peers Summary */}
       {bovpnPeers.length > 0 && (
         <Card>
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
               <div>
-                <CardTitle className="text-sm font-medium font-headline text-on-surface">Branch Offices activos</CardTitle>
-                <CardDescription>Peers BOVPN y las redes que exponen</CardDescription>
+                <CardTitle className="text-sm font-medium font-sans text-on-surface">Sitios activos</CardTitle>
+                <CardDescription>Sitios y las redes que exponen</CardDescription>
               </div>
               <Button
                 size="sm"
@@ -418,7 +418,7 @@ export function NetworksPage() {
           <CardContent className="p-0">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-4">
               {bovpnPeers.map((peer: Peer) => (
-                <div key={peer.id} className="bg-surface-container rounded-lg p-4 border border-outline-variant/10">
+                <div key={peer.id} className="bg-surface-1 rounded-lg p-4 border border-outline-variant/10">
                   <div className="flex items-center gap-2">
                     <Router className="h-4 w-4 text-primary" />
                     <span className="text-sm font-semibold text-on-surface">{peer.name}</span>
@@ -436,7 +436,7 @@ export function NetworksPage() {
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle className="text-sm font-medium font-headline text-on-surface">Redes LAN</CardTitle>
+              <CardTitle className="text-sm font-medium font-sans text-on-surface">Redes LAN</CardTitle>
               <CardDescription>Subredes expuestas por branch offices</CardDescription>
             </div>
             <Button size="sm" onClick={() => setShowForm(!showForm)}>
@@ -447,19 +447,19 @@ export function NetworksPage() {
 
         {showForm && (
           <CardContent className="pb-4">
-            <Card className="bg-muted/30">
+            <Card className="bg-surface-2/30">
               <CardHeader><CardTitle className="text-sm">Nueva red</CardTitle></CardHeader>
               <CardContent>
                 <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <Label>Nombre</Label>
                     <Input placeholder="Planta Principal" {...register("name")} />
-                    {errors.name && <p className="text-xs text-destructive">{errors.name.message}</p>}
+                    {errors.name && <p className="text-xs text-danger">{errors.name.message}</p>}
                   </div>
                   <div className="space-y-1">
                     <Label>Subnet (CIDR)</Label>
                     <Input placeholder="192.168.1.0/24" {...register("subnet")} />
-                    {errors.subnet && <p className="text-xs text-destructive">{errors.subnet.message}</p>}
+                    {errors.subnet && <p className="text-xs text-danger">{errors.subnet.message}</p>}
                   </div>
                   <div className="space-y-1">
                     <Label>Tipo</Label>
@@ -498,7 +498,7 @@ export function NetworksPage() {
                     />
                     <div>
                       <Label htmlFor="nat_enabled" className="cursor-pointer">NAT habilitado</Label>
-                      <p className="text-xs text-muted-foreground">Desactivar si los clientes VPN deben llegar con su IP real (ej: telefonía IP, rutas estáticas de ambos lados)</p>
+                      <p className="text-xs text-on-surface-variant">Desactivar si los clientes VPN deben llegar con su IP real (ej: telefonía IP, rutas estáticas de ambos lados)</p>
                     </div>
                   </div>
                   <div className="space-y-1">
@@ -509,8 +509,8 @@ export function NetworksPage() {
                     </Select>
                   </div>
                   <div className="space-y-1"><Label>O IP de siguiente salto</Label><Input placeholder="192.168.70.1" disabled={watch("peer_id") != null} {...register("gateway_ip")} /></div>
-                  <p className="col-span-2 text-xs text-muted-foreground">Al guardar una red con gateway se instala su ruta automáticamente. Si es una red conectada al servidor, se utiliza la ruta de la interfaz. Sin gateway ni conexión directa quedará pendiente.</p>
-                  {create.error && <p className="col-span-2 text-sm text-destructive" role="alert">{errorText(create.error)}</p>}
+                  <p className="col-span-2 text-xs text-on-surface-variant">Al guardar una red con gateway se instala su ruta automáticamente. Si es una red conectada al servidor, se utiliza la ruta de la interfaz. Sin gateway ni conexión directa quedará pendiente.</p>
+                  {create.error && <p className="col-span-2 text-sm text-danger" role="alert">{errorText(create.error)}</p>}
                   <div className="col-span-2 flex gap-2">
                     <Button type="submit" size="sm" disabled={isSubmitting}>Guardar</Button>
                     <Button type="button" variant="outline" size="sm" onClick={() => setShowForm(false)}>Cancelar</Button>
@@ -524,23 +524,23 @@ export function NetworksPage() {
         <CardContent className="p-0">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b bg-muted/40">
+              <tr className="border-b bg-surface-2/40">
                 <th className="text-left px-4 py-2 font-medium">Red</th>
                 <th className="text-left px-4 py-2 font-medium">Subnet</th>
                 <th className="text-left px-4 py-2 font-medium">Tipo</th>
                 <th className="text-left px-4 py-2 font-medium">NAT</th>
-                <th className="text-left px-4 py-2 font-medium">Gateway (BOVPN)</th>
+                <th className="text-left px-4 py-2 font-medium">Gateway del sitio</th>
                 <th className="text-left px-4 py-2 font-medium">Acceso</th>
                 <th className="px-4 py-2" />
               </tr>
             </thead>
             <tbody>
               {lanNetworks.length === 0 ? (
-                <tr><td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">
+                <tr><td colSpan={7} className="px-4 py-8 text-center text-on-surface-variant">
                   <div className="flex flex-col items-center gap-2">
-                    <Building2 className="h-6 w-6 text-muted-foreground/30" />
+                    <Building2 className="h-6 w-6 text-on-surface-variant/30" />
                     <p>No hay redes LAN registradas</p>
-                    <p className="text-xs text-muted-foreground/50">Creá un Branch Office con subredes remotas para agregar redes automáticamente</p>
+                    <p className="text-xs text-on-surface-variant/50">Creá un Sitio con subredes remotas para agregar redes automáticamente</p>
                   </div>
                 </td></tr>
               ) : lanNetworks.map((n) => (
@@ -555,13 +555,13 @@ export function NetworksPage() {
       {vpnNetworks.length > 0 && (
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium font-headline text-on-surface">Redes VPN</CardTitle>
+            <CardTitle className="text-sm font-medium font-sans text-on-surface">Redes VPN</CardTitle>
             <CardDescription>Subredes de túneles VPN site-to-site</CardDescription>
           </CardHeader>
           <CardContent className="p-0">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b bg-muted/40">
+                <tr className="border-b bg-surface-2/40">
                   <th className="text-left px-4 py-2 font-medium">Red</th>
                   <th className="text-left px-4 py-2 font-medium">Subnet</th>
                   <th className="text-left px-4 py-2 font-medium">Tipo</th>

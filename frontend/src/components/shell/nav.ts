@@ -5,6 +5,8 @@ export type NavSectionId = "map" | "devices" | "sites" | "people" | "access" | "
 export interface NavRoute {
   path: string;
   labelKey: string;
+  /** 1.x pages without their own header get a title + intro from the shell. */
+  shellTitle?: boolean;
 }
 
 export interface NavSection {
@@ -15,7 +17,8 @@ export interface NavSection {
   routes: NavRoute[];
 }
 
-const r = (path: string, key: string): NavRoute => ({ path, labelKey: `nav.sub.${key}` });
+const LEGACY = new Set(["/networks", "/routes", "/users", "/groups", "/policies", "/ip-groups", "/logs", "/system"]);
+const r = (path: string, key: string): NavRoute => ({ path, labelKey: `nav.sub.${key}`, shellTitle: LEGACY.has(path) });
 
 export const NAV_SECTIONS: NavSection[] = [
   { id: "map", labelKey: "nav.map", icon: Network, routes: [r("/", "dashboard")] },
@@ -34,4 +37,9 @@ export function normalizePath(pathname: string): string {
 export function sectionForPath(pathname: string): NavSection {
   const clean = normalizePath(pathname);
   return NAV_SECTIONS.find((s) => s.routes.some((rt) => rt.path === clean)) ?? NAV_SECTIONS[0];
+}
+
+export function routeForPath(pathname: string): NavRoute | undefined {
+  const clean = normalizePath(pathname);
+  return sectionForPath(clean).routes.find((rt) => rt.path === clean);
 }

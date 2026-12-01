@@ -52,10 +52,10 @@ export function AccessCheck() {
         onChange={(e) => setIp(e.target.value)}
         placeholder="10.10.10.25"
         aria-invalid={ipError}
-        aria-describedby={ipError ? "check-to-error" : undefined}
+        aria-describedby={ipError ? "check-to-danger" : undefined}
         className={cn(field, "font-mono")}
       />
-      {ipError && <p id="check-to-error" className="text-xs font-semibold text-danger">{t("access.check.invalidIp")}</p>}
+      {ipError && <p id="check-to-danger" className="text-xs font-semibold text-danger">{t("access.check.invalidIp")}</p>}
       <button
         type="submit"
         disabled={!peerId || check.isPending}

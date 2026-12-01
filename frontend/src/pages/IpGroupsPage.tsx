@@ -144,7 +144,7 @@ export function IpGroupsPage() {
             <MapPin className="h-5 w-5 text-primary mt-0.5 shrink-0" />
             <div>
               <p className="font-semibold text-sm">Grupos de IPs</p>
-              <p className="text-xs text-muted-foreground mt-0.5">
+              <p className="text-xs text-on-surface-variant mt-0.5">
                 Agrupá IPs específicas dentro de una red para definir políticas granulares.
                 Ejemplo: "Servidores" con db=192.168.70.4, ts=192.168.70.5.
                 Luego usá estos grupos como destino en las políticas.
@@ -212,11 +212,11 @@ export function IpGroupsPage() {
               {newEntries.length > 0 && (
                 <div className="space-y-1 mt-2">
                   {newEntries.map((e, i) => (
-                    <div key={i} className="flex items-center gap-2 text-sm bg-muted/30 rounded-md px-3 py-1.5">
-                      <Server className="h-3 w-3 text-muted-foreground" />
+                    <div key={i} className="flex items-center gap-2 text-sm bg-surface-2/30 rounded-md px-3 py-1.5">
+                      <Server className="h-3 w-3 text-on-surface-variant" />
                       <code className="font-mono text-xs">{e.ip_address}</code>
                       {e.label && <Badge variant="outline" className="text-xs py-0">{e.label}</Badge>}
-                      <button onClick={() => handleRemoveEntryFromForm(i)} className="ml-auto text-muted-foreground hover:text-destructive">
+                      <button onClick={() => handleRemoveEntryFromForm(i)} className="ml-auto text-on-surface-variant hover:text-danger">
                         <X className="h-3 w-3" />
                       </button>
                     </div>
@@ -254,15 +254,15 @@ export function IpGroupsPage() {
         </CardHeader>
         <CardContent className="p-0">
           {isLoading ? (
-            <p className="px-6 py-8 text-center text-sm text-muted-foreground">Cargando...</p>
+            <p className="px-6 py-8 text-center text-sm text-on-surface-variant">Cargando...</p>
           ) : ipGroups.length === 0 ? (
-            <p className="px-6 py-8 text-center text-sm text-muted-foreground">
+            <p className="px-6 py-8 text-center text-sm text-on-surface-variant">
               Sin grupos de IPs. Creá uno para empezar.
             </p>
           ) : (
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b bg-muted/40">
+                <tr className="border-b bg-surface-2/40">
                   <th className="text-left px-4 py-2 font-medium">Nombre</th>
                   <th className="text-left px-4 py-2 font-medium">Red</th>
                   <th className="text-left px-4 py-2 font-medium">IPs</th>
@@ -272,7 +272,7 @@ export function IpGroupsPage() {
               </thead>
               <tbody>
                 {ipGroups.map((g: IpGroup) => (
-                  <tr key={g.id} className="border-b last:border-0 hover:bg-muted/10 transition-colors">
+                  <tr key={g.id} className="border-b last:border-0 hover:bg-surface-2/10 transition-colors">
                     <td className="px-4 py-2 font-medium">
                       <button
                         className="text-left hover:text-primary transition-colors"
@@ -282,13 +282,13 @@ export function IpGroupsPage() {
                       </button>
                     </td>
                     <td className="px-4 py-2">
-                      <span className="text-muted-foreground text-xs">{g.network_name}</span>
+                      <span className="text-on-surface-variant text-xs">{g.network_name}</span>
                       <code className="text-xs ml-1 font-mono">{g.subnet}</code>
                     </td>
                     <td className="px-4 py-2">
                       <Badge variant="secondary" className="text-xs">{g.entry_count}</Badge>
                     </td>
-                    <td className="px-4 py-2 text-xs text-muted-foreground max-w-[200px] truncate">
+                    <td className="px-4 py-2 text-xs text-on-surface-variant max-w-[200px] truncate">
                       {g.description || "—"}
                     </td>
                     <td className="px-4 py-2 text-right">
@@ -305,7 +305,7 @@ export function IpGroupsPage() {
                           size="icon"
                           onClick={() => setDeleteConfirm(g)}
                         >
-                          <Trash2 className="h-4 w-4 text-destructive" />
+                          <Trash2 className="h-4 w-4 text-danger" />
                         </Button>
                       </div>
                     </td>
@@ -353,17 +353,17 @@ export function IpGroupsPage() {
             </div>
 
             {viewingGroup?.entries.length === 0 && !addEntryMutation.isPending && (
-              <p className="text-xs text-muted-foreground text-center py-4">Sin IPs definidas</p>
+              <p className="text-xs text-on-surface-variant text-center py-4">Sin IPs definidas</p>
             )}
 
             {viewingGroup?.entries.map((e: IpGroupEntry) => (
-              <div key={e.id} className="flex items-center gap-2 text-sm bg-muted/30 rounded-md px-3 py-1.5">
-                <Server className="h-3 w-3 text-muted-foreground shrink-0" />
+              <div key={e.id} className="flex items-center gap-2 text-sm bg-surface-2/30 rounded-md px-3 py-1.5">
+                <Server className="h-3 w-3 text-on-surface-variant shrink-0" />
                 <code className="font-mono text-xs">{e.ip_address}</code>
                 {e.label && <Badge variant="outline" className="text-xs py-0">{e.label}</Badge>}
                 <button
                   onClick={() => deleteEntryMutation.mutate({ groupId: viewingGroup.id, entryId: e.id })}
-                  className="ml-auto text-muted-foreground hover:text-destructive"
+                  className="ml-auto text-on-surface-variant hover:text-danger"
                 >
                   <X className="h-3 w-3" />
                 </button>

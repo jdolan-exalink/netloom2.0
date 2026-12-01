@@ -9,10 +9,6 @@
 @theme {
   --font-sans: "Manrope Variable", "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
-  /* Legacy font families used by 1.x pages. */
-  --font-headline: var(--font-sans);
-  --font-body: var(--font-sans);
-  --font-label: var(--font-sans);
 
   /* Material 3 role utilities — new code uses these (spec §5.2). */
   --color-surface-dim: var(--md-surface-dim);
@@ -37,60 +33,8 @@
   --color-danger: var(--md-danger);
   --color-scrim: var(--md-scrim);
 
-  /* Legacy aliases for 1.x pages (removed in fase 5). Names keep their OLD meaning. */
-  --color-surface-container-lowest: var(--md-surface-dim);
-  --color-surface-container-low: var(--md-surface);
-  --color-surface-container: var(--md-surface-1);
-  --color-surface-container-high: var(--md-surface-2);
-  --color-surface-container-highest: var(--md-surface-3);
-  --color-surface-bright: var(--md-surface-3);
-  --color-surface-variant: var(--md-surface-2);
-  --color-surface-tint: var(--md-primary);
-  --color-background: var(--md-surface-dim);
-  --color-on-background: var(--md-on-surface);
-  --color-primary-fixed: var(--md-primary);
-  --color-primary-fixed-dim: var(--md-primary);
-  --color-on-primary-fixed: var(--md-on-primary);
-  --color-on-primary-fixed-variant: var(--md-primary-container);
-  --color-secondary: var(--md-on-surface-variant);
-  --color-secondary-fixed: var(--md-on-surface-variant);
-  --color-secondary-fixed-dim: var(--md-on-surface-variant);
-  --color-on-secondary: var(--md-on-surface);
-  --color-on-secondary-fixed: var(--md-on-surface);
-  --color-on-secondary-fixed-variant: var(--md-muted);
-  --color-tertiary: var(--md-success);
-  --color-tertiary-container: color-mix(in oklab, var(--md-success) 18%, var(--md-surface));
-  --color-tertiary-fixed: var(--md-success);
-  --color-tertiary-fixed-dim: var(--md-success);
-  --color-on-tertiary: var(--md-surface-dim);
-  --color-on-tertiary-container: var(--md-success);
-  --color-on-tertiary-fixed: var(--md-surface-dim);
-  --color-on-tertiary-fixed-variant: var(--md-success);
-  --color-error: var(--md-danger);
-  --color-error-container: color-mix(in oklab, var(--md-danger) 18%, var(--md-surface));
-  --color-on-error: var(--md-surface-dim);
-  --color-on-error-container: var(--md-danger);
-  --color-inverse-surface: var(--md-on-surface);
-  --color-inverse-on-surface: var(--md-surface-dim);
-  --color-inverse-primary: var(--md-primary-container);
-  /* shadcn / Radix names */
-  --color-border: var(--md-outline-variant);
-  --color-input: var(--md-outline-variant);
-  --color-ring: var(--md-primary);
-  --color-foreground: var(--md-on-surface);
-  --color-muted: var(--md-surface-2);
-  --color-muted-foreground: var(--md-on-surface-variant);
-  --color-accent: var(--md-surface-2);
-  --color-accent-foreground: var(--md-on-surface);
-  --color-popover: var(--md-surface-1);
-  --color-popover-foreground: var(--md-on-surface);
-  --color-card: var(--md-surface-1);
-  --color-card-foreground: var(--md-on-surface);
-  --color-primary-foreground: var(--md-on-primary);
-  --color-secondary-foreground: var(--md-surface);
-  --color-surface-container-hover: var(--md-surface-2);
-  --color-destructive: var(--md-danger);
-  --color-destructive-foreground: var(--md-on-primary);
+  --color-success-container: color-mix(in oklab, var(--md-success) 18%, var(--md-surface));
+  --color-danger-container: color-mix(in oklab, var(--md-danger) 18%, var(--md-surface));
 
   /* Shape scale (prefixed m3 so Tailwind's own rounded-* keep their size). */
   --radius-m3-xs: 4px;
@@ -191,7 +135,7 @@
   *,
   ::after,
   ::before {
-    border-color: var(--color-border);
+    border-color: var(--color-outline-variant);
   }
   body {
     @apply bg-surface-dim text-on-surface font-sans antialiased;

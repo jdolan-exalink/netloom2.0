@@ -24,13 +24,6 @@ describe("no leftovers from the 1.x design system", () => {
     expect(offenders).toEqual([]);
   });
 
-  it.each(["primary-foreground", "secondary-foreground", "surface-container-hover"])(
-    "defines --color-%s used by ui components and pages",
-    (name) => {
-      expect(css).toMatch(new RegExp(`--color-${name}:`));
-    },
-  );
-
   it("full-width fixed bars do not cover the navigation rail / bottom bar", () => {
     const offenders = sources(resolve(root, "src/pages")).filter((f) =>
       /fixed bottom-0 left-0 right-0/.test(readFileSync(f, "utf8")),

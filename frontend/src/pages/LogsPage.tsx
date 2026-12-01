@@ -65,22 +65,22 @@ function LogRow({ log }: { log: ConnectionLog }) {
   return (
     <>
       <tr
-        className="border-b last:border-0 hover:bg-muted/20 cursor-pointer"
+        className="border-b last:border-0 hover:bg-surface-2/20 cursor-pointer"
         onClick={() => hasDetails && setExpanded(!expanded)}
       >
         <td className="px-4 py-2">
           <div className="flex items-center gap-2">
             {hasDetails ? (
               expanded
-                ? <ChevronDown  className="h-4 w-4 text-muted-foreground" />
-                : <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                ? <ChevronDown  className="h-4 w-4 text-on-surface-variant" />
+                : <ChevronRight className="h-4 w-4 text-on-surface-variant" />
             ) : (
               <span className="w-4" />
             )}
             <span className={severity.color}>{severity.icon}</span>
           </div>
         </td>
-        <td className="px-4 py-2 text-xs text-muted-foreground font-mono">
+        <td className="px-4 py-2 text-xs text-on-surface-variant font-mono">
           {new Date(log.timestamp).toLocaleString()}
         </td>
         <td className="px-4 py-2">
@@ -99,24 +99,24 @@ function LogRow({ log }: { log: ConnectionLog }) {
         <td className="px-4 py-2">
           <div className="flex items-center gap-2">
             {log.peer_name && <span className="font-medium text-sm">{log.peer_name}</span>}
-            {log.peer_ip   && <span className="text-xs font-mono text-muted-foreground">{log.peer_ip}</span>}
+            {log.peer_ip   && <span className="text-xs font-mono text-on-surface-variant">{log.peer_ip}</span>}
           </div>
         </td>
         <td className="px-4 py-2 text-sm max-w-md truncate">{log.message}</td>
-        <td className="px-4 py-2 text-xs text-muted-foreground">
+        <td className="px-4 py-2 text-xs text-on-surface-variant">
           {log.duration_ms ? `${log.duration_ms}ms` : "—"}
         </td>
       </tr>
       {expanded && hasDetails && (
-        <tr className="bg-muted/10">
+        <tr className="bg-surface-2/10">
           <td colSpan={7} className="px-4 py-2">
             <div className="ml-6 space-y-2">
-              <p className="text-xs text-muted-foreground font-medium">Detalles:</p>
-              <pre className="text-xs bg-muted p-3 rounded overflow-x-auto">
+              <p className="text-xs text-on-surface-variant font-medium">Detalles:</p>
+              <pre className="text-xs bg-surface-2 p-3 rounded overflow-x-auto">
                 {JSON.stringify(JSON.parse(log.details!), null, 2)}
               </pre>
               {log.source_ip && (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs text-on-surface-variant">
                   Origen: <code className="font-mono">{log.source_ip}</code>
                 </p>
               )}
@@ -172,10 +172,10 @@ function ConnectionLogsTab() {
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs text-muted-foreground">Total Eventos</p>
+                <p className="text-xs text-on-surface-variant">Total Eventos</p>
                 <p className="text-2xl font-bold">{stats?.total_events ?? 0}</p>
               </div>
-              <Activity className="h-8 w-8 text-muted-foreground" />
+              <Activity className="h-8 w-8 text-on-surface-variant" />
             </div>
           </CardContent>
         </Card>
@@ -183,12 +183,12 @@ function ConnectionLogsTab() {
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs text-muted-foreground">Errores (24h)</p>
-                <p className="text-2xl font-bold text-destructive">
+                <p className="text-xs text-on-surface-variant">Errores (24h)</p>
+                <p className="text-2xl font-bold text-danger">
                   {stats?.events_by_severity?.error ?? 0}
                 </p>
               </div>
-              <AlertCircle className="h-8 w-8 text-destructive" />
+              <AlertCircle className="h-8 w-8 text-danger" />
             </div>
           </CardContent>
         </Card>
@@ -196,12 +196,12 @@ function ConnectionLogsTab() {
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs text-muted-foreground">Críticos</p>
-                <p className="text-2xl font-bold text-destructive">
+                <p className="text-xs text-on-surface-variant">Críticos</p>
+                <p className="text-2xl font-bold text-danger">
                   {stats?.events_by_severity?.critical ?? 0}
                 </p>
               </div>
-              <XCircle className="h-8 w-8 text-destructive" />
+              <XCircle className="h-8 w-8 text-danger" />
             </div>
           </CardContent>
         </Card>
@@ -209,7 +209,7 @@ function ConnectionLogsTab() {
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs text-muted-foreground">Peers con Errores</p>
+                <p className="text-xs text-on-surface-variant">Equipos con errores</p>
                 <p className="text-2xl font-bold text-orange-400">
                   {stats?.peers_with_errors?.length ?? 0}
                 </p>
@@ -232,7 +232,7 @@ function ConnectionLogsTab() {
           <CardContent className="p-0">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b bg-muted/40">
+                <tr className="border-b bg-surface-2/40">
                   <th className="text-left px-4 py-2 font-medium">Peer</th>
                   <th className="text-left px-4 py-2 font-medium">Errores</th>
                   <th className="text-left px-4 py-2 font-medium">Último error</th>
@@ -246,7 +246,7 @@ function ConnectionLogsTab() {
                     <td className="px-4 py-2">
                       <Badge variant="destructive">{peer.error_count}</Badge>
                     </td>
-                    <td className="px-4 py-2 text-xs text-muted-foreground">
+                    <td className="px-4 py-2 text-xs text-on-surface-variant">
                       {new Date(peer.last_error).toLocaleString()}
                     </td>
                     <td className="px-4 py-2 text-xs max-w-md truncate">{peer.last_message}</td>
@@ -319,7 +319,7 @@ function ConnectionLogsTab() {
         <CardContent className="p-0">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b bg-muted/40">
+              <tr className="border-b bg-surface-2/40">
                 <th className="w-8 px-4 py-2" />
                 <th className="text-left px-4 py-2 font-medium">Timestamp</th>
                 <th className="text-left px-4 py-2 font-medium">Evento</th>
@@ -331,9 +331,9 @@ function ConnectionLogsTab() {
             </thead>
             <tbody>
               {isLoading ? (
-                <tr><td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">Cargando...</td></tr>
+                <tr><td colSpan={7} className="px-4 py-8 text-center text-on-surface-variant">Cargando...</td></tr>
               ) : logs.length === 0 ? (
-                <tr><td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">Sin logs aún</td></tr>
+                <tr><td colSpan={7} className="px-4 py-8 text-center text-on-surface-variant">Sin logs aún</td></tr>
               ) : (
                 logs.map((log) => <LogRow key={log.id} log={log} />)
               )}
@@ -370,7 +370,7 @@ function FirewallRulesTab({ logs }: { logs: ConnectionLog[] }) {
         <CardContent className="p-0">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b bg-muted/40">
+              <tr className="border-b bg-surface-2/40">
                 <th className="w-8 px-4 py-2" />
                 <th className="text-left px-4 py-2 font-medium">Estado</th>
                 <th className="text-left px-4 py-2 font-medium">Tipo</th>
@@ -383,7 +383,7 @@ function FirewallRulesTab({ logs }: { logs: ConnectionLog[] }) {
             <tbody>
               {firewallLogs.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">
+                  <td colSpan={7} className="px-4 py-8 text-center text-on-surface-variant">
                     Sin eventos de firewall registrados aún
                   </td>
                 </tr>
@@ -397,7 +397,7 @@ function FirewallRulesTab({ logs }: { logs: ConnectionLog[] }) {
                     : null;
 
                   return (
-                    <tr key={log.id} className="border-b last:border-0 hover:bg-muted/20">
+                    <tr key={log.id} className="border-b last:border-0 hover:bg-surface-2/20">
                       <td className="px-4 py-2">
                         {isBlocked ? (
                           <ShieldX className="h-4 w-4 text-red-500" />
@@ -429,7 +429,7 @@ function FirewallRulesTab({ logs }: { logs: ConnectionLog[] }) {
                       <td className="px-4 py-2 text-sm max-w-xs truncate">
                         {log.message}
                       </td>
-                      <td className="px-4 py-2 text-xs text-muted-foreground whitespace-nowrap">
+                      <td className="px-4 py-2 text-xs text-on-surface-variant whitespace-nowrap">
                         {new Date(log.timestamp).toLocaleString()}
                       </td>
                     </tr>
@@ -444,7 +444,7 @@ function FirewallRulesTab({ logs }: { logs: ConnectionLog[] }) {
   );
 }
 
-// ─── Tab: Branch Office Routes ────────────────────────────────────────────────
+// ─── Tab: Sitio Routes ────────────────────────────────────────────────
 
 function BranchOfficeRoutesTab() {
   const { data: peers = [], isLoading } = useQuery({
@@ -465,10 +465,10 @@ function BranchOfficeRoutesTab() {
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs text-muted-foreground">Branch Offices</p>
+                <p className="text-xs text-on-surface-variant">Sitios</p>
                 <p className="text-2xl font-bold">{branchPeers.length}</p>
               </div>
-              <Router className="h-8 w-8 text-muted-foreground" />
+              <Router className="h-8 w-8 text-on-surface-variant" />
             </div>
           </CardContent>
         </Card>
@@ -476,12 +476,12 @@ function BranchOfficeRoutesTab() {
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs text-muted-foreground">Subredes Totales</p>
+                <p className="text-xs text-on-surface-variant">Subredes Totales</p>
                 <p className="text-2xl font-bold">
                   {branchPeers.reduce((acc, p) => acc + p.remote_subnets.length, 0)}
                 </p>
               </div>
-              <Network className="h-8 w-8 text-muted-foreground" />
+              <Network className="h-8 w-8 text-on-surface-variant" />
             </div>
           </CardContent>
         </Card>
@@ -489,7 +489,7 @@ function BranchOfficeRoutesTab() {
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs text-muted-foreground">Activos Online</p>
+                <p className="text-xs text-on-surface-variant">Activos Online</p>
                 <p className="text-2xl font-bold text-green-500">
                   {branchPeers.filter((p) => p.is_enabled && p.is_online).length}
                 </p>
@@ -505,7 +505,7 @@ function BranchOfficeRoutesTab() {
         <CardHeader>
           <CardTitle className="text-sm flex items-center gap-2">
             <Globe className="h-4 w-4" />
-            Rutas hacia Subredes de Branch Offices
+            Rutas hacia Subredes de Sitios
           </CardTitle>
           <CardDescription>
             Subnets remotas de cada peer branch office — estas rutas se inyectan en AllowedIPs de los peers que tienen acceso
@@ -513,16 +513,16 @@ function BranchOfficeRoutesTab() {
         </CardHeader>
         <CardContent className="p-0">
           {isLoading ? (
-            <p className="px-6 py-8 text-center text-sm text-muted-foreground">Cargando...</p>
+            <p className="px-6 py-8 text-center text-sm text-on-surface-variant">Cargando...</p>
           ) : branchPeers.length === 0 ? (
-            <p className="px-6 py-8 text-center text-sm text-muted-foreground">
+            <p className="px-6 py-8 text-center text-sm text-on-surface-variant">
               No hay branch offices con subredes configuradas
             </p>
           ) : (
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b bg-muted/40">
-                  <th className="text-left px-4 py-2 font-medium">Branch Office</th>
+                <tr className="border-b bg-surface-2/40">
+                  <th className="text-left px-4 py-2 font-medium">Sitio</th>
                   <th className="text-left px-4 py-2 font-medium">IP VPN</th>
                   <th className="text-left px-4 py-2 font-medium">Estado</th>
                   <th className="text-left px-4 py-2 font-medium">Subredes Remotas (Rutas)</th>
@@ -531,17 +531,17 @@ function BranchOfficeRoutesTab() {
               </thead>
               <tbody>
                 {branchPeers.map((peer) => (
-                  <tr key={peer.id} className="border-b last:border-0 hover:bg-muted/20">
+                  <tr key={peer.id} className="border-b last:border-0 hover:bg-surface-2/20">
                     <td className="px-4 py-2">
                       <div className="flex items-center gap-2">
-                        <Router className="h-4 w-4 text-muted-foreground" />
+                        <Router className="h-4 w-4 text-on-surface-variant" />
                         <span className="font-medium">{peer.name}</span>
                         {!peer.is_enabled && (
                           <Badge variant="secondary" className="text-xs">Desactivado</Badge>
                         )}
                       </div>
                     </td>
-                    <td className="px-4 py-2 font-mono text-xs text-muted-foreground">
+                    <td className="px-4 py-2 font-mono text-xs text-on-surface-variant">
                       {peer.assigned_ip.split("/")[0]}
                     </td>
                     <td className="px-4 py-2">
@@ -552,8 +552,8 @@ function BranchOfficeRoutesTab() {
                         </div>
                       ) : (
                         <div className="flex items-center gap-1.5">
-                          <span className="h-2 w-2 rounded-full bg-muted-foreground inline-block" />
-                          <span className="text-xs text-muted-foreground">Offline</span>
+                          <span className="h-2 w-2 rounded-full bg-on-surface-variant inline-block" />
+                          <span className="text-xs text-on-surface-variant">Offline</span>
                         </div>
                       )}
                     </td>
@@ -566,7 +566,7 @@ function BranchOfficeRoutesTab() {
                         ))}
                       </div>
                     </td>
-                    <td className="px-4 py-2 text-xs text-muted-foreground capitalize">
+                    <td className="px-4 py-2 text-xs text-on-surface-variant capitalize">
                       {peer.device_type ?? "—"}
                     </td>
                   </tr>
@@ -598,18 +598,18 @@ function BranchOfficeRoutesTab() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="pt-0">
-                <p className="text-xs text-muted-foreground mb-2">
+                <p className="text-xs text-on-surface-variant mb-2">
                   Rutas propagadas a peers con acceso a este branch:
                 </p>
                 <div className="space-y-1">
                   {peer.remote_subnets.map((subnet, i) => (
                     <div
                       key={i}
-                      className="flex items-center gap-2 rounded bg-muted/40 px-3 py-1.5"
+                      className="flex items-center gap-2 rounded bg-surface-2/40 px-3 py-1.5"
                     >
-                      <Network className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                      <Network className="h-3.5 w-3.5 text-on-surface-variant shrink-0" />
                       <code className="text-xs font-mono">{subnet}</code>
-                      <span className="ml-auto text-xs text-muted-foreground">
+                      <span className="ml-auto text-xs text-on-surface-variant">
                         via {peer.assigned_ip.split("/")[0]}
                       </span>
                     </div>
@@ -647,7 +647,7 @@ export function LogsPage() {
           </TabsTrigger>
           <TabsTrigger value="routes" className="flex items-center gap-1.5">
             <Network className="h-3.5 w-3.5" />
-            Rutas Branch Office
+            Rutas Sitio
           </TabsTrigger>
         </TabsList>
 

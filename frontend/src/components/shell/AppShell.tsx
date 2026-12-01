@@ -6,7 +6,7 @@ import { PHONE_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
 import { BottomNav } from "./BottomNav";
 import { ContextPanel } from "./ContextPanel";
 import { NavRail } from "./NavRail";
-import { normalizePath, sectionForPath } from "./nav";
+import { normalizePath, routeForPath, sectionForPath } from "./nav";
 import { UserMenu } from "./UserMenu";
 
 const COLLAPSE_KEY = "netloom.contextCollapsed";
@@ -34,6 +34,7 @@ export function AppShell() {
   const phone = useMediaQuery(PHONE_QUERY);
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const section = sectionForPath(pathname);
+  const route = routeForPath(pathname);
   const path = normalizePath(pathname);
   const hasContext = section.routes.length > 1;
 
@@ -69,6 +70,12 @@ export function AppShell() {
           <UserMenu />
         </div>
         {phone && hasContext && <ContextPanel section={section} pathname={path} variant="pills" />}
+        {route?.shellTitle && (
+          <header className="mb-5">
+            <h1 className="text-[26px] font-extrabold tracking-tight text-on-surface">{t(route.labelKey)}</h1>
+            <p className="mt-1.5 max-w-2xl text-sm text-on-surface-variant">{t(route.labelKey.replace("nav.sub.", "nav.intro."))}</p>
+          </header>
+        )}
         <Outlet />
       </main>
 
