@@ -14,6 +14,8 @@ El PRD describe un producto final en Rust con mesh P2P, multitenancy y HA. Esta 
 | Equipos | Lista estilo NetBird, filtros, detalle con 3 estados (conectado / túnel / configuración), a qué llega cada equipo |
 | Mapa | Mapa automático (React Flow + ELK) desde `/api/topology`, resaltado por grupo, sin inventar estados |
 | Accesos | Matriz grupo × red con borrador, revisión en lenguaje simple y aplicación atómica; "Probar un acceso" |
+| Mesh (MVP) | Enlaces WireGuard directos entre equipos con fallback por el hub, coordinados por el servidor; agente Linux de referencia (`agent/`); interruptor en Ajustes; enlaces en el mapa |
+| Puertos | API de clientes 7772/7771 configurables desde Ajustes en caliente; 7771 (sin cifrar) con advertencia y apagado por defecto |
 
 ## Próximo (2.1) — terminar lo empezado
 
@@ -35,7 +37,7 @@ El PRD describe un producto final en Rust con mesh P2P, multitenancy y HA. Esta 
 ## Más adelante (3.x) — plataforma del PRD
 
 - **Multitenancy / MSP** con aislamiento real (organizaciones, redes superpuestas con namespaces/VRF).
-- **Mesh P2P y relay** (NAT traversal, ICE/STUN, relay de paquetes cifrados); requiere agente propio (Rust/Tauri) en Windows/Linux/macOS.
+- **Mesh completo**: agente para Windows/macOS/móvil con el contrato de `docs/superpowers/specs/2026-12-01-mesh-design.md`, NAT simétrico (STUN propio / relay TLS-443), firewall local por puerto en el agente.
 - **Alta disponibilidad** del plano de control, gateways y relays redundantes; PostgreSQL.
 - **Apps móviles**, postura del dispositivo, SSH con identidad, acceso temporal (JIT).
 - **Migración** asistida desde 1.x (importador con dry-run y comparación de accesos efectivos).
