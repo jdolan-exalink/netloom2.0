@@ -10,12 +10,30 @@ El PRD describe un producto final en Rust con mesh P2P, multitenancy y HA. Esta 
 |---|---|
 | Seguridad | API de clientes solo por HTTPS 7772 con certificado autofirmado (SAN con el endpoint); 7771 HTTP opcional para migrar clientes 1.x |
 | Instalación | Migraciones que corren en una instalación nueva; columna AD faltante; stats de conexiones sin error 500 |
-| Interfaz | Estética OpenVMS (Ristretto / Dracula / Claro, Manrope), riel de 7 secciones, español + inglés, fuentes e íconos locales |
+| Interfaz | Estética OpenVMS (temas Dracula —por defecto— y Claro, Manrope), riel de 7 secciones, español + inglés, fuentes e íconos locales |
 | Equipos | Lista estilo NetBird, filtros, detalle con 3 estados (conectado / túnel / configuración), a qué llega cada equipo |
-| Mapa | Mapa automático (React Flow + ELK) desde `/api/topology`, resaltado por grupo, sin inventar estados |
+| Mapa | Mapa automático (React Flow + dagre) desde `/api/topology`, resaltado por grupo, enlaces mesh, sin inventar estados |
 | Accesos | Matriz grupo × red con borrador, revisión en lenguaje simple y aplicación atómica; "Probar un acceso" |
 | Mesh (MVP) | Enlaces WireGuard directos entre equipos con fallback por el hub, coordinados por el servidor; agente Linux de referencia (`agent/`); interruptor en Ajustes; enlaces en el mapa |
 | Puertos | API de clientes 7772/7771 configurables desde Ajustes en caliente; 7771 (sin cifrar) con advertencia y apagado por defecto |
+
+## Pendiente al cierre de la 2.0 preview (2026-12-01)
+
+Resumen de todo lo que falta, en orden de prioridad. Detalle de cada punto más abajo.
+
+| # | Pendiente | Dónde se detalla |
+|---|---|---|
+| 1 | **Agente mesh en las apps** Windows y móvil (hoy solo hay agente Linux de referencia) | 3.x · contrato en `docs/superpowers/specs/2026-12-01-mesh-design.md` |
+| 2 | **NAT simétrico**: STUN propio y relay de paquetes cifrados por TLS/443 para cuando no hay camino directo ni UDP | 3.x |
+| 3 | **Reglas por puerto/protocolo** en la matriz de Accesos y también en el mesh (firewall local del agente) | 2.1 #1, 3.x |
+| 4 | **Mapa a escala**: no correr el compilador por equipo en cada consulta (objetivo < 300 ms con 500 equipos) | 2.1 #2 |
+| 5 | **Rediseño fino** de Sitios, Personas, Registros y Ajustes (hoy estilo nuevo con estructura 1.x) | 2.1 #3 |
+| 6 | **Asistentes de alta** (usuario remoto, sitio) con el estilo nuevo | 2.1 #4 |
+| 7 | **CI** en GitHub Actions (pytest, vitest, build, imagen Docker) | 2.1 #5 |
+| 8 | **Claves privadas fuera de la base**: que los equipos administrados generen su clave | 2.1 #6 |
+| 9 | **Pruebas reales**: clientes Windows/Android por 7772 (HTTPS, huella del certificado), un sitio MikroTik y uno OPNsense reales, una copia de la base de producción, AD y backup/restore | Al final de las features, según lo pedido |
+
+Conocido y menor: deshacer (downgrade) algunas migraciones viejas puede fallar en bases muy antiguas; el despliegue en Proxmox LXC necesita `ip_forward=1` en el host.
 
 ## Próximo (2.1) — terminar lo empezado
 
@@ -44,6 +62,6 @@ El PRD describe un producto final en Rust con mesh P2P, multitenancy y HA. Esta 
 
 ## Riesgos y decisiones abiertas
 
-- Licencia y visibilidad del repo (hoy público, sin licencia declarada).
+- Licencia: AGPL-3.0-only (decidido 2026-12-01). La 1.x se publicó como MIT.
 - Reescritura en Rust del PRD vs. evolución del código Python actual: decidir antes de 3.x con un prototipo de agente.
 - Las metas del PRD (10 Gbps, 100.000 dispositivos, 99,99 %) aplican a 3.x, no a esta base.
