@@ -11,3 +11,4 @@ NetLoom is licensed under AGPL-3.0-only. It depends on third-party components th
 | uvicorn, passlib, qrcode, psutil, httpx, python-multipart | BSD | |
 | cryptography | Apache-2.0 or BSD | |
 | ldap3 | LGPL-3.0 | |
+| paramiko | LGPL-2.1 | SSH to MikroTik / OPNsense routers |

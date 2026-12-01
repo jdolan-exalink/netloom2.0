@@ -12,6 +12,7 @@ import { MapPage } from "@/pages/map/MapPage";
 import { AccessPage } from "@/pages/access/AccessPage";
 import { DevicesPage } from "@/pages/devices/DevicesPage";
 import { RoutesPage } from "@/pages/RoutesPage";
+import { SyncPage } from "@/pages/sync/SyncPage";
 import { NetworksPage } from "@/pages/NetworksPage";
 import { UsersPage } from "@/pages/UsersPage";
 import { GroupsPage } from "@/pages/GroupsPage";
@@ -69,6 +70,7 @@ export default function App() {
               <Route path="/peers" element={<DevicesPage />} />
               <Route path="/networks" element={<NetworksPage />} />
               <Route path="/routes" element={<RoutesPage />} />
+              <Route path="/sync" element={<SyncPage />} />
               <Route path="/ip-groups" element={<IpGroupsPage />} />
               <Route path="/users" element={<UsersPage />} />
               <Route path="/groups" element={<GroupsPage />} />

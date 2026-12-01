@@ -14,6 +14,7 @@ El PRD describe un producto final en Rust con mesh P2P, multitenancy y HA. Esta 
 | Equipos | Lista estilo NetBird, filtros, detalle con 3 estados (conectado / túnel / configuración), a qué llega cada equipo |
 | Mapa | Mapa automático (React Flow + ELK) desde `/api/topology`, resaltado por grupo, sin inventar estados |
 | Accesos | Matriz grupo × red con borrador, revisión en lenguaje simple y aplicación atómica; "Probar un acceso" |
+| Sincronización | Despliegue del túnel por SSH en MikroTik y OPNsense, detección de rutas faltantes/sobrantes y sincronización manual o automática; vista de qué equipos y routers tienen la revisión actual ([detalle](SINCRONIZACION-ROUTERS.md)) |
 
 ## Próximo (2.1) — terminar lo empezado
 
