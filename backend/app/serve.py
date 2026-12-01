@@ -52,17 +52,36 @@ def build_server_specs(cfg: Settings) -> list[ServerSpec]:
     specs: list[ServerSpec] = []
     if cfg.tls_enabled:
         specs.append(ServerSpec("Client API HTTPS", "app.client_app:app", cfg.tls_host, cfg.client_api_tls_port, True))
-    if cfg.client_api_http_enabled:
-        specs.append(ServerSpec("Client API HTTP (legacy)", "app.client_app:app", cfg.host, cfg.client_api_port, False))
     specs.append(ServerSpec("Dashboard HTTP", "app.main:app", cfg.host, cfg.http_port, False))
     if cfg.tls_enabled:
         specs.append(ServerSpec("Dashboard HTTPS", "app.main:app", cfg.tls_host, cfg.tls_port, True))
-    if not any(s.app == "app.client_app:app" for s in specs):
+    # The legacy HTTP API (7771) is started/stopped at runtime by app.legacy_http.
+    if not cfg.tls_enabled and not cfg.client_api_http_enabled:
         raise RuntimeError(
             "No client API listener configured: enable TLS (NETLOOM_TLS_ENABLED=true, "
             "recommended) or the legacy HTTP API (NETLOOM_CLIENT_API_HTTP_ENABLED=true)."
         )
     return specs
+
+
+def legacy_http_wanted(cfg: Settings, db_flag: bool) -> bool:
+    """7771 is on if forced by NETLOOM_CLIENT_API_HTTP_ENABLED or switched on in Ajustes."""
+    return bool(cfg.client_api_http_enabled or db_flag)
+
+
+def _db_legacy_flag() -> bool:
+    try:
+        from app.database import SessionLocal
+        from app.models.server_config import ServerConfig
+
+        db = SessionLocal()
+        try:
+            row = db.query(ServerConfig).first()
+            return bool(row and row.api_http_enabled)
+        finally:
+            db.close()
+    except Exception:  # noqa: BLE001 — never block startup on this
+        return False
 
 
 def ensure_tls_material(cfg: Settings) -> None:
@@ -104,7 +123,12 @@ def main() -> None:
         print(f"==> Starting {spec.name} on {scheme}://{spec.host}:{spec.port}")
         servers.append(uvicorn.Server(config))
 
-    if not settings.client_api_http_enabled:
+    from app.legacy_http import listener
+
+    listener.configure(settings.host, settings.client_api_port)
+    if legacy_http_wanted(settings, _db_legacy_flag()):
+        listener.set_enabled(True)
+    else:
         print(f"==> Legacy client API HTTP port {settings.client_api_port} is disabled")
 
     # Run all but the last server in background threads; the last one owns the main thread.

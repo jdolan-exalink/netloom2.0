@@ -28,7 +28,7 @@ class ServerConfig(Base):
     admin_port: Mapped[int] = mapped_column(Integer, nullable=False, default=7777)
     api_http_port: Mapped[int] = mapped_column(Integer, nullable=False, default=7771)
     api_https_port: Mapped[int] = mapped_column(Integer, nullable=False, default=7772)
-    api_http_enabled: Mapped[bool] = mapped_column(nullable=False, default=True)
+    api_http_enabled: Mapped[bool] = mapped_column(nullable=False, default=False)  # legacy 7771, insecure
     vpn_domain: Mapped[str | None] = mapped_column(String, nullable=True)
     # Active Directory Configuration
     ad_enabled: Mapped[bool] = mapped_column(nullable=False, default=False)

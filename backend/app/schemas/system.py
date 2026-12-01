@@ -18,7 +18,7 @@ class ServerConfigResponse(BaseModel):
     admin_port: int = 7777
     api_http_port: int = 7771
     api_https_port: int = 7772
-    api_http_enabled: bool = True
+    api_http_enabled: bool = False
     vpn_domain: str | None = None
 
     model_config = {"from_attributes": True}

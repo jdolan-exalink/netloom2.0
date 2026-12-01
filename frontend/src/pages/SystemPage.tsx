@@ -6,6 +6,7 @@ import { speedTestApi } from "@/api/speedtest";
 import { groupsApi } from "@/api/networks";
 import { authApi } from "@/api/auth";
 import { ThemePicker } from "@/components/ui/theme-picker";
+import { LegacyHttpSwitch } from "@/pages/settings/LegacyHttpSwitch";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1593,7 +1594,7 @@ export function SystemPage() {
               {/* API HTTP Port */}
               <div>
                 <label className="block text-xs font-semibold text-on-surface-variant uppercase tracking-wider mb-2">
-                  API HTTP Port
+                  Puerto API HTTP (sin cifrar)
                 </label>
                 <Input
                   {...regCfg("api_http_port")}
@@ -1602,32 +1603,17 @@ export function SystemPage() {
                 />
               </div>
 
-              {/* API HTTP Enabled */}
-              <div className="flex items-center gap-3">
-                <label className="text-xs font-semibold text-on-surface-variant uppercase tracking-wider">
-                  Enable HTTP API
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setCfgValue("api_http_enabled", !watchCfg("api_http_enabled"))}
-                  className={cn(
-                    "relative inline-flex h-6 w-11 items-center rounded-full transition-colors",
-                    watchCfg("api_http_enabled") ? "bg-primary" : "bg-surface-2"
-                  )}
-                >
-                  <span
-                    className={cn(
-                      "inline-block h-4 w-4 transform rounded-full bg-white transition-transform",
-                      watchCfg("api_http_enabled") ? "translate-x-6" : "translate-x-1"
-                    )}
-                  />
-                </button>
-              </div>
+              {/* Legacy HTTP client API (7771): insecure, confirmed before enabling */}
+              <LegacyHttpSwitch
+                value={!!watchCfg("api_http_enabled")}
+                port={Number(watchCfg("api_http_port")) || 7771}
+                onChange={(v) => setCfgValue("api_http_enabled", v, { shouldDirty: true })}
+              />
 
               {/* API HTTPS Port */}
               <div>
                 <label className="block text-xs font-semibold text-on-surface-variant uppercase tracking-wider mb-2">
-                  API HTTPS Port
+                  Puerto API HTTPS
                 </label>
                 <Input
                   {...regCfg("api_https_port")}

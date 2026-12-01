@@ -95,18 +95,34 @@ def get_server_config(
 def update_server_config(
     body: ServerConfigUpdate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    user: User = Depends(require_password_changed),
 ):
     cfg = db.query(ServerConfig).first()
     if not cfg:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Server not initialised")
 
     update_data = body.model_dump(exclude_none=True)
+    legacy_before = cfg.api_http_enabled
     for key, value in update_data.items():
         setattr(cfg, key, value)
 
     db.commit()
     db.refresh(cfg)
+
+    if cfg.api_http_enabled != legacy_before:
+        from app.config import settings as app_settings
+        from app.legacy_http import listener
+        from app.services import audit_service
+
+        listener.set_enabled(cfg.api_http_enabled or app_settings.client_api_http_enabled)
+        audit_service.log(
+            db,
+            "security.legacy_http_api_enabled" if cfg.api_http_enabled else "security.legacy_http_api_disabled",
+            user_id=user.id,
+            target_type="server_config",
+            target_id=cfg.id,
+            details={"port": app_settings.client_api_port, "insecure": True},
+        )
 
     wg_service.apply_config(db)
 
