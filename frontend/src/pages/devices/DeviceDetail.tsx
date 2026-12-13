@@ -6,6 +6,7 @@ import { peersApi } from "@/api/peers";
 import { syncApi } from "@/api/sync";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { DeviceConnection } from "./DeviceConnection";
 import { deviceState, formatAgo, type Presence } from "@/lib/deviceState";
 import { cn } from "@/lib/utils";
 import { CHANNEL_LABEL, STATE_LABEL, STATE_VARIANT, VENDOR_LABEL } from "@/pages/sync/labels";
@@ -234,6 +235,8 @@ export function DeviceDetail({ peer, groups, now, onAction, embedded }: Props) {
               )}
             </div>
           </div>
+
+          <DeviceConnection peer={peer} />
 
           <div>
             <h3 className="text-sm font-bold text-on-surface">{t("devices.detail.reach")}</h3>

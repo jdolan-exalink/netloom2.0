@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Outlet, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
@@ -8,6 +9,7 @@ import { ContextPanel } from "./ContextPanel";
 import { NavRail } from "./NavRail";
 import { normalizePath, routeForPath, sectionForPath } from "./nav";
 import { UserMenu } from "./UserMenu";
+import { CommandPalette } from "./CommandPalette";
 
 const COLLAPSE_KEY = "netloom.contextCollapsed";
 
@@ -53,6 +55,7 @@ export function AppShell() {
         {t("common.skipToContent")}
       </a>
 
+      <CommandPalette />
       {!phone && <NavRail active={section} />}
       {!phone && hasContext && (
         <ContextPanel section={section} pathname={path} variant="sidebar" collapsed={collapsed} onToggle={toggle} />
@@ -66,7 +69,15 @@ export function AppShell() {
           phone ? "px-4 pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom))]" : "m-3 rounded-m3-2xl px-8 pt-6 pb-8",
         )}
       >
-        <div className="mb-4 flex justify-end">
+        <div className="mb-4 flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new Event("netloom:palette"))}
+            className="flex min-h-11 items-center gap-2 rounded-full border border-outline-variant px-4 text-sm text-on-surface-variant hover:bg-surface-2"
+          >
+            <Search className="size-4" aria-hidden />
+            <span className={cn(phone && "sr-only")}>{t("palette.open")}</span>
+          </button>
           <UserMenu />
         </div>
         {phone && hasContext && <ContextPanel section={section} pathname={path} variant="pills" />}

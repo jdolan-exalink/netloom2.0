@@ -441,6 +441,42 @@
       "revoke": "Revocar",
       "revokeTitle": "¿Revocar la clave «{{name}}»?",
       "revokeBody": "Ningún equipo nuevo va a poder darse de alta con ella. Los equipos que ya entraron siguen conectados."
+    },
+    "connection": {
+      "title": "Conexión",
+      "endpoint": "Endpoint público",
+      "received": "Recibido",
+      "sent": "Enviado",
+      "paths": "Caminos mesh",
+      "noPaths": "Sin enlaces mesh activos: todo su tráfico pasa por el hub.",
+      "direct": "Directo",
+      "relayed": "Por el hub"
+    },
+    "cardsLabel": "Lista de equipos",
+    "bulk": {
+      "label": "Acciones sobre la selección",
+      "count_one": "{{count}} seleccionado",
+      "count_other": "{{count}} seleccionados",
+      "select": "Seleccionar {{name}}",
+      "selectAll": "Seleccionar todos los de esta página",
+      "enable": "Habilitar",
+      "disable": "Deshabilitar",
+      "delete": "Eliminar",
+      "clear": "Quitar selección",
+      "disableTitle_one": "¿Deshabilitar {{count}} equipo?",
+      "disableTitle_other": "¿Deshabilitar {{count}} equipos?",
+      "disableBody": "Sus túneles se cortan al instante. No se borra nada: podés volver a habilitarlos.",
+      "deleteTitle_one": "¿Eliminar {{count}} equipo?",
+      "deleteTitle_other": "¿Eliminar {{count}} equipos?",
+      "deleteBody": "Se revocan sus claves y dejan de poder conectarse. No se puede deshacer.",
+      "failed_one": "{{count}} equipo no se pudo actualizar.",
+      "failed_other": "{{count}} equipos no se pudieron actualizar."
+    },
+    "pager": {
+      "label": "Páginas de equipos",
+      "range": "{{from}}–{{to}} de {{total}}",
+      "prev": "Anterior",
+      "next": "Siguiente"
     }
   },
   "map": {
@@ -558,6 +594,21 @@
       "direct": "Acceso directo del equipo",
       "ip_rule": "Regla de recurso (IP)",
       "policy": "Regla entre grupos"
+    }
+  },
+  "palette": {
+    "title": "Buscar en NetLoom",
+    "placeholder": "Buscar páginas, equipos, personas o redes…",
+    "results": "Resultados",
+    "empty": "Nada coincide.",
+    "hint": "↑↓ para moverte · Enter para abrir · Esc para cerrar · Ctrl K en cualquier pantalla",
+    "person": "Persona",
+    "open": "Buscar (Ctrl K)",
+    "kind": {
+      "page": "Página",
+      "device": "Equipo",
+      "person": "Persona",
+      "network": "Red"
     }
   }
 }

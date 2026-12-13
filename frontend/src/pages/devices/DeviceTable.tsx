@@ -16,6 +16,7 @@ import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/contexts/AuthContext";
 import { deviceState, formatAgo, type ConfigState, type Presence } from "@/lib/deviceState";
 import { cn, formatBytes } from "@/lib/utils";
+import { PHONE_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
 import type { PeerGroup } from "@/types/network";
 import type { Peer, PeerStatus } from "@/types/peer";
 import type { SyncItem } from "@/api/sync";
@@ -57,6 +58,9 @@ interface Props {
   onSelect: (id: number) => void;
   onAction: (peer: Peer, action: RowAction) => void;
   now: number;
+  /** Bulk selection (checkboxes). System peers can't be selected. */
+  checked?: Set<number>;
+  onCheck?: (ids: number[], on: boolean) => void;
 }
 
 function IconButton({
@@ -196,8 +200,57 @@ function RoutesCell({ item }: { item: SyncItem | undefined }) {
   );
 }
 
-export function DeviceTable({ peers, groups, statuses, syncItems, selectedId, onSelect, onAction, now }: Props) {
+export function DeviceTable({ peers, groups, statuses, syncItems, selectedId, onSelect, onAction, now, checked, onCheck }: Props) {
   const { t } = useTranslation();
+  const phone = useMediaQuery(PHONE_QUERY);
+  const selectable = peers.filter((p) => !p.is_system).map((p) => p.id);
+  const allOn = !!checked && selectable.length > 0 && selectable.every((id) => checked.has(id));
+  const someOn = !!checked && selectable.some((id) => checked.has(id));
+  const box = "size-5 cursor-pointer accent-[var(--md-primary)]";
+
+  if (phone) {
+    // Phones: one card per device instead of a 1,100px-wide table.
+    return (
+      <ul className="flex flex-col divide-y divide-surface-2" aria-label={t("devices.cardsLabel")}>
+        {peers.map((p) => {
+          const s = deviceState(p, now);
+          return (
+            <li key={p.id} className="flex items-center gap-3 px-4 py-3">
+              {onCheck && !p.is_system && (
+                <input
+                  type="checkbox"
+                  className={box}
+                  checked={!!checked?.has(p.id)}
+                  onChange={(e) => onCheck([p.id], e.target.checked)}
+                  aria-label={t("devices.bulk.select", { name: p.name })}
+                />
+              )}
+              <button
+                type="button"
+                onClick={() => onSelect(p.id)}
+                className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left"
+              >
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-m3-md bg-surface-2 text-on-surface-variant">
+                  <DeviceIcon peer={p} className="size-5" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate font-semibold text-on-surface">{p.name}</span>
+                  <span className="block truncate font-mono text-xs text-on-surface-variant">
+                    {p.assigned_ip.split("/")[0]} · {t(`devices.tunnelState.${s.tunnel}`)}
+                  </span>
+                </span>
+              </button>
+              <Switch
+                checked={p.is_enabled}
+                onCheckedChange={() => onAction(p, "toggle")}
+                aria-label={`${p.is_enabled ? t("devices.detail.disable") : t("devices.detail.enable")} ${p.name}`}
+              />
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
   const groupName = new Map(groups.map((g) => [g.id, g.name]));
   const statusById = new Map(statuses.map((s) => [s.id, s]));
   const syncByPeer = new Map(syncItems.map((s) => [s.peer_id, s]));
@@ -208,7 +261,21 @@ export function DeviceTable({ peers, groups, statuses, syncItems, selectedId, on
       <table className="w-full min-w-[1120px] border-collapse text-sm">
         <thead>
           <tr className="border-b border-outline-variant">
-            <th scope="col" className={cn(th, "pl-5")}>{t("devices.col.device")}</th>
+            {onCheck && (
+              <th scope="col" className="w-10 pl-5">
+                <input
+                  type="checkbox"
+                  className={box}
+                  checked={allOn}
+                  ref={(el) => {
+                    if (el) el.indeterminate = someOn && !allOn;
+                  }}
+                  onChange={(e) => onCheck(selectable, e.target.checked)}
+                  aria-label={t("devices.bulk.selectAll")}
+                />
+              </th>
+            )}
+            <th scope="col" className={cn(th, onCheck ? "pl-2" : "pl-5")}>{t("devices.col.device")}</th>
             <th scope="col" className={th}>{t("devices.col.ip")}</th>
             <th scope="col" className={th}>{t("devices.col.network")}</th>
             <th scope="col" className={th}>{t("devices.col.groups")}</th>
@@ -236,8 +303,21 @@ export function DeviceTable({ peers, groups, statuses, syncItems, selectedId, on
                   active ? "bg-surface-2 shadow-[inset_3px_0_0_var(--md-primary)]" : "hover:bg-surface-2/60",
                 )}
               >
+                {onCheck && (
+                  <td className="w-10 pl-5">
+                    {!p.is_system && (
+                      <input
+                        type="checkbox"
+                        className={box}
+                        checked={!!checked?.has(p.id)}
+                        onChange={(e) => onCheck([p.id], e.target.checked)}
+                        aria-label={t("devices.bulk.select", { name: p.name })}
+                      />
+                    )}
+                  </td>
+                )}
                 {/* ── Equipo ── */}
-                <td className="py-2.5 pr-3 pl-5">
+                <td className={cn("py-2.5 pr-3", onCheck ? "pl-2" : "pl-5")}>
                   <div className="flex items-center gap-3">
                     <button
                       type="button"

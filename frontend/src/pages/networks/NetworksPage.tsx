@@ -54,7 +54,8 @@ function errorText(error: unknown) {
 export function NetworksPage() {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const [search, setSearch] = useState("");
+  // `?q=` comes from the Ctrl K palette.
+  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
   const [filter, setFilter] = useState<NetworkFilter>("all");
   const [selected, setSelected] = useState<Network | null>(null);
   const [detailTab, setDetailTab] = useState<NetworkDetailTab>("summary");

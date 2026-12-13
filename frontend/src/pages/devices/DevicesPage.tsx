@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, Plus, Server, User } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { groupsApi } from "@/api/networks";
 import { peersApi } from "@/api/peers";
 import { dashboardApi } from "@/api/dashboard";
@@ -25,12 +25,25 @@ import { StatusDialog } from "./StatusDialog";
 
 type DeviceDialog = "config" | "edit" | "status" | "resetPassword" | "sync" | null;
 type ConfirmKind = "delete" | "regen" | "disable";
+const PAGE_SIZE = 50;
 
+/** A clock for "hace 3 min" labels. Stops while the tab is hidden and catches up when it shows again. */
 function useNow(intervalMs = 15_000): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), intervalMs);
-    return () => clearInterval(id);
+    let id: ReturnType<typeof setInterval> | undefined;
+    const start = () => {
+      setNow(Date.now());
+      id = setInterval(() => setNow(Date.now()), intervalMs);
+    };
+    const stop = () => clearInterval(id);
+    const onVisibility = () => (document.hidden ? stop() : start());
+    if (!document.hidden) start();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [intervalMs]);
   return now;
 }
@@ -42,11 +55,15 @@ export function DevicesPage() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<DeviceFilter>("all");
   const [params] = useSearchParams();
-  // `?id=` comes from the map's "Ver en Equipos" link.
-  const [selectedId, setSelectedId] = useState<number | null>(() => {
-    const id = Number(params.get("id"));
+  const navigate = useNavigate();
+  const { id: routeId } = useParams();
+  // The open device lives in the URL (/peers/12): it can be shared and Back closes it.
+  // `?id=` is the older link from the map; it still works.
+  const selectedId = (() => {
+    const id = Number(routeId ?? params.get("id"));
     return Number.isInteger(id) && id > 0 ? id : null;
-  });
+  })();
+  const setSelectedId = (id: number | null) => navigate(id === null ? "/peers" : `/peers/${id}`);
   const [dialog, setDialog] = useState<DeviceDialog>(null);
   const [dialogPeer, setDialogPeer] = useState<Peer | null>(null);
   const [actionError, setActionError] = useState("");
@@ -104,6 +121,40 @@ export function DevicesPage() {
 
   const shown = filterDevices(peers, query, filter, now);
   const all = listableDevices(peers);
+
+  // Pagination: 50 rows per page; back to page 1 when the filter changes.
+  const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
+  const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [query, filter]);
+  const current = Math.min(page, pages);
+  const pageRows = shown.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+
+  // Bulk selection: ids of devices that still exist.
+  const [checked, setChecked] = useState<Set<number>>(new Set());
+  const onCheck = (ids: number[], on: boolean) =>
+    setChecked((prev) => {
+      const next = new Set(prev);
+      ids.forEach((id) => (on ? next.add(id) : next.delete(id)));
+      return next;
+    });
+  const picked = peers.filter((p) => checked.has(p.id));
+  const [bulk, setBulk] = useState<"enable" | "disable" | "delete" | null>(null);
+  const runBulk = useMutation({
+    mutationFn: async (kind: "enable" | "disable" | "delete") => {
+      const targets = picked.filter((p) => (kind === "enable" ? !p.is_enabled : kind === "disable" ? p.is_enabled : true));
+      const results = await Promise.allSettled(
+        targets.map((p) => (kind === "delete" ? peersApi.revoke(p.id) : peersApi.toggle(p.id))),
+      );
+      const failed = results.filter((r) => r.status === "rejected").length;
+      if (failed) throw new Error(t("devices.bulk.failed", { count: failed }));
+    },
+    onSettled: (_d, err) => {
+      setBulk(null);
+      setChecked(new Set());
+      setActionError(err ? errorText(err) : "");
+      refresh();
+    },
+  });
   const selected = peers.find((p) => p.id === selectedId) ?? null;
   const closeWizard = () => {
     setWizard(null);
@@ -256,7 +307,9 @@ export function DevicesPage() {
           <EmptyState message={all.length === 0 ? t("devices.emptyAll") : t("devices.empty")} />
         ) : (
           <DeviceTable
-            peers={shown}
+            peers={pageRows}
+            checked={checked}
+            onCheck={onCheck}
             groups={groups}
             statuses={peersStatus}
             syncItems={syncItems}
@@ -266,7 +319,67 @@ export function DevicesPage() {
             now={now}
           />
         )}
+        {pages > 1 && (
+          <nav aria-label={t("devices.pager.label")} className="flex items-center justify-between gap-3 border-t border-outline-variant px-5 py-3 text-sm">
+            <span className="text-on-surface-variant">
+              {t("devices.pager.range", {
+                from: (current - 1) * PAGE_SIZE + 1,
+                to: Math.min(current * PAGE_SIZE, shown.length),
+                total: shown.length,
+              })}
+            </span>
+            <span className="flex gap-2">
+              <button type="button" disabled={current === 1} onClick={() => setPage(current - 1)} className="min-h-11 rounded-full border border-outline px-4 font-semibold text-on-surface disabled:opacity-40">
+                {t("devices.pager.prev")}
+              </button>
+              <button type="button" disabled={current === pages} onClick={() => setPage(current + 1)} className="min-h-11 rounded-full border border-outline px-4 font-semibold text-on-surface disabled:opacity-40">
+                {t("devices.pager.next")}
+              </button>
+            </span>
+          </nav>
+        )}
       </section>
+
+      {picked.length > 0 && (
+        <div
+          role="region"
+          aria-label={t("devices.bulk.label")}
+          className="sticky bottom-4 z-20 mx-auto flex flex-wrap items-center gap-2 rounded-full border border-outline-variant bg-surface-1 px-4 py-2 shadow-2xl"
+        >
+          <span className="px-2 text-sm font-bold text-on-surface">{t("devices.bulk.count", { count: picked.length })}</span>
+          <button type="button" onClick={() => runBulk.mutate("enable")} disabled={runBulk.isPending} className="min-h-11 rounded-full border border-outline px-4 text-sm font-semibold text-on-surface hover:bg-surface-2">
+            {t("devices.bulk.enable")}
+          </button>
+          <button type="button" onClick={() => setBulk("disable")} className="min-h-11 rounded-full border border-outline px-4 text-sm font-semibold text-on-surface hover:bg-surface-2">
+            {t("devices.bulk.disable")}
+          </button>
+          <button type="button" onClick={() => setBulk("delete")} className="min-h-11 rounded-full border border-danger/50 px-4 text-sm font-semibold text-danger hover:bg-danger/10">
+            {t("devices.bulk.delete")}
+          </button>
+          <button type="button" onClick={() => setChecked(new Set())} className="min-h-11 rounded-full px-4 text-sm font-semibold text-on-surface-variant hover:bg-surface-2">
+            {t("devices.bulk.clear")}
+          </button>
+        </div>
+      )}
+
+      {bulk && (
+        <ConfirmDialog
+          open
+          danger
+          busy={runBulk.isPending}
+          title={t(`devices.bulk.${bulk}Title`, { count: picked.length })}
+          body={t(`devices.bulk.${bulk}Body`)}
+          action={t(`devices.bulk.${bulk}`)}
+          onCancel={() => setBulk(null)}
+          onConfirm={() => runBulk.mutate(bulk)}
+        >
+          <ul className="max-h-40 overflow-y-auto rounded-m3-md bg-surface-2 px-4 py-2 text-xs text-on-surface-variant">
+            {picked.map((p) => (
+              <li key={p.id}>{p.name}</li>
+            ))}
+          </ul>
+        </ConfirmDialog>
+      )}
 
       {selected && (
         <Dialog open onOpenChange={(v) => { if (!v) setSelectedId(null); }}>

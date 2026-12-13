@@ -75,6 +75,7 @@ export default function App() {
             >
               <Route path="/" element={<MapPage />} />
               <Route path="/peers" element={<DevicesPage />} />
+              <Route path="/peers/:id" element={<DevicesPage />} />
               <Route path="/networks" element={<NetworksPage />} />
               <Route path="/routes" element={<RoutesPage />} />
               <Route path="/sync" element={<SyncPage />} />
