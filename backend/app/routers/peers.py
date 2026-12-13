@@ -2,9 +2,12 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 import hashlib
+import json
+import re
 
 from app.database import get_db
 from app.dependencies import require_password_changed, require_admin
+from app.models.network import Network
 from app.models.user import User
 from app.schemas.peer import (
     BranchOfficeCreate,
@@ -42,24 +45,15 @@ def list_peers(
     db: Session = Depends(get_db),
     _: User = Depends(require_password_changed),
 ):
-    from app.models.server_config import ServerConfig
     from app.services.wg_service import get_peer_statuses
 
     peers = peer_service.list_peers(db, peer_type=peer_type)
     wg_statuses = get_peer_statuses()
-    server_cfg = db.query(ServerConfig).first()
-    config_changed_at = server_cfg.last_config_changed_at if server_cfg else None
 
     result = []
     for p in peers:
         wg = wg_statuses.get(p.public_key)
-        if p.last_config_hash is None:
-            sync = "red"
-        elif config_changed_at and p.last_config_downloaded_at and config_changed_at > p.last_config_downloaded_at:
-            sync = "yellow"
-        else:
-            sync = "green"
-        result.append(PeerResponse.from_orm_peer(p, db=db, wg_status=wg, sync_status=sync))
+        result.append(PeerResponse.from_orm_peer(p, db=db, wg_status=wg))
     return result
 
 
@@ -69,7 +63,6 @@ def get_peer(
     db: Session = Depends(get_db),
     _: User = Depends(require_password_changed),
 ):
-    from app.models.server_config import ServerConfig
     from app.services.wg_service import get_peer_statuses
 
     peer = peer_service.get_peer(db, peer_id)
@@ -78,17 +71,8 @@ def get_peer(
 
     wg_statuses = get_peer_statuses()
     wg = wg_statuses.get(peer.public_key)
-    server_cfg = db.query(ServerConfig).first()
-    config_changed_at = server_cfg.last_config_changed_at if server_cfg else None
 
-    if peer.last_config_hash is None:
-        sync = "red"
-    elif config_changed_at and peer.last_config_downloaded_at and config_changed_at > peer.last_config_downloaded_at:
-        sync = "yellow"
-    else:
-        sync = "green"
-
-    return PeerResponse.from_orm_peer(peer, db=db, wg_status=wg, sync_status=sync)
+    return PeerResponse.from_orm_peer(peer, db=db, wg_status=wg)
 
 
 @router.post("/roadwarrior", response_model=PeerResponse, status_code=status.HTTP_201_CREATED)
@@ -97,11 +81,17 @@ def create_roadwarrior(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_password_changed),
 ):
+    if body.username and not current_user.is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Solo un administrador puede crear o vincular usuarios",
+        )
     try:
         peer = peer_service.create_roadwarrior(db, body, created_by=current_user.id)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-    audit_log(db, "peer.create", user_id=current_user.id, target_type="peer", target_id=peer.id, details={"name": peer.name, "type": "roadwarrior"})
+    audit_log(db, "peer.create", user_id=current_user.id, target_type="peer", target_id=peer.id,
+              details={"name": peer.name, "type": "roadwarrior", "owner": peer.user.username if peer.user else None})
     return PeerResponse.from_orm_peer(peer, db=db)
 
 
@@ -124,8 +114,13 @@ def update_peer(
     peer_id: int,
     body: PeerUpdate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    current_user: User = Depends(require_password_changed),
 ):
+    if body.username and not current_user.is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Solo un administrador puede crear o vincular usuarios",
+        )
     peer = peer_service.get_peer(db, peer_id)
     if not peer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
@@ -166,6 +161,19 @@ def update_peer_groups(
 def _protect_system_peer(peer):
     if getattr(peer, 'is_system', False):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cannot modify the system peer")
+
+
+def _opnsense_nat_sources(db: Session, peer) -> list[str]:
+    """LANs of a site its router has to masquerade into the tunnel (router mode only)."""
+    subnets: set[str] = set()
+    networks = db.query(Network).filter(Network.peer_id == peer.id, Network.network_type == "lan").all()
+    subnets.update(n.subnet for n in networks if n.nat_enabled)
+    if peer.remote_subnets:
+        try:
+            subnets.update(json.loads(peer.remote_subnets))
+        except (TypeError, ValueError):
+            pass
+    return sorted(subnets)
 
 
 @router.delete("/{peer_id}")
@@ -270,6 +278,50 @@ def download_mikrotik_config(
     )
 
 
+@router.get("/{peer_id}/config/opnsense")
+def download_opnsense_config(
+    peer_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_password_changed),
+):
+    """Shell script for the router: a site runs it as a router, a client as a roadwarrior."""
+    peer = peer_service.get_peer(db, peer_id)
+    if not peer:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
+    _protect_system_peer(peer)
+
+    from app.models.router_target import RouterTarget
+    from app.services.routers import service as router_service
+    from app.services.routers.opnsense import build_script, build_shell_command
+    from app.services.routers.ssh_transport import RouterError
+
+    # Same interface name the SSH flow would use, so both never create two tunnels.
+    target = db.query(RouterTarget).filter(RouterTarget.peer_id == peer.id).first()
+    interface = target.interface_name if target else f"netloom-{peer.id}"
+    mode = "router" if peer.peer_type == "branch_office" else "roadwarrior"
+    try:
+        desired = router_service.desired_for_peer(db, peer, interface)
+    except RouterError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+
+    script = build_script(
+        desired, "apply", create=True, mode=mode,
+        nat_sources=_opnsense_nat_sources(db, peer) if mode == "router" else [],
+    )
+
+    from datetime import datetime, timezone
+    peer.last_config_downloaded_at = datetime.now(timezone.utc)
+    db.commit()
+
+    label = " ".join(peer.name.split())
+    slug = re.sub(r"[^A-Za-z0-9._-]+", "-", label).strip("-").lower() or "site"
+    return Response(
+        content=build_shell_command(script, label),
+        media_type="text/plain",
+        headers={"Content-Disposition": f'attachment; filename="{slug}-opnsense.sh"'},
+    )
+
+
 @router.get("/{peer_id}/qrcode")
 def get_qrcode(
     peer_id: int,
@@ -335,9 +387,9 @@ def get_sync_status(
 ):
     """
     Return sync status for a peer.
-    - green: config matches (no server changes since last download)
-    - yellow: config is outdated (server changed since last download)
-    - red: peer has never downloaded a config
+    - green: config matches (the client confirmed the current revision)
+    - yellow: pending — never downloaded, outdated, or awaiting confirmation
+    - red: reserved for real synchronization errors
     """
     from app.models.server_config import ServerConfig
     from app.services.wg_service import get_peer_statuses

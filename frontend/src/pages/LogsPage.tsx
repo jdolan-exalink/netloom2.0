@@ -29,17 +29,19 @@ import {
   Network,
   Router,
   Globe,
+  type LucideIcon,
 } from "lucide-react";
+import { cn } from "@/lib/utils";
 import type { ConnectionLog } from "@/types/connection-log";
 import type { Peer } from "@/types/peer";
 
 // ─── Severity config ──────────────────────────────────────────────────────────
 
 const severityConfig: Record<string, { icon: React.ReactNode; color: string; label: string }> = {
-  info:     { icon: <Info     className="h-4 w-4" />, color: "text-blue-400",   label: "Info"     },
-  warning:  { icon: <AlertTriangle className="h-4 w-4" />, color: "text-yellow-400", label: "Warning"  },
+  info:     { icon: <Info     className="h-4 w-4" />, color: "text-blue-400",   label: "Información" },
+  warning:  { icon: <AlertTriangle className="h-4 w-4" />, color: "text-yellow-400", label: "Aviso"  },
   error:    { icon: <AlertCircle   className="h-4 w-4" />, color: "text-orange-400", label: "Error"    },
-  critical: { icon: <XCircle       className="h-4 w-4" />, color: "text-red-400",    label: "Critical" },
+  critical: { icon: <XCircle       className="h-4 w-4" />, color: "text-red-400",    label: "Crítico" },
 };
 
 const eventTypeLabels: Record<string, string> = {
@@ -130,6 +132,20 @@ function LogRow({ log }: { log: ConnectionLog }) {
 
 // ─── Tab: Eventos de conexión ─────────────────────────────────────────────────
 
+function StatTile({ label, value, tone, icon: Icon }: { label: string; value: number; tone: string; icon: LucideIcon }) {
+  return (
+    <div className="flex items-center gap-3 rounded-m3-xl border border-outline-variant bg-surface-1 px-4 py-3">
+      <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-m3-md bg-surface-2", tone)}>
+        <Icon className="size-5" aria-hidden />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-[22px] font-extrabold leading-none text-on-surface">{value}</span>
+        <span className="mt-1.5 block truncate text-xs font-semibold text-on-surface-variant">{label}</span>
+      </span>
+    </div>
+  );
+}
+
 function ConnectionLogsTab() {
   const qc = useQueryClient();
   const [filterEventType, setFilterEventType] = useState<string>("all");
@@ -166,58 +182,12 @@ function ConnectionLogsTab() {
 
   return (
     <div className="space-y-4">
-      {/* Stats Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs text-on-surface-variant">Total Eventos</p>
-                <p className="text-2xl font-bold">{stats?.total_events ?? 0}</p>
-              </div>
-              <Activity className="h-8 w-8 text-on-surface-variant" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs text-on-surface-variant">Errores (24h)</p>
-                <p className="text-2xl font-bold text-danger">
-                  {stats?.events_by_severity?.error ?? 0}
-                </p>
-              </div>
-              <AlertCircle className="h-8 w-8 text-danger" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs text-on-surface-variant">Críticos</p>
-                <p className="text-2xl font-bold text-danger">
-                  {stats?.events_by_severity?.critical ?? 0}
-                </p>
-              </div>
-              <XCircle className="h-8 w-8 text-danger" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs text-on-surface-variant">Equipos con errores</p>
-                <p className="text-2xl font-bold text-orange-400">
-                  {stats?.peers_with_errors?.length ?? 0}
-                </p>
-              </div>
-              <AlertTriangle className="h-8 w-8 text-orange-400" />
-            </div>
-          </CardContent>
-        </Card>
+      {/* Stats */}
+      <div role="group" aria-label="Resumen de eventos" className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <StatTile label="Total de eventos" value={stats?.total_events ?? 0} tone="text-on-surface" icon={Activity} />
+        <StatTile label="Errores (24 h)" value={stats?.events_by_severity?.error ?? 0} tone="text-danger" icon={AlertCircle} />
+        <StatTile label="Críticos" value={stats?.events_by_severity?.critical ?? 0} tone="text-danger" icon={XCircle} />
+        <StatTile label="Equipos con errores" value={stats?.peers_with_errors?.length ?? 0} tone="text-warning" icon={AlertTriangle} />
       </div>
 
       {/* Peers with Errors */}
@@ -233,7 +203,7 @@ function ConnectionLogsTab() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b bg-surface-2/40">
-                  <th className="text-left px-4 py-2 font-medium">Peer</th>
+                  <th className="text-left px-4 py-2 font-medium">Equipo</th>
                   <th className="text-left px-4 py-2 font-medium">Errores</th>
                   <th className="text-left px-4 py-2 font-medium">Último error</th>
                   <th className="text-left px-4 py-2 font-medium">Mensaje</th>
@@ -321,17 +291,17 @@ function ConnectionLogsTab() {
             <thead>
               <tr className="border-b bg-surface-2/40">
                 <th className="w-8 px-4 py-2" />
-                <th className="text-left px-4 py-2 font-medium">Timestamp</th>
+                <th className="text-left px-4 py-2 font-medium">Fecha</th>
                 <th className="text-left px-4 py-2 font-medium">Evento</th>
                 <th className="text-left px-4 py-2 font-medium">Severidad</th>
-                <th className="text-left px-4 py-2 font-medium">Peer</th>
+                <th className="text-left px-4 py-2 font-medium">Equipo</th>
                 <th className="text-left px-4 py-2 font-medium">Mensaje</th>
                 <th className="text-left px-4 py-2 font-medium">Duración</th>
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
-                <tr><td colSpan={7} className="px-4 py-8 text-center text-on-surface-variant">Cargando...</td></tr>
+                <tr><td colSpan={7} className="px-4 py-8 text-center text-on-surface-variant">Cargando…</td></tr>
               ) : logs.length === 0 ? (
                 <tr><td colSpan={7} className="px-4 py-8 text-center text-on-surface-variant">Sin logs aún</td></tr>
               ) : (
@@ -513,7 +483,7 @@ function BranchOfficeRoutesTab() {
         </CardHeader>
         <CardContent className="p-0">
           {isLoading ? (
-            <p className="px-6 py-8 text-center text-sm text-on-surface-variant">Cargando...</p>
+            <p className="px-6 py-8 text-center text-sm text-on-surface-variant">Cargando…</p>
           ) : branchPeers.length === 0 ? (
             <p className="px-6 py-8 text-center text-sm text-on-surface-variant">
               No hay branch offices con subredes configuradas
@@ -643,7 +613,7 @@ export function LogsPage() {
           </TabsTrigger>
           <TabsTrigger value="firewall" className="flex items-center gap-1.5">
             <Shield className="h-3.5 w-3.5" />
-            Firewall &amp; Políticas
+            Firewall y políticas
           </TabsTrigger>
           <TabsTrigger value="routes" className="flex items-center gap-1.5">
             <Network className="h-3.5 w-3.5" />

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, RefreshCw, Router, Server, Settings2, Smartphone, UploadCloud } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Copy, RefreshCw, Router, Server, Settings2, Smartphone, UploadCloud } from "lucide-react";
 import { syncApi, type RouterResult, type RouterTarget, type SyncItem, type SyncState } from "@/api/sync";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,23 +9,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { RouterDialog } from "./RouterDialog";
 import { errorText } from "./errors";
-
-const STATE_LABEL: Record<SyncState, string> = {
-  in_sync: "Al día",
-  outdated: "Desactualizado",
-  never: "Sin configurar",
-  error: "Error",
-  disabled: "Deshabilitado",
-};
-const STATE_VARIANT: Record<SyncState, "success" | "warning" | "outline" | "destructive" | "secondary"> = {
-  in_sync: "success",
-  outdated: "warning",
-  never: "outline",
-  error: "destructive",
-  disabled: "secondary",
-};
-const CHANNEL_LABEL = { router_ssh: "Router por SSH", app: "App NetLoom", manual: "Manual" } as const;
-const VENDOR_LABEL = { mikrotik: "MikroTik", opnsense: "OPNsense" } as const;
+import { CHANNEL_LABEL, STATE_LABEL, STATE_VARIANT, VENDOR_LABEL } from "./labels";
+import { copyText } from "@/lib/clipboard";
 
 type Filter = "all" | "pending" | "routers" | "clients";
 
@@ -33,6 +18,28 @@ interface Pending {
   router: RouterTarget;
   mode: "sync" | "deploy";
   preview?: RouterResult;
+}
+
+/** Copies the command list so it can be pasted into the router by hand. */
+function CopyCommands({ commands }: { commands: string[] }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    const ok = await copyText(commands.join("\n"));
+    if (!ok) return;
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      onClick={() => void copy()}
+      aria-label={copied ? "Comandos copiados" : "Copiar comandos"}
+    >
+      {copied ? <CheckCircle2 className="mr-1.5 size-3.5" aria-hidden /> : <Copy className="mr-1.5 size-3.5" aria-hidden />}
+      {copied ? "Copiado" : "Copiar"}
+    </Button>
+  );
 }
 
 export function SyncPage() {
@@ -193,7 +200,13 @@ export function SyncPage() {
             </DialogDescription>
           </DialogHeader>
           {!!pending?.preview?.commands?.length && (
-            <pre className="max-h-72 overflow-auto rounded-md bg-surface-2 p-3 font-mono text-xs whitespace-pre-wrap">{pending.preview.commands.join("\n")}</pre>
+            <div className="overflow-hidden rounded-md border border-outline-variant bg-surface-2">
+              <div className="flex items-center justify-between gap-2 border-b border-outline-variant px-2 py-0.5">
+                <span className="pl-1 text-[11px] font-bold uppercase tracking-wide text-muted-fg">Comandos</span>
+                <CopyCommands commands={pending.preview.commands} />
+              </div>
+              <pre className="max-h-72 overflow-auto p-3 font-mono text-xs whitespace-pre-wrap">{pending.preview.commands.join("\n")}</pre>
+            </div>
           )}
           {pending?.preview?.warnings?.map((w) => <p key={w} className="flex gap-2 text-sm text-amber-600"><AlertTriangle className="h-4 w-4 shrink-0" />{w}</p>)}
           <DialogFooter>
@@ -250,8 +263,13 @@ function ResultPanel({ name, result, onClose }: { name: string; result: RouterRe
       {result.identity && <p className="text-on-surface-variant">Equipo: {result.identity}{result.host_key_fingerprint ? ` · huella ${result.host_key_fingerprint}` : ""}</p>}
       {!!result.differences?.length && !result.ok && <ul className="list-disc pl-5">{result.differences.map((d) => <li key={d}>{d}</li>)}</ul>}
       {!!result.commands?.length && (
-        <details><summary className="cursor-pointer text-on-surface-variant">{result.commands.length} cambios aplicados</summary>
-          <pre className="mt-2 overflow-auto rounded-md bg-surface-2 p-2 font-mono text-xs whitespace-pre-wrap">{result.commands.join("\n")}</pre></details>
+        <details>
+          <summary className="cursor-pointer text-on-surface-variant">{result.commands.length} cambios aplicados</summary>
+          <div className="mt-2 flex justify-end">
+            <CopyCommands commands={result.commands} />
+          </div>
+          <pre className="overflow-auto rounded-md bg-surface-2 p-2 font-mono text-xs whitespace-pre-wrap">{result.commands.join("\n")}</pre>
+        </details>
       )}
       {[...(result.warnings ?? []), ...(result.notes ?? [])].map((n) => <p key={n} className="text-xs text-amber-600">{n}</p>)}
     </div>

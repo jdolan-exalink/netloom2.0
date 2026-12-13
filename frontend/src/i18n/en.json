@@ -5,7 +5,7 @@
     "devices": "Devices",
     "sites": "Sites",
     "people": "People",
-    "access": "Access",
+    "access": "Firewall",
     "activity": "Activity",
     "settings": "Settings",
     "sub": {
@@ -14,7 +14,7 @@
       "networks": "Site networks",
       "routes": "Routes",
       "sync": "Sync",
-      "users": "Users",
+      "users": "People",
       "groups": "Groups",
       "policies": "Rules",
       "ipGroups": "Resources",
@@ -31,8 +31,8 @@
       "sync": "Who has the current configuration: devices, apps and MikroTik / OPNsense routers managed over SSH.",
       "users": "People who use NetLoom: sign-in, groups and assigned networks.",
       "groups": "Groups of devices and people. Access is defined per group.",
-      "policies": "Rules between groups and towards resources (single IPs), in evaluation order.",
-      "ipGroups": "Resources: lists of single IPs (servers, printers) usable in rules.",
+      "policies": "Rules between groups and towards resources (IPs/CIDRs and ports), in evaluation order.",
+      "ipGroups": "Resources: lists of IPs or subnets, with optional ports, used as a rule destination.",
       "logs": "Connections, disconnections and changes: what happened and when.",
       "system": "Server, security, Active Directory, backups and system status.",
       "dashboard": "",
@@ -43,6 +43,8 @@
   "user": {
     "menu": "User menu",
     "admin": "Administrator",
+    "member": "User",
+    "account": "My account",
     "theme": "Theme",
     "language": "Language",
     "changePassword": "Change password",
@@ -55,6 +57,36 @@
   "language": {
     "es": "Español",
     "en": "English"
+  },
+  "login": {
+    "access": "System access",
+    "identity": "Username",
+    "usernamePlaceholder": "Your username",
+    "securityKey": "Password",
+    "passwordPlaceholder": "••••••••",
+    "usernameRequired": "Enter your username",
+    "passwordRequired": "Enter your password",
+    "submit": "Sign in",
+    "submitting": "Signing in…",
+    "error": "Sign-in failed",
+    "lastUser": "Last user",
+    "footer": "© 2026 NetLoom Systems",
+    "rights": "All rights reserved",
+    "online": "System online"
+  },
+  "changePassword": {
+    "title": "Change password",
+    "description": "Choose a new password to continue",
+    "current": "Current password",
+    "new": "New password",
+    "confirm": "Confirm new password",
+    "submit": "Save password",
+    "required": "Required",
+    "minLength": "At least 8 characters",
+    "mismatch": "Passwords do not match",
+    "error": "The password could not be changed",
+    "done": "Password updated. Sign in with the new one.",
+    "hint": "After saving you will be asked to sign in with the new password."
   },
   "common": {
     "skipToContent": "Skip to content"
@@ -72,6 +104,9 @@
     "add": "Add device",
     "addUser": "Remote user",
     "addSite": "Site (router or server)",
+    "addUserHint": "A person with a laptop or phone: creates their login account and configuration.",
+    "addSiteHint": "A router or server with its own network: generates the routes and the install script.",
+    "addClose": "Close the add menu",
     "search": "Search devices",
     "searchPlaceholder": "Search by name, person or IP…",
     "filters": {
@@ -79,19 +114,186 @@
       "all": "All",
       "connected": "Connected",
       "disconnected": "Disconnected",
-      "pending": "Not applied"
+      "pending": "Not applied",
+      "sites": "Sites"
     },
     "col": {
       "device": "Device",
       "ip": "VPN IP",
       "groups": "Groups",
-      "tunnel": "Tunnel",
-      "config": "Configuration"
+      "connection": "Connection",
+      "network": "Network",
+      "routes": "Routes",
+      "config": "Configuration",
+      "actions": "Actions"
+    },
+    "lastSeen": "Last seen",
+    "endpoint": "From",
+    "channel": {
+      "wireguard": "WireGuard client",
+      "netloom": "NetLoom",
+      "mikrotik": "MikroTik router",
+      "opnsense": "OPNsense router"
+    },
+    "routes": {
+      "ok": "No differences",
+      "missing_one": "{{count}} route missing",
+      "missing_other": "{{count}} routes missing",
+      "extra_one": "{{count}} route extra",
+      "extra_other": "{{count}} routes extra"
     },
     "empty": "No devices match",
     "emptyAll": "No devices yet. Add the first one.",
     "site": "Site",
     "noOwner": "No owner",
+    "suspended": "Suspended",
+    "mode": {
+      "full": "Full tunnel",
+      "split": "Split tunnel"
+    },
+    "stats": {
+      "label": "Device summary",
+      "total": "Devices",
+      "connected": "Connected",
+      "pending": "Not applied",
+      "sites": "Sites"
+    },
+    "actions": {
+      "more": "More actions",
+      "closeMenu": "Close the actions menu",
+      "status": "Status and traffic",
+      "resetPassword": "Reset password",
+      "pendingClient": "Download revision {{n}} and confirm",
+      "pendingRouter": "Sync router · revision {{n}}"
+    },
+    "delivery": {
+      "title": "Configuration for {{name}}",
+      "description": "Pick how to get this configuration onto the device: scan the QR, download the file or copy the router command.",
+      "qrTitle": "Scan it with the app",
+      "qrHint": "Open WireGuard on your phone, tap + and choose “Scan QR code”: the tunnel is created for you.",
+      "qrAlt": "{{name}} configuration QR code",
+      "qrLoading": "Generating the QR…",
+      "conf": {
+        "title": "Config file",
+        "hint": "For WireGuard on Windows, macOS or Linux: download the file and import it in the app (“Import tunnel”).",
+        "action": "Download .conf"
+      },
+      "mikrotik": {
+        "title": "MikroTik command",
+        "hint": "Paste it in the router's New Terminal. It creates the tunnel and the routes; pasting it twice duplicates nothing.",
+        "action": "Copy MikroTik command"
+      },
+      "opnsense": {
+        "action": "Copy OPNsense command",
+        "router": {
+          "title": "OPNsense · router (site)",
+          "hint": "Paste it in the router's Diagnostics › Command Prompt: it creates the tunnel, installs the VPN routes and masquerades the site's LAN into the tunnel."
+        },
+        "roadwarrior": {
+          "title": "OPNsense · roadwarrior",
+          "hint": "Paste it in OPNsense's Diagnostics › Command Prompt: it installs this device's tunnel to NetLoom with its routes."
+        }
+      },
+      "copied": "Copied",
+      "downloaded": "Downloaded",
+      "copyFailed": "Could not copy to the clipboard",
+      "downloadFailed": "Could not download the configuration",
+      "qrFailed": "Could not generate the QR code",
+      "siteNote": "Sites don't use a QR: install the configuration with the command or the file."
+    },
+    "edit": {
+      "title": "Edit {{name}}",
+      "description": "Everything that defines the device: details, network, account, groups and access.",
+      "sectionData": "Details",
+      "sectionNetwork": "Network",
+      "sectionAccount": "Login account",
+      "accountHint": "An existing user is linked; otherwise it is created in NetLoom.",
+      "sectionGroups": "Groups",
+      "groupsHint": "Groups decide which networks this device can reach.",
+      "sectionAccess": "Access",
+      "accessHint": "Per-network exceptions for this device. They take precedence over groups: they allow or block even when the group says the opposite.",
+      "name": "Name",
+      "nameRequired": "Enter the device name.",
+      "descriptionField": "Description",
+      "descriptionPlaceholder": "Optional",
+      "deviceType": "Device type",
+      "types": {
+        "laptop": "Laptop / Desktop",
+        "ios": "iOS",
+        "android": "Android",
+        "server": "Server",
+        "user": "User",
+        "router": "Router"
+      },
+      "lan": "LAN network",
+      "lanHint": "Link it to a network if this device belongs to a site.",
+      "noLan": "None — VPN IP only",
+      "subnets": "Site subnets",
+      "subnetsHint": "Networks behind this router that the VPN has to route.",
+      "subnet": "Subnet",
+      "removeSubnet": "Remove subnet",
+      "addSubnet": "Add subnet",
+      "dns": "DNS",
+      "dnsHint": "Optional: empty uses the server's.",
+      "tunnelMode": "Tunnel mode",
+      "keepalive": "Keepalive (s)",
+      "username": "User",
+      "password": "Password (only if new)",
+      "passwordHint": "At least 8 characters.",
+      "noGroups": "No groups yet.",
+      "noOverrides": "No exceptions: the device reaches networks through its groups.",
+      "allow": "Allow",
+      "deny": "Block",
+      "pickNetwork": "Pick a network",
+      "accessAction": "Exception action",
+      "reason": "Reason",
+      "reasonPlaceholder": "Why (optional)",
+      "addAccess": "Add access",
+      "removeAccess": "Remove access to",
+      "save": "Save",
+      "saving": "Saving…"
+    },
+    "status": {
+      "title": "Status of {{name}}",
+      "description": "Connection and traffic of the device: read only.",
+      "tunnel": "Tunnel",
+      "client": "Client",
+      "config": "Configuration",
+      "down": "Download",
+      "up": "Upload",
+      "noTraffic": "No traffic yet.",
+      "trafficTotal": "Total transferred: {{total}}",
+      "endpoint": "Public endpoint",
+      "ip": "VPN IP",
+      "lastSeen": "Last seen",
+      "channel": "Channel",
+      "routes": "Routes",
+      "routeDiff": "{{n}} differences",
+      "lastDownload": "Last download",
+      "lastApplied": "Last applied",
+      "note": "Traffic numbers are cumulative since the device was installed."
+    },
+    "resetPassword": {
+      "title": "Reset password for {{name}}",
+      "description": "Every session of the account is signed out and a new password is required on the next login.",
+      "looking": "Looking for the account…",
+      "notFound": "No local account found with that username.",
+      "external": "Active Directory manages this password: reset it there.",
+      "new": "New password",
+      "confirm": "Repeat password",
+      "tooShort": "At least 8 characters.",
+      "mismatch": "The passwords do not match.",
+      "save": "Reset",
+      "saving": "Resetting…",
+      "done": "Password reset",
+      "doneHint": "The person will be asked to change it on the next login.",
+      "close": "Close"
+    },
+    "tabs": {
+      "summary": "Summary",
+      "config": "Configuration",
+      "device": "Device"
+    },
     "presence": {
       "yes": "Yes",
       "no": "No",
@@ -120,18 +322,43 @@
       "reachHint": "Computed from its groups and exceptions.",
       "reachNone": "It reaches no network: everything is blocked by default.",
       "viaGroup": "Group {{name}}",
-      "viaOverride": "Device exception",
+      "viaOverride": "Exception: {{name}}",
       "loading": "Computing…",
       "download": "Download configuration",
-      "qr": "QR code",
-      "mikrotik": "MikroTik script",
       "edit": "Edit",
-      "groups": "Groups",
       "apply": "Apply configuration",
       "regenerate": "Regenerate keys",
       "disable": "Suspend",
       "enable": "Enable",
-      "delete": "Delete"
+      "delete": "Delete",
+      "meta": {
+        "owner": "Owner",
+        "os": "Operating system",
+        "ip": "VPN IP",
+        "dns": "DNS",
+        "noDns": "System default",
+        "subnets": "Site networks"
+      },
+      "groupsTitle": "Groups",
+      "groupsHint": "Groups decide which networks this device can reach.",
+      "noGroups": "No groups: no access while the firewall is on.",
+      "configState": "Configuration status",
+      "lastDownload": "Last download",
+      "lastApplied": "Last applied",
+      "never": "Never",
+      "files": "Install the configuration",
+      "filesHint": "Open the install options: download the .conf, scan the QR or copy the router command. Downloading does not confirm it was applied.",
+      "applySection": "Apply and confirm",
+      "applyHint": "When networks or access change a new revision appears. Routers sync over SSH; manual devices download the file and confirm it.",
+      "applyOpen": "Download revision {{n}} and confirm",
+      "editSection": "Edit device",
+      "editHint": "Details, network, groups and access in one screen.",
+      "maintenance": "Maintenance",
+      "maintenanceHint": "Actions that change the device: they ask for confirmation first.",
+      "router": "SSH router",
+      "routerHint": "State of the MikroTik or OPNsense device NetLoom manages over SSH for this site.",
+      "routerMissing": "This site has no SSH-managed router yet.",
+      "routerOpen": "View in Sync"
     },
     "confirm": {
       "deleteTitle": "Delete {{name}}?",
@@ -139,13 +366,11 @@
       "deleteAction": "Delete device",
       "regenTitle": "Regenerate keys for {{name}}?",
       "regenBody": "The current configuration stops working: you will have to install the new one on the device.",
+      "regenStep1": "The current keys stop working immediately: the device disconnects.",
+      "regenStep2": "Download the configuration again (file, QR or command) and install it on the device.",
+      "regenStep3": "Until you apply the new one, this device has no VPN access.",
       "regenAction": "Regenerate keys",
       "cancel": "Cancel"
-    },
-    "groupsDialog": {
-      "title": "{{name}} groups",
-      "save": "Save",
-      "none": "No groups created yet."
     }
   },
   "map": {
@@ -159,7 +384,7 @@
     "firewall": "Firewall",
     "firewallOn": "On",
     "firewallOff": "Off",
-    "firewallOffBanner": "Firewall disabled: every device reaches every network. Turn it on in Settings so Access rules are enforced.",
+    "firewallOffBanner": "Firewall disabled: every device reaches every network. Turn it on in Settings so Firewall rules are enforced.",
     "groupsLabel": "Show access for",
     "allGroups": "All",
     "empty": "No devices or sites yet. Add the first one and the map draws itself.",
@@ -202,7 +427,7 @@
     "meshOff": "Mesh off"
   },
   "access": {
-    "title": "Access",
+    "title": "Access matrix",
     "subtitle": "Who reaches what, in one place. Click a cell to change it. Anything not allowed is blocked.",
     "group": "Group",
     "devices_one": "{{count}} device",
@@ -252,7 +477,8 @@
         "no_network": "That IP does not belong to any network in NetLoom.",
         "disabled": "The device is suspended."
       },
-      "network": "Network: {{name}}"
+      "network": "Network: {{name}}",
+      "ports": "Ports only: {{ports}}"
     },
     "savedPending": "Saved, but not applied to the VPN yet: the server could not update WireGuard or the firewall. Check the server status in Settings.",
     "via": {

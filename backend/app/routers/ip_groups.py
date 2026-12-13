@@ -6,7 +6,14 @@ from app.dependencies import require_password_changed
 from app.models.ip_group import IpGroup, IpGroupEntry
 from app.models.network import Network
 from app.models.user import User
-from app.schemas.ip_group import IpGroupCreate, IpGroupUpdate, IpGroupResponse, IpGroupEntryResponse
+from app.schemas.ip_group import (
+    IpGroupCreate,
+    IpGroupEntryCreate,
+    IpGroupEntryResponse,
+    IpGroupEntryUpdate,
+    IpGroupResponse,
+    IpGroupUpdate,
+)
 
 router = APIRouter(prefix="/api/ip-groups", tags=["ip-groups"])
 
@@ -14,6 +21,59 @@ router = APIRouter(prefix="/api/ip-groups", tags=["ip-groups"])
 def _apply_instant(db: Session) -> None:
     from app.services.sync_service import apply_permission_changes
     apply_permission_changes(db)
+
+
+def _entry_response(entry: IpGroupEntry) -> IpGroupEntryResponse:
+    return IpGroupEntryResponse(
+        id=entry.id,
+        ip_group_id=entry.ip_group_id,
+        ip_address=entry.ip_address,
+        protocol=entry.protocol,
+        port_start=entry.port_start,
+        port_end=entry.port_end,
+        port_label=entry.port_label,
+        label=entry.label,
+        created_at=entry.created_at,
+    )
+
+
+def _group_response(group: IpGroup) -> IpGroupResponse:
+    return IpGroupResponse(
+        id=group.id,
+        name=group.name,
+        network_id=group.network_id,
+        network_name=group.network.name if group.network else None,
+        subnet=group.network.subnet if group.network else None,
+        description=group.description,
+        entry_count=len(group.entries),
+        entries=[_entry_response(e) for e in group.entries],
+        created_at=group.created_at,
+        updated_at=group.updated_at,
+    )
+
+
+def _find_duplicate(db: Session, ip_group_id: int, data: IpGroupEntryCreate, exclude_id: int | None = None) -> bool:
+    query = db.query(IpGroupEntry).filter(
+        IpGroupEntry.ip_group_id == ip_group_id,
+        IpGroupEntry.ip_address == data.ip_address,
+        IpGroupEntry.protocol == data.protocol,
+        IpGroupEntry.port_start == data.port_start,
+        IpGroupEntry.port_end == data.port_end,
+    )
+    if exclude_id is not None:
+        query = query.filter(IpGroupEntry.id != exclude_id)
+    return query.first() is not None
+
+
+def _entry_payload(data: IpGroupEntryCreate, ip_group_id: int) -> IpGroupEntry:
+    return IpGroupEntry(
+        ip_group_id=ip_group_id,
+        ip_address=data.ip_address,
+        protocol=data.protocol,
+        port_start=data.port_start,
+        port_end=data.port_end,
+        label=data.label,
+    )
 
 
 @router.get("", response_model=list[IpGroupResponse])
@@ -25,29 +85,7 @@ def list_ip_groups(
     query = db.query(IpGroup)
     if network_id is not None:
         query = query.filter(IpGroup.network_id == network_id)
-    groups = query.all()
-    result = []
-    for g in groups:
-        network = db.query(Network).filter(Network.id == g.network_id).first()
-        result.append(IpGroupResponse(
-            id=g.id,
-            name=g.name,
-            network_id=g.network_id,
-            network_name=network.name if network else None,
-            subnet=network.subnet if network else None,
-            description=g.description,
-            entry_count=len(g.entries),
-            entries=[IpGroupEntryResponse(
-                id=e.id,
-                ip_group_id=e.ip_group_id,
-                ip_address=e.ip_address,
-                label=e.label,
-                created_at=e.created_at,
-            ) for e in g.entries],
-            created_at=g.created_at,
-            updated_at=g.updated_at,
-        ))
-    return result
+    return [_group_response(g) for g in query.all()]
 
 
 @router.get("/{ip_group_id}", response_model=IpGroupResponse)
@@ -59,25 +97,7 @@ def get_ip_group(
     g = db.query(IpGroup).filter(IpGroup.id == ip_group_id).first()
     if not g:
         raise HTTPException(status_code=404, detail="IP Group not found")
-    network = db.query(Network).filter(Network.id == g.network_id).first()
-    return IpGroupResponse(
-        id=g.id,
-        name=g.name,
-        network_id=g.network_id,
-        network_name=network.name if network else None,
-        subnet=network.subnet if network else None,
-        description=g.description,
-        entry_count=len(g.entries),
-        entries=[IpGroupEntryResponse(
-            id=e.id,
-            ip_group_id=e.ip_group_id,
-            ip_address=e.ip_address,
-            label=e.label,
-            created_at=e.created_at,
-        ) for e in g.entries],
-        created_at=g.created_at,
-        updated_at=g.updated_at,
-    )
+    return _group_response(g)
 
 
 @router.post("", response_model=IpGroupResponse, status_code=status.HTTP_201_CREATED)
@@ -102,36 +122,18 @@ def create_ip_group(
     db.add(ip_group)
     db.flush()
 
+    seen: set[tuple] = set()
     for entry_data in body.entries:
-        entry = IpGroupEntry(
-            ip_group_id=ip_group.id,
-            ip_address=entry_data.ip_address,
-            label=entry_data.label,
-        )
-        db.add(entry)
+        key = (entry_data.ip_address, entry_data.protocol, entry_data.port_start, entry_data.port_end)
+        if key in seen or _find_duplicate(db, ip_group.id, entry_data):
+            raise HTTPException(status_code=400, detail=f"Destino repetido: {entry_data.ip_address}")
+        seen.add(key)
+        db.add(_entry_payload(entry_data, ip_group.id))
 
     db.commit()
     db.refresh(ip_group)
-
-    network = db.query(Network).filter(Network.id == ip_group.network_id).first()
-    return IpGroupResponse(
-        id=ip_group.id,
-        name=ip_group.name,
-        network_id=ip_group.network_id,
-        network_name=network.name if network else None,
-        subnet=network.subnet if network else None,
-        description=ip_group.description,
-        entry_count=len(ip_group.entries),
-        entries=[IpGroupEntryResponse(
-            id=e.id,
-            ip_group_id=e.ip_group_id,
-            ip_address=e.ip_address,
-            label=e.label,
-            created_at=e.created_at,
-        ) for e in ip_group.entries],
-        created_at=ip_group.created_at,
-        updated_at=ip_group.updated_at,
-    )
+    _apply_instant(db)
+    return _group_response(ip_group)
 
 
 @router.patch("/{ip_group_id}", response_model=IpGroupResponse)
@@ -151,26 +153,7 @@ def update_ip_group(
 
     db.commit()
     db.refresh(g)
-
-    network = db.query(Network).filter(Network.id == g.network_id).first()
-    return IpGroupResponse(
-        id=g.id,
-        name=g.name,
-        network_id=g.network_id,
-        network_name=network.name if network else None,
-        subnet=network.subnet if network else None,
-        description=g.description,
-        entry_count=len(g.entries),
-        entries=[IpGroupEntryResponse(
-            id=e.id,
-            ip_group_id=e.ip_group_id,
-            ip_address=e.ip_address,
-            label=e.label,
-            created_at=e.created_at,
-        ) for e in g.entries],
-        created_at=g.created_at,
-        updated_at=g.updated_at,
-    )
+    return _group_response(g)
 
 
 @router.delete("/{ip_group_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -196,7 +179,7 @@ def delete_ip_group(
 @router.post("/{ip_group_id}/entries", response_model=IpGroupEntryResponse, status_code=status.HTTP_201_CREATED)
 def add_entry(
     ip_group_id: int,
-    body: IpGroupEntryResponse,
+    body: IpGroupEntryCreate,
     db: Session = Depends(get_db),
     _: User = Depends(require_password_changed),
 ):
@@ -204,30 +187,52 @@ def add_entry(
     if not g:
         raise HTTPException(status_code=404, detail="IP Group not found")
 
-    existing = db.query(IpGroupEntry).filter(
-        IpGroupEntry.ip_group_id == ip_group_id,
-        IpGroupEntry.ip_address == body.ip_address,
-    ).first()
-    if existing:
-        raise HTTPException(status_code=400, detail=f"IP {body.ip_address} already in this group")
+    if _find_duplicate(db, ip_group_id, body):
+        raise HTTPException(status_code=400, detail=f"{body.ip_address} ya está en este recurso")
 
-    entry = IpGroupEntry(
-        ip_group_id=ip_group_id,
-        ip_address=body.ip_address,
-        label=body.label,
-    )
+    entry = _entry_payload(body, ip_group_id)
     db.add(entry)
     db.commit()
     db.refresh(entry)
 
     _apply_instant(db)
-    return IpGroupEntryResponse(
-        id=entry.id,
-        ip_group_id=entry.ip_group_id,
-        ip_address=entry.ip_address,
-        label=entry.label,
-        created_at=entry.created_at,
-    )
+    return _entry_response(entry)
+
+
+@router.patch("/{ip_group_id}/entries/{entry_id}", response_model=IpGroupEntryResponse)
+def update_entry(
+    ip_group_id: int,
+    entry_id: int,
+    body: IpGroupEntryUpdate,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_password_changed),
+):
+    entry = db.query(IpGroupEntry).filter(
+        IpGroupEntry.id == entry_id,
+        IpGroupEntry.ip_group_id == ip_group_id,
+    ).first()
+    if not entry:
+        raise HTTPException(status_code=404, detail="Entry not found")
+
+    current = {
+        "ip_address": entry.ip_address,
+        "protocol": entry.protocol,
+        "port_start": entry.port_start,
+        "port_end": entry.port_end,
+        "label": entry.label,
+    }
+    current.update(body.model_dump(exclude_unset=True))
+    merged = IpGroupEntryCreate(**current)
+    if _find_duplicate(db, ip_group_id, merged, exclude_id=entry.id):
+        raise HTTPException(status_code=400, detail=f"{merged.ip_address} ya está en este recurso")
+
+    for key, value in current.items():
+        setattr(entry, key, value)
+
+    db.commit()
+    db.refresh(entry)
+    _apply_instant(db)
+    return _entry_response(entry)
 
 
 @router.delete("/{ip_group_id}/entries/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)

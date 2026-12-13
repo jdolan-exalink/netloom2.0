@@ -15,13 +15,13 @@ describe("ThemePicker", () => {
     const group = screen.getByRole("radiogroup");
     expect(group).toBeInTheDocument();
     expect(screen.getAllByRole("radio")).toHaveLength(2);
-    await userEvent.click(screen.getByRole("radio", { name: "Claro" }));
-    expect(document.documentElement.dataset.theme).toBe("light");
-    expect(screen.getByRole("radio", { name: "Claro" })).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(screen.getByRole("radio", { name: "Dracula" }));
+    expect(document.documentElement.dataset.theme).toBe("dracula");
+    expect(screen.getByRole("radio", { name: "Dracula" })).toHaveAttribute("aria-checked", "true");
   });
 
-  it("starts with dracula applied on first mount", () => {
+  it("starts with light applied on first mount", () => {
     render(<ThemeProvider><ThemePicker /></ThemeProvider>);
-    expect(document.documentElement.dataset.theme).toBe("dracula");
+    expect(document.documentElement.dataset.theme).toBe("light");
   });
 });

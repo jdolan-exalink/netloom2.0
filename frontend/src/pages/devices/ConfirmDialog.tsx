@@ -9,11 +9,23 @@ interface Props {
   action: string;
   danger?: boolean;
   busy?: boolean;
+  /** Extra content under the description: consequences, steps, warnings. */
+  children?: React.ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 }
 
-export function ConfirmDialog({ open, title, body, action, danger = false, busy = false, onConfirm, onCancel }: Props) {
+export function ConfirmDialog({
+  open,
+  title,
+  body,
+  action,
+  danger = false,
+  busy = false,
+  children,
+  onConfirm,
+  onCancel,
+}: Props) {
   const { t } = useTranslation();
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onCancel()}>
@@ -22,6 +34,7 @@ export function ConfirmDialog({ open, title, body, action, danger = false, busy 
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{body}</DialogDescription>
         </DialogHeader>
+        {children}
         <DialogFooter>
           <button
             type="button"

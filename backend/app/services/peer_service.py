@@ -6,8 +6,12 @@ from sqlalchemy.orm import Session
 from app.models.peer import Peer, PeerOverride
 from app.models.group import PeerGroup, PeerGroupMember, Policy
 from app.models.network import Network
+from app.models.user import User
+from app.models.user_group import UserGroup
 from app.schemas.peer import BranchOfficeCreate, PeerOverrideCreate, PeerUpdate, RoadWarriorCreate
 from app.services import wg_service
+from app.services.auth_service import hash_password
+from app.services.membership import ensure_all_group, grant_default_all_group
 from app.services.policy_compiler import compile_allowed_cidrs
 from app.utils.ip_utils import get_next_available_ip
 from app.utils.wg_keygen import safe_generate_keypair
@@ -30,13 +34,7 @@ def _assign_groups(db: Session, peer_id: int, group_ids: list[int]) -> None:
 
 def _ensure_all_group(db: Session) -> int:
     """Ensure the 'All' group exists and return its ID."""
-    group = db.query(PeerGroup).filter(PeerGroup.name == "All").first()
-    if group:
-        return group.id
-    group = PeerGroup(name="All", description="All peers — default access")
-    db.add(group)
-    db.flush()
-    return group.id
+    return ensure_all_group(db).id
 
 
 def _ensure_all_to_all_policy(db: Session, group_id: int) -> None:
@@ -156,7 +154,41 @@ def _validate_remote_subnets(db, subnets, peer_id=None):
                 raise ValueError(f"La subred se solapa con {network.name}")
 
 
+def _resolve_login_user(db: Session, username: str, password: str | None) -> tuple[User, bool]:
+    """Return a local login account and whether it was created now."""
+    normalized = username.strip().lower()
+    user = db.query(User).filter(User.username == normalized).first()
+    if user:
+        if not user.is_active:
+            raise ValueError("El usuario existe pero está desactivado")
+        return user, False
+
+    if not password:
+        raise ValueError("La contraseña es obligatoria para crear el usuario")
+    user = User(
+        username=normalized,
+        password_hash=hash_password(password),
+        is_active=True,
+        is_admin=False,
+        must_change_password=True,
+        auth_source="local",
+    )
+    db.add(user)
+    db.flush()
+    grant_default_all_group(db, user.id)
+    return user, True
+
+
 def create_roadwarrior(db: Session, data: RoadWarriorCreate, created_by: int, owner_user_id: int | None = None) -> Peer:
+    owner_user = None
+    owner_created = False
+    if owner_user_id is not None:
+        owner_user = db.query(User).filter(User.id == owner_user_id).first()
+        if not owner_user:
+            raise ValueError("Usuario no encontrado")
+    elif data.username:
+        owner_user, owner_created = _resolve_login_user(db, data.username, data.password)
+
     network_id = data.network_id or None
     if network_id:
         network = db.query(Network).filter(Network.id == network_id).first()
@@ -169,7 +201,7 @@ def create_roadwarrior(db: Session, data: RoadWarriorCreate, created_by: int, ow
 
     peer = Peer(
         name=data.name,
-        user_id=owner_user_id,
+        user_id=owner_user.id if owner_user else None,
         peer_type="roadwarrior",
         device_type=data.device_type,
         private_key=private_key,
@@ -186,7 +218,14 @@ def create_roadwarrior(db: Session, data: RoadWarriorCreate, created_by: int, ow
     db.flush()
 
     group_ids = list(data.group_ids) if data.group_ids else []
-    if not group_ids and owner_user_id is None:
+    if owner_user is not None and owner_created and group_ids:
+        # The wizard's group step defines the new person's access profile.
+        db.query(UserGroup).filter(UserGroup.user_id == owner_user.id).delete()
+        for group_id in group_ids:
+            db.add(UserGroup(user_id=owner_user.id, group_id=group_id))
+        group_ids = []
+
+    if not group_ids and owner_user is None:
         all_group_id = _ensure_all_group(db)
         group_ids.append(all_group_id)
         _ensure_all_to_all_policy(db, all_group_id)
@@ -264,7 +303,18 @@ def get_peer(db: Session, peer_id: int) -> Peer | None:
 
 def update_peer(db: Session, peer: Peer, data: PeerUpdate) -> Peer:
     update_data = data.model_dump(exclude_none=True)
-    
+    username = update_data.pop("username", None)
+    password = update_data.pop("password", None)
+    if username:
+        owner, _ = _resolve_login_user(db, username, password)
+        peer.user_id = owner.id
+
+    # The LAN association is optional, and an explicit null clears it (exclude_none drops it).
+    if "network_id" in data.model_fields_set:
+        update_data["network_id"] = data.network_id
+        if data.network_id is not None and not db.query(Network).filter(Network.id == data.network_id).first():
+            raise ValueError(f"Network {data.network_id} not found")
+
     if "remote_subnets" in update_data:
         new_subnets = update_data.pop("remote_subnets")
         if peer.peer_type != "branch_office":
@@ -327,6 +377,7 @@ def revoke_peer(db: Session, peer: Peer) -> None:
 
 def toggle_peer(db: Session, peer: Peer) -> Peer:
     peer.is_enabled = not peer.is_enabled
+    peer.disabled_with_owner = False
     if peer.is_enabled:
         peer.revoked_at = None
     db.commit()

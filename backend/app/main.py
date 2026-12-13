@@ -130,5 +130,12 @@ if _static_dir.exists():
     # SPA fallback: serve index.html for all non-API routes
     @app.get("/{full_path:path}")
     async def serve_spa(full_path: str):
-        """Serve the React SPA for all non-API routes."""
-        return FileResponse(str(_static_dir / "index.html"))
+        """Serve the React SPA for all non-API routes.
+
+        index.html is the only file that references the hashed bundle, so it must never be
+        cached: a stale copy would keep the browser pinned to an old build after a deploy.
+        """
+        return FileResponse(
+            str(_static_dir / "index.html"),
+            headers={"Cache-Control": "no-cache, must-revalidate"},
+        )

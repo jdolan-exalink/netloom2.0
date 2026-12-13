@@ -58,3 +58,5 @@ class AccessCheckResult(BaseModel):
     network_id: int | None = None
     network_name: str | None = None
     via: list[AccessVia] = []
+    # When access is limited to specific ports, e.g. ["192.168.70.4 tcp/5432"].
+    ports: list[str] = []

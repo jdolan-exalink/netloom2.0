@@ -20,7 +20,7 @@ export const peersApi = {
   createBranchOffice: (data: BranchOfficeCreate) =>
     client.post<Peer>("/peers/branch-office", data),
 
-  update: (id: number, data: Partial<Peer>) =>
+  update: (id: number, data: Partial<Peer> & { username?: string; password?: string }) =>
     client.patch<Peer>(`/peers/${id}`, data),
 
   updateGroups: (id: number, peer_ids: number[]) =>
@@ -35,6 +35,8 @@ export const peersApi = {
   configUrl: (id: number) => buildSameOriginApiUrl(`/api/peers/${id}/config`),
 
   mikrotikConfigUrl: (id: number) => buildSameOriginApiUrl(`/api/peers/${id}/config/mikrotik`),
+
+  opnsenseConfigUrl: (id: number) => buildSameOriginApiUrl(`/api/peers/${id}/config/opnsense`),
 
   qrcodeUrl: (id: number) => buildSameOriginApiUrl(`/api/peers/${id}/qrcode`),
 

@@ -22,11 +22,11 @@ from app.schemas.topology import (
     TopologySite,
 )
 from app.services.membership import effective_groups
-from app.services.policy_compiler import compile_allowed_cidrs
+from app.services.policy_compiler import compile_access
 from app.services.sync_service import sync_state
 from app.services.wg_service import PeerStatus
 
-_CONFIG = {"green": "applied", "yellow": "pending", "red": "error"}
+_CONFIG = {"green": "applied", "yellow": "pending", "red": "pending"}
 
 
 def _online(peer: Peer, statuses: dict[str, PeerStatus]) -> tuple[bool, int]:
@@ -66,7 +66,7 @@ def build_topology(db: Session, statuses: dict[str, PeerStatus]) -> Topology:
                 network_ids=[n.id for n in networks if n.peer_id == p.id],
             ))
             continue
-        reach = reached(compile_allowed_cidrs(db, p.id))
+        reach = reached(compile_access(db, p.id).reachable)
         state, _ = sync_state(p)
         devices.append(TopologyDevice(
             id=p.id, name=p.name, owner=p.user.username if p.user else None, device_type=p.device_type,

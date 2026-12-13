@@ -58,7 +58,8 @@ def sync_state(peer: Peer) -> tuple[str, str]:
     if peer.applied_config_revision is not None and peer.applied_config_revision == peer.config_revision:
         return "green", "El cliente confirmó la revisión actual"
     if not peer.last_config_downloaded_at:
-        return "red", "Configuración pendiente de descarga y aplicación"
+        # Never downloaded is pending, not a failure: "red" is reserved for real errors.
+        return "yellow", "Configuración pendiente de descarga y aplicación"
     return "yellow", "Pendiente de aplicación o de confirmación del cliente"
 
 

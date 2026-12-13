@@ -4,9 +4,11 @@ import ipaddress
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
 
+from app.models.group import GroupNetworkAccess
 from app.models.network import Network
 from app.models.peer import Peer, PeerNetworkAccess
 from app.schemas.network import NetworkCreate, NetworkUpdate
+from app.services.membership import ensure_all_group
 from app.utils.ip_utils import subnets_overlap
 
 
@@ -118,6 +120,11 @@ def create_network(db: Session, data: NetworkCreate) -> Network:
 
     network = Network(**data.model_dump())
     db.add(network)
+    db.flush()
+    # New networks are reachable for everyone out of the box; tighten later in Firewall.
+    all_group = ensure_all_group(db)
+    if not db.query(GroupNetworkAccess).filter_by(group_id=all_group.id, network_id=network.id).first():
+        db.add(GroupNetworkAccess(group_id=all_group.id, network_id=network.id, action="allow"))
     _sync_owned_subnets(db, network.peer_id)
     db.commit()
     db.refresh(network)

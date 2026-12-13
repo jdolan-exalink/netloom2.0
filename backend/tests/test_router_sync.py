@@ -96,6 +96,14 @@ class FakeRouterOS:
         if m:
             self.routes = [r for r in self.routes if not (r.get("comment") == m[1] and r["dst-address"] == m[2])]
             return ok
+        m = re.fullmatch(r'/ip address remove \[find interface="(.+?)" comment="(.+?)"\]', command)
+        if m:
+            self.addresses = [a for a in self.addresses if not (a.get("interface") == m[1] and a.get("comment") == m[2])]
+            return ok
+        m = re.fullmatch(r'/interface wireguard peers remove \[find interface="(.+?)" comment="(.+?)"\]', command)
+        if m:
+            self.peers = [p for p in self.peers if not (p.get("interface") == m[1] and p.get("comment") == m[2])]
+            return ok
         m = re.search(r'/interface list member add list=LAN interface="(.+?)"', command)
         if m:
             self.lan_members.append({"list": "LAN", "interface": m[1]})
@@ -249,6 +257,13 @@ def test_opnsense_script_carries_payload_as_data_only():
     payload = json.loads(base64.b64decode(encoded))
     assert payload["allowed"] == ["10.1.1.0/24", "100.169.0.0/16"] and payload["create"] is True
     assert SITE_PRIV not in script.replace(encoded, "")
+    # Site by default: router mode, and the NAT block only runs for it.
+    assert payload["mode"] == "router" and payload["nat_sources"] == []
+    assert "function netloom_outbound_nat($p)" in script
+    assert "=== 'router' && !empty($p['nat_sources'])" in script
+    roadwarrior = json.loads(base64.b64decode(re.search(
+        r"base64_decode\('([^']+)'\)", build_script(d, "apply", create=True, mode="roadwarrior"))[1]))
+    assert roadwarrior["mode"] == "roadwarrior" and roadwarrior["nat_sources"] == []
 
 
 class FakeOPNsense:
@@ -328,3 +343,125 @@ def test_api_create_never_returns_secret_and_overview(admin_client, db, lab):
     overview = admin_client.get("/api/sync/overview").json()
     assert overview["counts"] == {"in_sync": 1}
     assert admin_client.post("/api/sync/routers").json()["total"] == 0
+
+
+# -- Idempotency: never duplicate what we are about to create -------------------
+
+def test_deploy_purges_stale_objects_before_creating(db, lab):
+    """A leftover address, peer or route from an older deploy is removed first."""
+    fake, target, site = lab["fake"], lab["target"], lab["site"]
+    marker = f"netloom-{site.id}"
+    fake.ifaces.append({"name": "netloom", "public-key": SITE_PUB, "comment": marker})
+    fake.addresses.append({"interface": "netloom", "address": "100.169.0.99/32", "comment": marker})
+    fake.peers.append({"interface": "netloom", "public-key": "STALE", "comment": marker})
+    fake.routes.append({"dst-address": "192.168.99.0/24", "gateway": "netloom", "comment": marker})
+
+    result = service.sync(db, target, create=True)
+
+    assert result["ok"], result
+    assert [a["address"] for a in fake.addresses] == ["100.169.0.30/32"]
+    assert len(fake.peers) == 1 and fake.peers[0]["public-key"] == HUB_PUB
+    assert sorted(r["dst-address"] for r in fake.routes) == ["10.1.1.0/24", "100.169.0.0/16"]
+
+
+def test_plan_purges_immediately_before_each_create(db, lab):
+    fake, target, site = lab["fake"], lab["target"], lab["site"]
+    service.sync(db, target, create=True)
+    fake.addresses.clear()
+    fake.log.clear()
+
+    result = service.sync(db, target, create=False)
+
+    assert result["ok"], result
+    marker = f"netloom-{site.id}"
+    purge = fake.log.index(f'/ip address remove [find interface="netloom" comment="{marker}"]')
+    create = next(i for i, c in enumerate(fake.log) if c.startswith("/ip address add "))
+    assert purge < create
+
+
+def test_manual_mikrotik_script_cleans_up_before_it_creates(db, lab):
+    from app.services import config_service
+
+    cfg = db.query(ServerConfig).one()
+    script = config_service.generate_mikrotik_manual_commands(lab["site"], cfg, ["10.1.1.0/24"])
+    lines = script.splitlines()
+    first_create = next(
+        i for i, line in enumerate(lines)
+        if line.startswith(("/interface wireguard add", "/ip address add"))
+    )
+    cleanup = [line for line in lines[:first_create] if line.startswith("/")]
+    iface = "wg-sucursal-rosario"
+    assert cleanup == [
+        f'/ip route remove [find gateway="{iface}"]',
+        f'/interface wireguard peers remove [find interface="{iface}"]',
+        f'/ip address remove [find interface="{iface}"]',
+        f'/interface wireguard remove [find name="{iface}"]',
+    ]
+    # Everything it creates is tagged, so a later run can find and replace it.
+    assert script.count('comment="netloom-manual"') >= 4
+
+
+def test_opnsense_script_dedupes_peers_and_stale_references():
+    script = build_script(_desired(), "apply", create=True)
+    assert "$dupes" in script and "delItem" in script
+    assert "in_array($u, $known, true)" in script
+    # The previous tunnel is dropped before the new one is created.
+    assert "$stale" in script and "delItem($uuid)" in script
+
+
+# -- Route drift + the downloadable OPNsense script ------------------------------
+
+def test_overview_reports_missing_and_extra_routes(db, lab):
+    fake, target, site = lab["fake"], lab["target"], lab["site"]
+    service.sync(db, target, create=True)
+
+    row = next(i for i in sync_overview.build(db)["items"] if i["peer_id"] == site.id)
+    assert row["missing_routes"] == [] and row["extra_routes"] == []
+
+    # A new network appears: the site is missing that route.
+    db.add(Network(name="LAN Ventas", subnet="10.2.0.0/16"))
+    db.commit()
+    row = next(i for i in sync_overview.build(db)["items"] if i["peer_id"] == site.id)
+    assert row["missing_routes"] == ["10.2.0.0/16"]
+    assert row["extra_routes"] == []
+
+    # A network disappears: the site still carries a route it should not have.
+    db.query(Network).filter(Network.name == "LAN Central").delete()
+    db.commit()
+    row = next(i for i in sync_overview.build(db)["items"] if i["peer_id"] == site.id)
+    assert row["extra_routes"] == ["10.1.1.0/24"]
+
+
+def test_opnsense_script_download_carries_the_payload(admin_client, db, lab):
+    res = admin_client.get(f"/api/peers/{lab['site'].id}/config/opnsense")
+    assert res.status_code == 200, res.text
+    assert res.headers["content-disposition"].endswith('-opnsense.sh"')
+    # Pasteable shell: writes the program, runs it, then applies tunnel + firewall.
+    assert res.text.startswith("#!/bin/sh") and "<<'NETLOOM_EOF'" in res.text
+    assert "/usr/local/bin/php" in res.text
+    assert "configctl wireguard configure" in res.text and "configctl filter reload" in res.text
+    assert "<?php" in res.text and "NETLOOM_JSON" in res.text
+
+    encoded = re.search(r"base64_decode\('([^']+)'\)", res.text)[1]
+    payload = json.loads(base64.b64decode(encoded))
+    assert payload["action"] == "apply" and payload["create"] is True
+    assert payload["instance"] == "netloom"  # the same name the SSH flow uses
+    assert payload["instance_privkey"] == SITE_PRIV
+    assert payload["allowed"] == ["10.1.1.0/24", "100.169.0.0/16"]
+    # A site installs as a router: it masquerades its own LAN into the tunnel.
+    assert payload["mode"] == "router"
+    assert payload["nat_sources"] == ["192.168.10.0/24"]
+
+
+def test_opnsense_script_for_a_client_is_a_roadwarrior(admin_client, db, lab):
+    laptop = Peer(name="notebook", peer_type="roadwarrior", private_key="R" * 43 + "=",
+                  public_key="L" * 43 + "=", assigned_ip="100.169.0.9/32")
+    db.add(laptop)
+    db.commit()
+    res = admin_client.get(f"/api/peers/{laptop.id}/config/opnsense")
+    assert res.status_code == 200, res.text
+
+    payload = json.loads(base64.b64decode(re.search(r"base64_decode\('([^']+)'\)", res.text)[1]))
+    assert payload["mode"] == "roadwarrior"
+    assert payload["nat_sources"] == []  # a client has no LAN of its own to masquerade
+    assert payload["instance"] == f"netloom-{laptop.id}"

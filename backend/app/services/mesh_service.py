@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.models.peer import Peer
 from app.models.server_config import ServerConfig
-from app.services.policy_compiler import compile_allowed_cidrs
+from app.services.policy_compiler import compile_access
 from app.services.wg_service import PeerStatus
 
 CANDIDATE_TTL = timedelta(minutes=5)
@@ -74,7 +74,9 @@ def report_candidates(db: Session, peer: Peer, listen_port: int, local_endpoints
 
 def _reaches(db: Session, src: Peer, dst: Peer, cache: dict[int, list]) -> bool:
     if src.id not in cache:
-        cache[src.id] = [ipaddress.ip_network(c, strict=False) for c in compile_allowed_cidrs(db, src.id)]
+        # Only destinations open on every port: a direct link skips the hub's
+        # firewall, so port-limited access must keep going through the hub.
+        cache[src.id] = [ipaddress.ip_network(c, strict=False) for c in compile_access(db, src.id).full]
     target = _ip(dst)
     return any(target in net for net in cache[src.id])
 

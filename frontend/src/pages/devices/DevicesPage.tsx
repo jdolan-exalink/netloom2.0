@@ -1,18 +1,28 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { Building2, Plus, User } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { groupsApi } from "@/api/networks";
 import { peersApi } from "@/api/peers";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { PHONE_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
-import { cn } from "@/lib/utils";
+import { dashboardApi } from "@/api/dashboard";
+import { syncApi } from "@/api/sync";
+import { errorText } from "@/pages/sync/errors";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { Peer } from "@/types/peer";
-import { DeviceDetail, type DeviceDialog } from "./DeviceDetail";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { DeviceDetail } from "./DeviceDetail";
 import { DeviceFilters, filterDevices, listableDevices, type DeviceFilter } from "./DeviceFilters";
-import { DeviceTable } from "./DeviceTable";
-import { BranchOfficeWizard, ConfigSyncDialog, EditPeerForm, QrCodeDialog, RoadWarriorWizard } from "./legacyDialogs";
+import { DeviceStats } from "./DeviceStats";
+import { DeviceTable, type RowAction } from "./DeviceTable";
+import { BranchOfficeWizard, ConfigSyncDialog, RoadWarriorWizard } from "./legacyDialogs";
+import { ConfigDialog } from "./ConfigDialog";
+import { EditPeerDialog } from "./EditPeerDialog";
+import { ResetPasswordDialog } from "./ResetPasswordDialog";
+import { StatusDialog } from "./StatusDialog";
+
+type DeviceDialog = "config" | "edit" | "status" | "resetPassword" | "sync" | null;
+type ConfirmKind = "delete" | "regen";
 
 function useNow(intervalMs = 15_000): number {
   const [now, setNow] = useState(() => Date.now());
@@ -23,62 +33,9 @@ function useNow(intervalMs = 15_000): number {
   return now;
 }
 
-function GroupsDialog({ peer, onClose }: { peer: Peer; onClose: () => void }) {
-  const { t } = useTranslation();
-  const qc = useQueryClient();
-  const [ids, setIds] = useState<number[]>(peer.group_ids);
-  const { data: groups = [] } = useQuery({ queryKey: ["groups"], queryFn: () => groupsApi.list().then((r) => r.data) });
-  const save = useMutation({
-    mutationFn: () => peersApi.updateGroups(peer.id, ids),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["peers"] });
-      qc.invalidateQueries({ queryKey: ["topology"] });
-      qc.invalidateQueries({ queryKey: ["groups"] });
-      onClose();
-    },
-  });
-  return (
-    <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t("devices.groupsDialog.title", { name: peer.name })}</DialogTitle>
-        </DialogHeader>
-        {groups.length === 0 ? (
-          <p className="text-sm text-on-surface-variant">{t("devices.groupsDialog.none")}</p>
-        ) : (
-          <div className="flex flex-col gap-1">
-            {groups.map((g) => (
-              <label key={g.id} className="flex min-h-11 items-center gap-3 rounded-m3-md px-2 hover:bg-surface-2">
-                <input
-                  type="checkbox"
-                  className="size-4 accent-(--md-primary)"
-                  checked={ids.includes(g.id)}
-                  onChange={(e) => setIds((cur) => (e.target.checked ? [...cur, g.id] : cur.filter((x) => x !== g.id)))}
-                />
-                <span className="text-sm font-semibold text-on-surface">{g.name}</span>
-              </label>
-            ))}
-          </div>
-        )}
-        <DialogFooter>
-          <button
-            type="button"
-            onClick={() => save.mutate()}
-            disabled={save.isPending}
-            className="min-h-11 rounded-full bg-primary px-5 text-sm font-bold text-on-primary disabled:opacity-60"
-          >
-            {t("devices.groupsDialog.save")}
-          </button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 export function DevicesPage() {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const phone = useMediaQuery(PHONE_QUERY);
   const now = useNow();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<DeviceFilter>("all");
@@ -89,6 +46,9 @@ export function DevicesPage() {
     return Number.isInteger(id) && id > 0 ? id : null;
   });
   const [dialog, setDialog] = useState<DeviceDialog>(null);
+  const [dialogPeer, setDialogPeer] = useState<Peer | null>(null);
+  const [actionError, setActionError] = useState("");
+  const [confirm, setConfirm] = useState<{ peer: Peer; kind: ConfirmKind } | null>(null);
   const [wizard, setWizard] = useState<"roadwarrior" | "branch_office" | null>(null);
   const [addOpen, setAddOpen] = useState(false);
 
@@ -99,13 +59,93 @@ export function DevicesPage() {
   });
   const { data: groups = [] } = useQuery({ queryKey: ["groups"], queryFn: () => groupsApi.list().then((r) => r.data) });
 
+  // Public endpoint + traffic per device, for the "Red" column.
+  const { data: peersStatus = [] } = useQuery({
+    queryKey: ["peers-status"],
+    queryFn: () => dashboardApi.peersStatus().then((r) => r.data),
+    refetchInterval: 15_000,
+  });
+
+  // Connection channel (WireGuard / NetLoom / MikroTik / OPNsense) and route drift.
+  const { data: syncOverview } = useQuery({
+    queryKey: ["sync-overview"],
+    queryFn: () => syncApi.overview().then((r) => r.data),
+    refetchInterval: 15_000,
+  });
+  const syncItems = syncOverview?.items ?? [];
+
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["peers"] });
+    qc.invalidateQueries({ queryKey: ["topology"] });
+  };
+
+  const toggle = useMutation({ mutationFn: (id: number) => peersApi.toggle(id), onSuccess: refresh });
+  const regen = useMutation({
+    mutationFn: (id: number) => peersApi.regenerateKeys(id),
+    onSuccess: () => {
+      setConfirm(null);
+      refresh();
+    },
+  });
+  const revoke = useMutation({
+    mutationFn: (id: number) => peersApi.revoke(id),
+    onSuccess: () => {
+      setConfirm(null);
+      refresh();
+      setSelectedId(null);
+      setDialog(null);
+      setDialogPeer(null);
+    },
+  });
+
   const shown = filterDevices(peers, query, filter, now);
   const all = listableDevices(peers);
   const selected = peers.find((p) => p.id === selectedId) ?? null;
   const closeWizard = () => {
     setWizard(null);
-    qc.invalidateQueries({ queryKey: ["peers"] });
-      qc.invalidateQueries({ queryKey: ["topology"] });
+    refresh();
+    qc.invalidateQueries({ queryKey: ["users"] });
+  };
+
+  /** One entry point for the table rows and the detail tabs. */
+  const handleAction = (peer: Peer, action: RowAction) => {
+    setActionError("");
+    switch (action) {
+      case "config":
+        // One popup for every delivery method: QR, .conf and the router commands.
+        setDialogPeer(peer);
+        setDialog("config");
+        return;
+      case "edit":
+      case "status":
+      case "resetPassword":
+      case "sync":
+        setDialogPeer(peer);
+        setDialog(action);
+        return;
+      case "syncRouter": {
+        const routerId = syncItems.find((i) => i.peer_id === peer.id)?.router?.id;
+        if (!routerId) return;
+        void syncApi
+          .sync(routerId)
+          .then(() => {
+            qc.invalidateQueries({ queryKey: ["sync-overview"] });
+            qc.invalidateQueries({ queryKey: ["peers"] });
+            qc.invalidateQueries({ queryKey: ["topology"] });
+          })
+          .catch((err: unknown) => setActionError(errorText(err)));
+        return;
+      }
+      case "toggle":
+        toggle.mutate(peer.id);
+        return;
+      case "regen":
+        setConfirm({ peer, kind: "regen" });
+        return;
+      case "delete":
+        setConfirm({ peer, kind: "delete" });
+        return;
+    }
   };
 
   if (wizard) {
@@ -119,17 +159,6 @@ export function DevicesPage() {
       </div>
     );
   }
-
-  const detail = selected && (
-    <DeviceDetail
-      peer={selected}
-      groups={groups}
-      now={now}
-      onClose={phone ? () => setSelectedId(null) : undefined}
-      onOpenDialog={setDialog}
-      onRemoved={() => setSelectedId(null)}
-    />
-  );
 
   return (
     <div className="flex flex-col gap-5">
@@ -149,62 +178,155 @@ export function DevicesPage() {
             {t("devices.add")}
           </button>
           {addOpen && (
-            <div className="absolute right-0 z-30 mt-2 w-60 rounded-m3-lg border border-outline-variant bg-surface-1 p-1.5 shadow-2xl">
-              {(["roadwarrior", "branch_office"] as const).map((w) => (
-                <button
-                  key={w}
-                  type="button"
-                  onClick={() => {
-                    setAddOpen(false);
-                    setWizard(w);
-                  }}
-                  className="flex min-h-11 w-full items-center rounded-m3-md px-3 text-left text-sm font-semibold text-on-surface hover:bg-surface-2"
-                >
-                  {w === "roadwarrior" ? t("devices.addUser") : t("devices.addSite")}
-                </button>
-              ))}
-            </div>
+            <>
+              <button
+                type="button"
+                aria-label={t("devices.addClose")}
+                className="fixed inset-0 z-20 cursor-default"
+                onClick={() => setAddOpen(false)}
+              />
+              <div className="absolute right-0 z-30 mt-2 w-72 rounded-m3-lg border border-outline-variant bg-surface-1 p-2 shadow-2xl">
+                {(["roadwarrior", "branch_office"] as const).map((w) => (
+                  <button
+                    key={w}
+                    type="button"
+                    onClick={() => {
+                      setAddOpen(false);
+                      setWizard(w);
+                    }}
+                    className="flex min-h-14 w-full items-start gap-3 rounded-m3-md px-3 py-2.5 text-left hover:bg-surface-2"
+                  >
+                    <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-m3-sm bg-primary/15 text-primary">
+                      {w === "roadwarrior" ? <User className="size-4" aria-hidden /> : <Building2 className="size-4" aria-hidden />}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-bold text-on-surface">
+                        {w === "roadwarrior" ? t("devices.addUser") : t("devices.addSite")}
+                      </span>
+                      <span className="block text-xs text-on-surface-variant">
+                        {w === "roadwarrior" ? t("devices.addUserHint") : t("devices.addSiteHint")}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </>
           )}
         </div>
       </header>
 
+      <DeviceStats peers={peers} filter={filter} onFilter={setFilter} now={now} />
+
       <DeviceFilters peers={peers} query={query} onQuery={setQuery} filter={filter} onFilter={setFilter} now={now} />
 
-      <div className="flex flex-wrap items-start gap-4">
-        {!(phone && selected) && (
-          <section className="min-w-0 flex-[999_1_560px] overflow-hidden rounded-m3-xl border border-outline-variant bg-surface-1">
-            {shown.length === 0 ? (
-              <p className="px-6 py-12 text-center text-sm text-on-surface-variant">
-                {all.length === 0 ? t("devices.emptyAll") : t("devices.empty")}
-              </p>
-            ) : (
-              <DeviceTable peers={shown} groups={groups} selectedId={selectedId} onSelect={setSelectedId} now={now} />
-            )}
-          </section>
-        )}
-        {detail && <div className={cn("min-w-0", phone ? "w-full" : "flex-[1_1_320px] lg:max-w-[400px]")}>{detail}</div>}
-      </div>
+      {actionError && (
+        <p role="alert" className="rounded-m3-md border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">
+          {actionError}
+        </p>
+      )}
 
-      {selected && dialog === "qr" && <QrCodeDialog peer={selected} open onOpenChange={(v) => !v && setDialog(null)} />}
-      {selected && dialog === "sync" && <ConfigSyncDialog peer={selected} close={() => setDialog(null)} />}
-      {selected && dialog === "groups" && <GroupsDialog peer={selected} onClose={() => setDialog(null)} />}
-      {selected && dialog === "edit" && (
-        <Dialog open onOpenChange={(v) => !v && setDialog(null)}>
-          <DialogContent>
+      <section className="min-w-0 overflow-hidden rounded-m3-xl border border-outline-variant bg-surface-1">
+        {shown.length === 0 ? (
+          <p className="px-6 py-12 text-center text-sm text-on-surface-variant">
+            {all.length === 0 ? t("devices.emptyAll") : t("devices.empty")}
+          </p>
+        ) : (
+          <DeviceTable
+            peers={shown}
+            groups={groups}
+            statuses={peersStatus}
+            syncItems={syncItems}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            onAction={handleAction}
+            now={now}
+          />
+        )}
+      </section>
+
+      {selected && (
+        <Dialog open onOpenChange={(v) => { if (!v) setSelectedId(null); }}>
+          <DialogContent className="max-h-[90dvh] max-w-3xl overflow-y-auto" aria-describedby={undefined}>
             <DialogHeader>
-              <DialogTitle>{t("devices.detail.edit")} · {selected.name}</DialogTitle>
+              <DialogTitle className="sr-only">{selected.name}</DialogTitle>
             </DialogHeader>
-            <EditPeerForm
-              peer={selected}
-              onSuccess={() => {
-                setDialog(null);
-                qc.invalidateQueries({ queryKey: ["peers"] });
-      qc.invalidateQueries({ queryKey: ["topology"] });
-              }}
-              onCancel={() => setDialog(null)}
-            />
+            <DeviceDetail embedded peer={selected} groups={groups} now={now} onAction={handleAction} />
           </DialogContent>
         </Dialog>
+      )}
+
+      {dialogPeer && dialog === "config" && (
+        <ConfigDialog peer={dialogPeer} open onOpenChange={(v) => { if (!v) { setDialog(null); setDialogPeer(null); } }} />
+      )}
+      {dialogPeer && dialog === "sync" && (
+        <ConfigSyncDialog peer={dialogPeer} close={() => { setDialog(null); setDialogPeer(null); }} />
+      )}
+      {dialogPeer && dialog === "edit" && (
+        <EditPeerDialog
+          peer={dialogPeer}
+          open
+          onOpenChange={(v) => {
+            if (!v) {
+              setDialog(null);
+              setDialogPeer(null);
+            }
+          }}
+        />
+      )}
+      {dialogPeer && dialog === "status" && (
+        <StatusDialog
+          peer={dialogPeer}
+          status={peersStatus.find((s) => s.id === dialogPeer.id)}
+          syncItem={syncItems.find((s) => s.peer_id === dialogPeer.id)}
+          now={now}
+          open
+          onOpenChange={(v) => {
+            if (!v) {
+              setDialog(null);
+              setDialogPeer(null);
+            }
+          }}
+        />
+      )}
+      {dialogPeer && dialog === "resetPassword" && (
+        <ResetPasswordDialog
+          peer={dialogPeer}
+          open
+          onOpenChange={(v) => {
+            if (!v) {
+              setDialog(null);
+              setDialogPeer(null);
+            }
+          }}
+        />
+      )}
+
+      {confirm && (
+        <ConfirmDialog
+          open
+          danger={confirm.kind === "delete"}
+          busy={confirm.kind === "delete" ? revoke.isPending : regen.isPending}
+          title={t(confirm.kind === "delete" ? "devices.confirm.deleteTitle" : "devices.confirm.regenTitle", {
+            name: confirm.peer.name,
+          })}
+          body={t(confirm.kind === "delete" ? "devices.confirm.deleteBody" : "devices.confirm.regenBody")}
+          action={t(confirm.kind === "delete" ? "devices.confirm.deleteAction" : "devices.confirm.regenAction")}
+          onConfirm={() =>
+            confirm.kind === "delete" ? revoke.mutate(confirm.peer.id) : regen.mutate(confirm.peer.id)
+          }
+          onCancel={() => setConfirm(null)}
+        >
+          {confirm.kind === "regen" && (
+            <ul className="flex flex-col gap-2 rounded-m3-md bg-surface-2 px-4 py-3 text-xs text-on-surface-variant">
+              {[1, 2, 3].map((n) => (
+                <li key={n} className="flex gap-2">
+                  <span className="font-mono font-bold text-primary">{n}.</span>
+                  <span>{t(`devices.confirm.regenStep${n}`)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </ConfirmDialog>
       )}
     </div>
   );

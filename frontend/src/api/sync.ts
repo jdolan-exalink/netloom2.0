@@ -41,6 +41,9 @@ export interface SyncItem {
   last_seen_at: string | null;
   online: boolean;
   router: RouterTarget | null;
+  /** Routes the device should have but does not, and the ones it should not carry. */
+  missing_routes: string[];
+  extra_routes: string[];
 }
 
 export interface SyncOverview {

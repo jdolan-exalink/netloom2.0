@@ -20,10 +20,18 @@ router = APIRouter(prefix="/api/policies", tags=["policies"])
 @router.get("/preview")
 def preview_permissions(db: Session = Depends(get_db), _: User = Depends(require_password_changed)):
     from app.models.peer import Peer
-    from app.services.policy_compiler import compile_allowed_cidrs
-    return [{"peer_id": p.id, "name": p.name, "source": p.assigned_ip,
-             "allowed_cidrs": compile_allowed_cidrs(db, p.id, force_policies=True)}
-            for p in db.query(Peer).filter(Peer.is_enabled == True, Peer.peer_type != "server").all()]
+    from app.services.policy_compiler import compile_access
+    rows = []
+    for p in db.query(Peer).filter(Peer.is_enabled == True, Peer.peer_type != "server").all():
+        access = compile_access(db, p.id, force_policies=True)
+        rows.append({
+            "peer_id": p.id,
+            "name": p.name,
+            "source": p.assigned_ip,
+            "allowed_cidrs": sorted(access.full),
+            "port_rules": access.port_labels,
+        })
+    return rows
 
 
 @router.get("/firewall-rules")

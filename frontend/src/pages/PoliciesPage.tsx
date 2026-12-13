@@ -200,7 +200,7 @@ export function PoliciesPage() {
       dest_group_name:   destGroup?.name ?? null,
       dest_ip_group_id:  destIpGroup ? parseInt(newIpGroup) : null,
       dest_ip_group_name: destIpGroup?.name ?? null,
-      direction: newDir,
+      direction: newDestType === "ip-group" ? "outbound" : newDir,
       action:    newAction,
       enabled:   true,
       position:  9999,
@@ -324,10 +324,10 @@ export function PoliciesPage() {
         </CardContent>
       </Card>
 
-      <Card><CardHeader><CardTitle>Accesos efectivos con firewall activo</CardTitle><CardDescription>Vista de las políticas guardadas. Las denegaciones tienen prioridad; sin asignaciones se deniega el acceso. Los cambios sin guardar no aparecen aquí.</CardDescription></CardHeader><CardContent>
+      <Card><CardHeader><CardTitle>Accesos efectivos con Firewall activo</CardTitle><CardDescription>Vista de las políticas guardadas. Las denegaciones tienen prioridad; sin asignaciones se deniega el acceso. Los cambios sin guardar no aparecen aquí.</CardDescription></CardHeader><CardContent>
         {preview.isLoading && <p>Calculando permisos…</p>}
         {preview.error && <p role="alert" className="text-danger">No se pudo calcular la vista previa de permisos.</p>}
-        <div className="max-h-80 overflow-auto"><table className="w-full text-sm"><thead><tr className="border-b text-left"><th className="p-2">Host</th><th className="p-2">Origen</th><th className="p-2">Destinos permitidos</th></tr></thead><tbody>{preview.data?.map(p => <tr key={p.peer_id} className="border-b"><td className="p-2">{p.name}</td><td className="p-2 font-mono text-xs">{p.source}</td><td className="p-2 font-mono text-xs">{p.allowed_cidrs.join(", ") || "Sin acceso"}</td></tr>)}</tbody></table></div>
+        <div className="max-h-80 overflow-auto"><table className="w-full text-sm"><thead><tr className="border-b text-left"><th className="p-2">Host</th><th className="p-2">Origen</th><th className="p-2">Destinos permitidos</th><th className="p-2">Solo puertos</th></tr></thead><tbody>{preview.data?.map(p => <tr key={p.peer_id} className="border-b"><td className="p-2">{p.name}</td><td className="p-2 font-mono text-xs">{p.source}</td><td className="p-2 font-mono text-xs">{p.allowed_cidrs.join(", ") || "Sin acceso"}</td><td className="p-2 font-mono text-xs">{p.port_rules?.join(", ") || "—"}</td></tr>)}</tbody></table></div>
       </CardContent></Card>
       {/* ── Default rule banner (when firewall off) ─────────────────────────── */}
       {!firewallOn && (
@@ -350,7 +350,7 @@ export function PoliciesPage() {
                   <Plus className="h-4 w-4" /> Nueva Regla
                 </CardTitle>
                 <CardDescription>
-                  Los miembros del grupo origen accederán al grupo o IPs de destino.
+                  Origen: un grupo. Destino: otro grupo (todas sus redes) o un recurso (IPs/CIDR y puertos).
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -373,11 +373,17 @@ export function PoliciesPage() {
                   </div>
                   <div className="space-y-1">
                     <label className="text-xs text-on-surface-variant">Tipo Destino</label>
-                    <Select value={newDestType} onValueChange={(v) => { setNewDestType(v as "group" | "ip-group"); setNewDest(""); setNewIpGroup(""); }}>
+                    <Select value={newDestType} onValueChange={(v) => {
+                      const next = v as "group" | "ip-group";
+                      setNewDestType(next);
+                      setNewDest("");
+                      setNewIpGroup("");
+                      setNewDir(next === "ip-group" ? "outbound" : "both");
+                    }}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="group"><Users className="h-3 w-3 inline mr-1" /> Grupo</SelectItem>
-                        <SelectItem value="ip-group"><MapPin className="h-3 w-3 inline mr-1" /> Grupo de IPs</SelectItem>
+                        <SelectItem value="ip-group"><MapPin className="h-3 w-3 inline mr-1" /> Recurso</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -400,31 +406,41 @@ export function PoliciesPage() {
                     </div>
                   ) : (
                     <div className="space-y-1">
-                      <label className="text-xs text-on-surface-variant">Destino (IPs)</label>
+                      <label className="text-xs text-on-surface-variant">Destino (Recurso)</label>
                       <Select value={newIpGroup} onValueChange={setNewIpGroup}>
                         <SelectTrigger><SelectValue placeholder="Seleccionar" /></SelectTrigger>
                         <SelectContent>
                           {(ipGroups ?? []).map((g: IpGroup) => (
                             <SelectItem key={g.id} value={String(g.id)}>
                               {g.name}
-                              <span className="text-on-surface-variant ml-1">({g.entry_count} IPs)</span>
+                              <span className="text-on-surface-variant ml-1">({g.entry_count} destinos)</span>
                             </SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
                     </div>
                   )}
-                  <div className="space-y-1">
-                    <label className="text-xs text-on-surface-variant">Dirección</label>
-                    <Select value={newDir} onValueChange={(v) => setNewDir(v as typeof newDir)}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="both">↔ Ambas</SelectItem>
-                        <SelectItem value="outbound">→ Saliente</SelectItem>
-                        <SelectItem value="inbound">← Entrante</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
+                  {newDestType === "group" ? (
+                    <div className="space-y-1">
+                      <label className="text-xs text-on-surface-variant">Dirección</label>
+                      <Select value={newDir} onValueChange={(v) => setNewDir(v as typeof newDir)}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="both">↔ Ambas</SelectItem>
+                          <SelectItem value="outbound">→ Saliente</SelectItem>
+                          <SelectItem value="inbound">← Entrante</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  ) : (
+                    <div className="space-y-1">
+                      <label className="text-xs text-on-surface-variant">Dirección</label>
+                      <p className="text-xs text-on-surface-variant">
+                        Grupo → recurso: los miembros del grupo llegan a los destinos del recurso
+                        (con sus puertos si están definidos).
+                      </p>
+                    </div>
+                  )}
                   <div className="space-y-1">
                     <label className="text-xs text-on-surface-variant">Acción</label>
                     <Select value={newAction} onValueChange={(v) => setNewAction(v as typeof newAction)}>

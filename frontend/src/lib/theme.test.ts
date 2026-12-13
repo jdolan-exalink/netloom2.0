@@ -1,22 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { applyTheme, resolveInitialTheme, THEME_IDS, THEME_STORAGE_KEY } from "./theme";
-
-function stubPrefersLight(light: boolean) {
-  vi.stubGlobal("matchMedia", (q: string) => ({
-    matches: q.includes("light") ? light : false,
-    media: q,
-    addEventListener() {},
-    removeEventListener() {},
-  }));
-}
+import { applyTheme, resolveInitialTheme, THEME_DEFAULT_VERSION, THEME_IDS, THEME_STORAGE_KEY, THEME_VERSION_KEY } from "./theme";
 
 describe("resolveInitialTheme", () => {
   beforeEach(() => {
     localStorage.clear();
-    stubPrefersLight(false);
   });
   afterEach(() => {
-    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -25,6 +14,19 @@ describe("resolveInitialTheme", () => {
   });
 
   it("uses a valid stored theme", () => {
+    // Once the one-time migration has run, an explicit choice always wins.
+    localStorage.setItem(THEME_VERSION_KEY, THEME_DEFAULT_VERSION);
+    localStorage.setItem(THEME_STORAGE_KEY, "dracula");
+    expect(resolveInitialTheme()).toBe("dracula");
+  });
+
+  it("drops the old auto-persisted default once", () => {
+    // v1 wrote whatever was applied on mount, so "dracula" was stored for everyone.
+    localStorage.setItem(THEME_STORAGE_KEY, "dracula");
+    expect(resolveInitialTheme()).toBe("light");
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
+    expect(localStorage.getItem(THEME_VERSION_KEY)).toBe(THEME_DEFAULT_VERSION);
+    // A choice made afterwards is kept.
     localStorage.setItem(THEME_STORAGE_KEY, "dracula");
     expect(resolveInitialTheme()).toBe("dracula");
   });
@@ -42,18 +44,15 @@ describe("resolveInitialTheme", () => {
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("light");
   });
 
-  it("falls back to dracula on an invalid or retired stored value", () => {
+  it("falls back to light on an invalid or retired stored value", () => {
     localStorage.setItem(THEME_STORAGE_KEY, "blue");
-    expect(resolveInitialTheme()).toBe("dracula");
+    expect(resolveInitialTheme()).toBe("light");
     localStorage.setItem(THEME_STORAGE_KEY, "ristretto");
-    expect(resolveInitialTheme()).toBe("dracula");
+    expect(resolveInitialTheme()).toBe("light");
   });
 
-  it("follows the system preference when nothing is stored", () => {
-    stubPrefersLight(true);
+  it("defaults to light when nothing is stored", () => {
     expect(resolveInitialTheme()).toBe("light");
-    stubPrefersLight(false);
-    expect(resolveInitialTheme()).toBe("dracula");
   });
 
   it("does not throw when storage is unavailable", () => {
@@ -63,8 +62,8 @@ describe("resolveInitialTheme", () => {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("blocked");
     });
-    expect(resolveInitialTheme()).toBe("dracula");
-    expect(() => applyTheme("dracula")).not.toThrow();
+    expect(resolveInitialTheme()).toBe("light");
+    expect(() => applyTheme("light")).not.toThrow();
   });
 });
 

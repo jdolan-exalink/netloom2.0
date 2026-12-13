@@ -4,11 +4,12 @@ import { deviceState } from "@/lib/deviceState";
 import { cn } from "@/lib/utils";
 import type { Peer } from "@/types/peer";
 
-export type DeviceFilter = "all" | "connected" | "disconnected" | "pending";
-export const DEVICE_FILTERS: DeviceFilter[] = ["all", "connected", "disconnected", "pending"];
+export type DeviceFilter = "all" | "connected" | "disconnected" | "pending" | "sites";
+export const DEVICE_FILTERS: DeviceFilter[] = ["all", "connected", "disconnected", "pending", "sites"];
 
 function matchesFilter(peer: Peer, filter: DeviceFilter, now: number): boolean {
   if (filter === "all") return true;
+  if (filter === "sites") return peer.peer_type === "branch_office";
   const s = deviceState(peer, now);
   if (filter === "connected") return s.tunnel === "yes";
   if (filter === "disconnected") return s.tunnel !== "yes";

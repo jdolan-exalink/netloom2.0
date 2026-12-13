@@ -1,5 +1,5 @@
 import client from "./client";
-import type { IpGroup, IpGroupEntry } from "@/types/ip-group";
+import type { IpGroup, IpGroupEntry, IpGroupEntryInput } from "@/types/ip-group";
 
 export const ipGroupsApi = {
   list: (networkId?: number) => {
@@ -9,7 +9,7 @@ export const ipGroupsApi = {
 
   get: (id: number) => client.get<IpGroup>(`/ip-groups/${id}`),
 
-  create: (data: { name: string; network_id: number; description?: string; entries?: Array<{ ip_address: string; label?: string }> }) =>
+  create: (data: { name: string; network_id: number; description?: string; entries?: IpGroupEntryInput[] }) =>
     client.post<IpGroup>("/ip-groups", data),
 
   update: (id: number, data: { name?: string; description?: string }) =>
@@ -17,8 +17,11 @@ export const ipGroupsApi = {
 
   delete: (id: number) => client.delete(`/ip-groups/${id}`),
 
-  addEntry: (ipGroupId: number, entry: { ip_address: string; label?: string }) =>
+  addEntry: (ipGroupId: number, entry: IpGroupEntryInput) =>
     client.post<IpGroupEntry>(`/ip-groups/${ipGroupId}/entries`, entry),
+
+  updateEntry: (ipGroupId: number, entryId: number, entry: IpGroupEntryInput) =>
+    client.patch<IpGroupEntry>(`/ip-groups/${ipGroupId}/entries/${entryId}`, entry),
 
   deleteEntry: (ipGroupId: number, entryId: number) =>
     client.delete(`/ip-groups/${ipGroupId}/entries/${entryId}`),
