@@ -48,6 +48,13 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
     auth_source: Mapped[str] = mapped_column(String, nullable=False, default="local")  # 'local' or 'ad'
+    # Dashboard role for administrators (is_admin): admin (everything), operator (devices), viewer (read-only).
+    role: Mapped[str] = mapped_column(String, nullable=False, default="admin", server_default="admin")
+    # TOTP second factor for dashboard sign-in. The secret is encrypted with NETLOOM_SECRET_KEY.
+    totp_secret: Mapped[str | None] = mapped_column(String, nullable=True)
+    totp_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
+    recovery_codes: Mapped[str | None] = mapped_column(String, nullable=True)  # JSON list of sha256 hashes
+    oidc_subject: Mapped[str | None] = mapped_column(String, nullable=True)  # "<issuer>|<sub>" once linked
 
     # Relationships
     group_memberships: Mapped[list["UserGroup"]] = relationship(

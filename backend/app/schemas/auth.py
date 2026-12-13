@@ -7,6 +7,7 @@ class LoginRequest(BaseModel):
     username: str
     password: str
     auth_method: str = "auto"
+    otp: str | None = None  # TOTP or a recovery code, when the account has MFA
 
 
 class ChangePasswordRequest(BaseModel):
@@ -51,6 +52,9 @@ class UserResponse(BaseModel):
     must_change_password: bool
     onboarding_completed: bool
     is_admin: bool
+    role: str = "admin"
+    totp_enabled: bool = False
+    mfa_setup_required: bool = False  # the server requires MFA and this account has none yet
     last_login_at: datetime | None = None
     created_at: datetime | None = None
 
