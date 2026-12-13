@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Globe, Laptop, Plus, Router, Server, Shield, ShieldOff, Smartphone, X, type LucideIcon } from "lucide-react";
 import { Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -59,6 +60,7 @@ function Meta({ label, value, mono }: { label: string; value: string; mono?: boo
 }
 
 export function NetworkDetail({ network, peers, tab, onTabChange, onAction, embedded }: Props) {
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const [gatewayIp, setGatewayIp] = useState(network.gateway_ip ?? "");
 
@@ -93,7 +95,7 @@ export function NetworkDetail({ network, peers, tab, onTabChange, onAction, embe
 
   return (
     <section
-      aria-label={`Detalle de ${network.name}`}
+      aria-label={t("sites.detail.ariaLabel", { name: network.name })}
       className={cn("flex flex-col gap-4", !embedded && "rounded-m3-xl border border-outline-variant bg-surface-1 p-5")}
     >
       {/* ── Hero ─────────────────────────────────────────────────────────── */}
@@ -117,7 +119,7 @@ export function NetworkDetail({ network, peers, tab, onTabChange, onAction, embe
               )}
             >
               {network.nat_enabled ? <Shield className="size-3" aria-hidden /> : <ShieldOff className="size-3" aria-hidden />}
-              {network.nat_enabled ? "NAT" : "Sin NAT"}
+              {network.nat_enabled ? "NAT" : t("sites.detail.noNat")}
             </span>
           </div>
           <p className="mt-1 truncate font-mono text-[13px] text-on-surface-variant">
@@ -129,39 +131,39 @@ export function NetworkDetail({ network, peers, tab, onTabChange, onAction, embe
       {/* ── Tabs ─────────────────────────────────────────────────────────── */}
       <Tabs value={tab} onValueChange={(v) => onTabChange(v as NetworkDetailTab)}>
         <TabsList className="w-full justify-start">
-          <TabsTrigger value="summary">Resumen</TabsTrigger>
-          <TabsTrigger value="gateway">Gateway</TabsTrigger>
-          <TabsTrigger value="devices">Equipos</TabsTrigger>
+          <TabsTrigger value="summary">{t("sites.detail.tabs.summary")}</TabsTrigger>
+          <TabsTrigger value="gateway">{t("sites.detail.tabs.gateway")}</TabsTrigger>
+          <TabsTrigger value="devices">{t("sites.detail.tabs.devices")}</TabsTrigger>
         </TabsList>
 
         {/* Resumen */}
         <TabsContent value="summary" className="space-y-3">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            <Meta label="Subred" value={network.subnet} mono />
-            <Meta label="Tipo" value={isLan ? "LAN" : "VPN"} />
-            <Meta label="Equipos con acceso" value={String(network.peer_count)} />
+            <Meta label={t("sites.detail.subnet")} value={network.subnet} mono />
+            <Meta label={t("sites.detail.type")} value={isLan ? "LAN" : "VPN"} />
+            <Meta label={t("sites.detail.devicesWithAccess")} value={String(network.peer_count)} />
           </div>
 
-          <Section title="NAT" hint="Desactivalo si los equipos VPN deben llegar con su IP real (ej: telefonía IP o rutas estáticas en ambos lados).">
+          <Section title="NAT" hint={t("sites.detail.natHint")}>
             <label className="flex cursor-pointer items-center gap-3">
               <Switch
                 checked={network.nat_enabled}
                 disabled={toggleNat.isPending}
                 onCheckedChange={(v) => toggleNat.mutate(v)}
-                aria-label={`NAT de ${network.name}`}
+                aria-label={t("sites.detail.natAria", { name: network.name })}
               />
               <span className="text-sm font-semibold text-on-surface">
-                {network.nat_enabled ? "NAT habilitado" : "NAT deshabilitado"}
+                {network.nat_enabled ? t("sites.detail.natEnabled") : t("sites.detail.natDisabled")}
               </span>
             </label>
           </Section>
 
-          <Section title="Rutas" hint="Las redes con gateway crean su ruta automáticamente en el servidor.">
+          <Section title={t("sites.detail.routes")} hint={t("sites.detail.routesHint")}>
             <Link
               to="/routes"
               className="inline-flex min-h-11 items-center gap-2 rounded-full border border-outline-variant px-4 text-sm font-semibold text-on-surface hover:bg-surface-2"
             >
-              Ver rutas del servidor
+              {t("sites.detail.viewServerRoutes")}
               <ArrowRight className="size-4" aria-hidden />
             </Link>
           </Section>
@@ -170,18 +172,18 @@ export function NetworkDetail({ network, peers, tab, onTabChange, onAction, embe
         {/* Gateway */}
         <TabsContent value="gateway" className="space-y-3">
           <Section
-            title="Equipo gateway"
-            hint="La red queda asociada a ese equipo y sus rutas se instalan automáticamente."
+            title={t("sites.detail.gatewayDevice")}
+            hint={t("sites.detail.gatewayDeviceHint")}
           >
             <Select
               value={network.peer_id?.toString() ?? "__none__"}
               onValueChange={(v) => setGateway.mutate(v === "__none__" ? null : parseInt(v))}
             >
               <SelectTrigger>
-                <SelectValue placeholder="Sin gateway" />
+                <SelectValue placeholder={t("sites.detail.noGateway")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="__none__">Sin gateway (red global)</SelectItem>
+                <SelectItem value="__none__">{t("sites.detail.noGatewayGlobal")}</SelectItem>
                 {gatewayPeers.map((p) => (
                   <SelectItem key={p.id} value={p.id.toString()}>
                     <div className="flex items-center gap-2">
@@ -193,10 +195,10 @@ export function NetworkDetail({ network, peers, tab, onTabChange, onAction, embe
                 ))}
               </SelectContent>
             </Select>
-            {setGateway.isError && <p className="mt-2 text-xs text-danger">No se pudo guardar el gateway.</p>}
+            {setGateway.isError && <p className="mt-2 text-xs text-danger">{t("sites.detail.gatewaySaveError")}</p>}
           </Section>
 
-          <Section title="O IP de siguiente salto" hint="Debe ser un router directamente conectado al servidor.">
+          <Section title={t("sites.detail.nextHopTitle")} hint={t("sites.detail.nextHopHint")}>
             <form
               className="flex flex-wrap items-end gap-2"
               onSubmit={(e) => {
@@ -205,7 +207,7 @@ export function NetworkDetail({ network, peers, tab, onTabChange, onAction, embe
               }}
             >
               <div className="space-y-1">
-                <Label htmlFor={`gateway-${network.id}`} className="text-xs">IP del siguiente salto</Label>
+                <Label htmlFor={`gateway-${network.id}`} className="text-xs">{t("sites.detail.nextHopLabel")}</Label>
                 <Input
                   id={`gateway-${network.id}`}
                   className="w-44 font-mono"
@@ -215,18 +217,18 @@ export function NetworkDetail({ network, peers, tab, onTabChange, onAction, embe
                 />
               </div>
               <Button type="submit" size="sm" variant="outline" disabled={setNextHop.isPending}>
-                {setNextHop.isPending ? "Guardando…" : "Guardar"}
+                {setNextHop.isPending ? t("sites.detail.saving") : t("sites.detail.save")}
               </Button>
             </form>
-            {setNextHop.isError && <p className="mt-2 text-xs text-danger">No se pudo guardar el gateway IP.</p>}
+            {setNextHop.isError && <p className="mt-2 text-xs text-danger">{t("sites.detail.nextHopSaveError")}</p>}
           </Section>
         </TabsContent>
 
         {/* Equipos */}
         <TabsContent value="devices" className="space-y-3">
-          <Section title="Equipos con acceso" hint="Quitar un equipo le quita el acceso a esta red.">
+          <Section title={t("sites.detail.devicesWithAccess")} hint={t("sites.detail.devicesHint")}>
             {network.peers.length === 0 ? (
-              <p className="mb-3 text-sm text-on-surface-variant">Ningún equipo tiene acceso asignado.</p>
+              <p className="mb-3 text-sm text-on-surface-variant">{t("sites.detail.noDevices")}</p>
             ) : (
               <ul className="mb-3 flex flex-col gap-1.5">
                 {network.peers.map((peer) => (
@@ -234,14 +236,14 @@ export function NetworkDetail({ network, peers, tab, onTabChange, onAction, embe
                     {peerIcon(peer)}
                     <strong className="font-semibold text-on-surface">{peer.name}</strong>
                     {peer.peer_type === "server" ? (
-                      <Badge variant="secondary" className="text-[10px]">Servidor</Badge>
+                      <Badge variant="secondary" className="text-[10px]">{t("sites.detail.server")}</Badge>
                     ) : (
                       <Badge variant="outline" className="text-[10px]">{peer.peer_type}</Badge>
                     )}
                     <code className="font-mono text-xs text-on-surface-variant">{peer.assigned_ip}</code>
                     <button
                       type="button"
-                      aria-label={`Quitar ${peer.name}`}
+                      aria-label={t("sites.detail.remove", { name: peer.name })}
                       onClick={() => removePeer.mutate(peer.id)}
                       disabled={removePeer.isPending}
                       className="ml-auto rounded-full p-1 text-on-surface-variant hover:bg-danger/10 hover:text-danger disabled:opacity-50"
@@ -254,7 +256,7 @@ export function NetworkDetail({ network, peers, tab, onTabChange, onAction, embe
             )}
             <Button variant="outline" size="sm" onClick={() => onAction(network, "addPeer")} className="rounded-full">
               <Plus className="mr-1.5 size-4" aria-hidden />
-              Agregar equipo
+              {t("sites.detail.addDevice")}
             </Button>
           </Section>
         </TabsContent>

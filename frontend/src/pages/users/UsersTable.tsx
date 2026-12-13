@@ -1,4 +1,5 @@
 import { Globe, KeyRound, Pencil, Power, ShieldCheck, Users } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import type { UserDetail } from "@/api/users";
 import { formatDate } from "./format";
@@ -32,6 +33,7 @@ function IconButton({ label, onClick, children, tone, disabled }: { label: strin
 }
 
 export function UsersTable({ users, selectedId, onSelect, onAction }: Props) {
+  const { t } = useTranslation();
   const th = "px-3 py-3.5 text-left text-[11px] font-bold uppercase tracking-[0.1em] text-muted-fg";
 
   return (
@@ -39,12 +41,12 @@ export function UsersTable({ users, selectedId, onSelect, onAction }: Props) {
       <table className="w-full min-w-[860px] border-collapse text-sm">
         <thead>
           <tr className="border-b border-outline-variant">
-            <th scope="col" className={cn(th, "pl-5")}>Persona</th>
-            <th scope="col" className={th}>Estado</th>
-            <th scope="col" className={th}>Rol</th>
-            <th scope="col" className={th}>Grupos</th>
-            <th scope="col" className={th}>Última conexión</th>
-            <th scope="col" className={cn(th, "pr-5 text-right")}>Acciones</th>
+            <th scope="col" className={cn(th, "pl-5")}>{t("people.table.person")}</th>
+            <th scope="col" className={th}>{t("people.table.status")}</th>
+            <th scope="col" className={th}>{t("people.table.role")}</th>
+            <th scope="col" className={th}>{t("people.table.groups")}</th>
+            <th scope="col" className={th}>{t("people.table.lastSeen")}</th>
+            <th scope="col" className={cn(th, "pr-5 text-right")}>{t("people.table.actions")}</th>
           </tr>
         </thead>
         <tbody>
@@ -64,7 +66,7 @@ export function UsersTable({ users, selectedId, onSelect, onAction }: Props) {
                     type="button"
                     onClick={() => onSelect(user)}
                     aria-pressed={active}
-                    aria-label={`Ver ficha de ${user.username}`}
+                    aria-label={t("people.table.viewProfile", { name: user.username })}
                     className="flex min-h-11 items-center gap-3 rounded-m3-sm text-left focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
                   >
                     <span
@@ -77,7 +79,7 @@ export function UsersTable({ users, selectedId, onSelect, onAction }: Props) {
                     </span>
                     <span className="min-w-0">
                       <span className="block truncate font-bold text-on-surface">{user.username}</span>
-                      <span className="block truncate text-xs text-muted-fg">{user.email || "Sin correo"}</span>
+                      <span className="block truncate text-xs text-muted-fg">{user.email || t("people.noEmail")}</span>
                     </span>
                   </button>
                 </td>
@@ -89,10 +91,10 @@ export function UsersTable({ users, selectedId, onSelect, onAction }: Props) {
                       user.is_active ? "bg-success/15 text-success" : "bg-warning/15 text-warning",
                     )}
                   >
-                    {user.is_active ? "Activo" : "Desactivado"}
+                    {user.is_active ? t("people.active") : t("people.disabled")}
                   </span>
                   {user.must_change_password && (
-                    <span className="mt-0.5 block text-[11px] text-muted-fg">Debe cambiar la clave</span>
+                    <span className="mt-0.5 block text-[11px] text-muted-fg">{t("people.table.mustChangePassword")}</span>
                   )}
                 </td>
 
@@ -100,10 +102,10 @@ export function UsersTable({ users, selectedId, onSelect, onAction }: Props) {
                   {user.is_admin ? (
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary-container px-2.5 py-1 text-xs font-bold text-on-secondary-container">
                       <ShieldCheck className="size-3" aria-hidden />
-                      Admin
+                      {t("people.admin")}
                     </span>
                   ) : (
-                    <span className="text-[13px] text-on-surface-variant">Usuario</span>
+                    <span className="text-[13px] text-on-surface-variant">{t("people.table.user")}</span>
                   )}
                 </td>
 
@@ -123,20 +125,20 @@ export function UsersTable({ users, selectedId, onSelect, onAction }: Props) {
 
                 <td className="py-2.5 pr-5 pl-3">
                   <div className="flex items-center justify-end gap-0.5">
-                    <IconButton label={`Editar ${user.username}`} onClick={() => onAction(user, "edit")}>
+                    <IconButton label={t("people.table.edit", { name: user.username })} onClick={() => onAction(user, "edit")}>
                       <Pencil className="size-4" aria-hidden />
                     </IconButton>
-                    <IconButton label={`Restablecer contraseña ${user.username}`} onClick={() => onAction(user, "reset")}>
+                    <IconButton label={t("people.table.resetPassword", { name: user.username })} onClick={() => onAction(user, "reset")}>
                       <KeyRound className="size-4" aria-hidden />
                     </IconButton>
-                    <IconButton label={`Grupos de ${user.username}`} onClick={() => onAction(user, "groups")}>
+                    <IconButton label={t("people.table.groupsOf", { name: user.username })} onClick={() => onAction(user, "groups")}>
                       <Users className="size-4" aria-hidden />
                     </IconButton>
-                    <IconButton label={`Redes de ${user.username}`} onClick={() => onAction(user, "networks")}>
+                    <IconButton label={t("people.table.networksOf", { name: user.username })} onClick={() => onAction(user, "networks")}>
                       <Globe className="size-4" aria-hidden />
                     </IconButton>
                     <IconButton
-                      label={`${user.is_active ? "Desactivar" : "Activar"} ${user.username}`}
+                      label={t(user.is_active ? "people.table.deactivate" : "people.table.activate", { name: user.username })}
                       onClick={() => onAction(user, "toggle")}
                       tone={user.is_active ? "danger" : undefined}
                       disabled={user.username === "admin"}

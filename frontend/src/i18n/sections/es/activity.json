@@ -1,0 +1,93 @@
+{
+  "severity": {
+    "info": "Información",
+    "warning": "Aviso",
+    "error": "Error",
+    "critical": "Crítico"
+  },
+  "eventTypes": {
+    "handshake": "Handshake",
+    "disconnect": "Desconexión",
+    "timeout": "Timeout",
+    "firewallBlock": "Bloqueo Firewall",
+    "configApplied": "Config Aplicada",
+    "interfaceUp": "Interfaz Arriba",
+    "interfaceDown": "Interfaz Abajo",
+    "error": "Error",
+    "policyCompiled": "Políticas Compiladas",
+    "iptablesApplied": "iptables Aplicado"
+  },
+  "tabs": {
+    "events": "Eventos de Conexión",
+    "firewall": "Firewall y políticas",
+    "routes": "Rutas Sitio"
+  },
+  "log": {
+    "details": "Detalles:",
+    "source": "Origen:"
+  },
+  "events": {
+    "summary": "Resumen de eventos",
+    "totalEvents": "Total de eventos",
+    "errors24h": "Errores (24 h)",
+    "critical": "Críticos",
+    "devicesWithErrors": "Equipos con errores",
+    "peersWithErrors": "Peers con Errores Recientes",
+    "col": {
+      "device": "Equipo",
+      "errors": "Errores",
+      "lastError": "Último error",
+      "message": "Mensaje",
+      "date": "Fecha",
+      "event": "Evento",
+      "severity": "Severidad",
+      "duration": "Duración"
+    },
+    "eventTypePlaceholder": "Tipo de Evento",
+    "allTypes": "Todos los tipos",
+    "severityPlaceholder": "Severidad",
+    "allSeverities": "Todas",
+    "limit": "{{n}} logs",
+    "sync": "Sincronizar",
+    "logTitle": "Registro de Eventos",
+    "logCount_one": "{{count}} eventos — actualización automática cada 15s",
+    "logCount_other": "{{count}} eventos — actualización automática cada 15s",
+    "empty": "Sin logs aún"
+  },
+  "firewall": {
+    "title": "Reglas de Firewall y Políticas",
+    "description": "Resultados de compilación de políticas y reglas iptables aplicadas",
+    "col": {
+      "status": "Estado",
+      "type": "Tipo",
+      "source": "Origen",
+      "destination": "Destino",
+      "message": "Mensaje",
+      "date": "Fecha"
+    },
+    "empty": "Sin eventos de firewall registrados aún",
+    "blocked": "BLOQUEADO",
+    "ok": "OK",
+    "info": "INFO"
+  },
+  "routes": {
+    "sites": "Sitios",
+    "totalSubnets": "Subredes Totales",
+    "activeOnline": "Activos Online",
+    "title": "Rutas hacia Subredes de Sitios",
+    "description": "Subnets remotas de cada peer branch office — estas rutas se inyectan en AllowedIPs de los peers que tienen acceso",
+    "empty": "No hay branch offices con subredes configuradas",
+    "col": {
+      "site": "Sitio",
+      "vpnIp": "IP VPN",
+      "status": "Estado",
+      "remoteSubnets": "Subredes Remotas (Rutas)",
+      "device": "Dispositivo"
+    },
+    "disabled": "Desactivado",
+    "online": "Online",
+    "offline": "Offline",
+    "propagated": "Rutas propagadas a peers con acceso a este branch:",
+    "via": "via {{ip}}"
+  }
+}

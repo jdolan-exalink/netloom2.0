@@ -1,4 +1,5 @@
 import { Globe, Trash2, UserPlus } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import type { PeerGroup } from "@/types/network";
 
@@ -30,6 +31,7 @@ function IconButton({ label, onClick, children, tone, disabled }: { label: strin
 }
 
 export function GroupsTable({ groups, selectedId, onSelect, onAction }: Props) {
+  const { t } = useTranslation();
   const th = "px-3 py-3.5 text-left text-[11px] font-bold uppercase tracking-[0.1em] text-muted-fg";
 
   return (
@@ -37,9 +39,9 @@ export function GroupsTable({ groups, selectedId, onSelect, onAction }: Props) {
       <table className="w-full min-w-[680px] border-collapse text-sm">
         <thead>
           <tr className="border-b border-outline-variant">
-            <th scope="col" className={cn(th, "pl-5")}>Grupo</th>
-            <th scope="col" className={th}>Equipos</th>
-            <th scope="col" className={cn(th, "pr-5 text-right")}>Acciones</th>
+            <th scope="col" className={cn(th, "pl-5")}>{t("groupsPage.table.group")}</th>
+            <th scope="col" className={th}>{t("groupsPage.table.devices")}</th>
+            <th scope="col" className={cn(th, "pr-5 text-right")}>{t("groupsPage.table.actions")}</th>
           </tr>
         </thead>
         <tbody>
@@ -59,7 +61,7 @@ export function GroupsTable({ groups, selectedId, onSelect, onAction }: Props) {
                     type="button"
                     onClick={() => onSelect(group)}
                     aria-pressed={active}
-                    aria-label={`Ver ficha de ${group.name}`}
+                    aria-label={t("groupsPage.table.view", { name: group.name })}
                     className="flex min-h-11 items-center gap-3 rounded-m3-sm text-left focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
                   >
                     <span
@@ -73,7 +75,7 @@ export function GroupsTable({ groups, selectedId, onSelect, onAction }: Props) {
                     <span className="min-w-0">
                       <span className="block truncate font-bold text-on-surface">{group.name}</span>
                       <span className="block truncate text-xs text-muted-fg">
-                        {group.description ?? (group.member_count === 0 ? "Sin equipos todavía" : "Perfil de acceso")}
+                        {group.description ?? (group.member_count === 0 ? t("groupsPage.table.noDevicesYet") : t("groupsPage.table.accessProfile"))}
                       </span>
                     </span>
                   </button>
@@ -86,23 +88,23 @@ export function GroupsTable({ groups, selectedId, onSelect, onAction }: Props) {
                       empty ? "bg-warning/15 text-warning" : "bg-secondary-container text-on-secondary-container",
                     )}
                   >
-                    {group.member_count} equipo{group.member_count !== 1 ? "s" : ""}
+                    {t("groupsPage.memberCount", { count: group.member_count })}
                   </span>
                 </td>
 
                 <td className="py-2.5 pr-5 pl-3">
                   <div className="flex items-center justify-end gap-0.5">
                     <IconButton
-                      label={`Agregar equipos a ${group.name}`}
+                      label={t("groupsPage.table.addDevices", { name: group.name })}
                       onClick={() => onAction(group, "members")}
                     >
                       <UserPlus className="size-4" aria-hidden />
                     </IconButton>
-                    <IconButton label={`Asignar red a ${group.name}`} onClick={() => onAction(group, "assignNetwork")}>
+                    <IconButton label={t("groupsPage.table.assignNetwork", { name: group.name })} onClick={() => onAction(group, "assignNetwork")}>
                       <Globe className="size-4" aria-hidden />
                     </IconButton>
                     <IconButton
-                      label={`Eliminar ${group.name}`}
+                      label={t("groupsPage.table.delete", { name: group.name })}
                       onClick={() => onAction(group, "delete")}
                       tone="danger"
                     >

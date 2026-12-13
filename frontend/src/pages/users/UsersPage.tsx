@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { QueryState } from "@/components/ui/page-state";
 import { Loader2, Plus, Shield, ShieldAlert } from "lucide-react";
@@ -20,29 +22,32 @@ import { UsersFilters, filterUsers, type UserFilter } from "./UsersFilters";
 import { UsersStats } from "./UsersStats";
 import { UsersTable, type UserRowAction } from "./UsersTable";
 
-const userSchema = z.object({
-  username: z.string().min(3, "Mínimo 3 caracteres").max(50),
-  email: z.string().email("Correo inválido").or(z.literal("")).optional(),
-  password: z.string().min(8, "Mínimo 8 caracteres").max(128),
-  password_confirm: z.string().min(8, "Mínimo 8 caracteres").max(128),
+const makeUserSchema = (t: TFunction) => z.object({
+  username: z.string().min(3, t("people.validation.min3")).max(50),
+  email: z.string().email(t("people.validation.invalidEmail")).or(z.literal("")).optional(),
+  password: z.string().min(8, t("people.validation.min8")).max(128),
+  password_confirm: z.string().min(8, t("people.validation.min8")).max(128),
   is_active: z.boolean().default(true),
   is_admin: z.boolean().default(false),
 }).refine((data) => data.password === data.password_confirm, {
-  message: "Las contraseñas no coinciden",
+  message: t("people.validation.passwordMismatch"),
   path: ["password_confirm"],
 });
-type UserFormData = z.infer<typeof userSchema>;
+type UserFormData = z.infer<ReturnType<typeof makeUserSchema>>;
 
-const resetPasswordSchema = z.object({
-  new_password: z.string().min(8, "Mínimo 8 caracteres").max(128),
-  new_password_confirm: z.string().min(8, "Mínimo 8 caracteres").max(128),
+const makeResetPasswordSchema = (t: TFunction) => z.object({
+  new_password: z.string().min(8, t("people.validation.min8")).max(128),
+  new_password_confirm: z.string().min(8, t("people.validation.min8")).max(128),
 }).refine((data) => data.new_password === data.new_password_confirm, {
-  message: "Las contraseñas no coinciden",
+  message: t("people.validation.passwordMismatch"),
   path: ["new_password_confirm"],
 });
-type ResetPasswordFormData = z.infer<typeof resetPasswordSchema>;
+type ResetPasswordFormData = z.infer<ReturnType<typeof makeResetPasswordSchema>>;
 
 export function UsersPage() {
+  const { t } = useTranslation();
+  const userSchema = useMemo(() => makeUserSchema(t), [t]);
+  const resetPasswordSchema = useMemo(() => makeResetPasswordSchema(t), [t]);
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<UserFilter>("all");
@@ -105,7 +110,7 @@ export function UsersPage() {
       qc.invalidateQueries({ queryKey: ["peers"] });
       setConfirmToggle(null);
     },
-    onError: (err: unknown) => setActionError(detailOf(err, "No se pudo desactivar la persona")),
+    onError: (err: unknown) => setActionError(detailOf(err, t("people.errors.disable"))),
   });
 
   const enableUserMutation = useMutation({
@@ -115,7 +120,7 @@ export function UsersPage() {
       qc.invalidateQueries({ queryKey: ["peers"] });
       setConfirmToggle(null);
     },
-    onError: (err: unknown) => setActionError(detailOf(err, "No se pudo activar la persona")),
+    onError: (err: unknown) => setActionError(detailOf(err, t("people.errors.enable"))),
   });
 
   const resetPasswordMutation = useMutation({
@@ -148,7 +153,7 @@ export function UsersPage() {
       setAssignNetworkAction("allow");
       setAssignNetworkError("");
     },
-    onError: (err: unknown) => setAssignNetworkError(detailOf(err, "Error al asignar red")),
+    onError: (err: unknown) => setAssignNetworkError(detailOf(err, t("people.errors.assignNetwork"))),
   });
 
   // ── Forms ────────────────────────────────────────────────────────────────
@@ -228,9 +233,9 @@ export function UsersPage() {
       {/* ── Header ─────────────────────────────────────────────────────────── */}
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-[26px] font-extrabold tracking-tight text-on-surface">Personas</h1>
+          <h1 className="text-[26px] font-extrabold tracking-tight text-on-surface">{t("people.title")}</h1>
           <p className="mt-1.5 max-w-2xl text-sm text-on-surface-variant">
-            Quienes ingresan a NetLoom: su cuenta, sus grupos y las redes a las que llegan.
+            {t("people.subtitle")}
           </p>
         </div>
         <button
@@ -239,7 +244,7 @@ export function UsersPage() {
           className="flex min-h-11 items-center gap-2 rounded-full bg-primary px-5 text-sm font-extrabold text-on-primary"
         >
           <Plus className="size-4" aria-hidden />
-          Crear persona
+          {t("people.create")}
         </button>
       </header>
 
@@ -252,7 +257,7 @@ export function UsersPage() {
         <QueryState query={usersQuery}>
         {shown.length === 0 ? (
           <p className="px-6 py-12 text-center text-sm text-on-surface-variant">
-            {users.length === 0 ? "Todavía no hay personas. Creá la primera." : "No hay personas que coincidan"}
+            {users.length === 0 ? t("people.emptyNone") : t("people.emptyNoMatch")}
           </p>
         ) : (
           <UsersTable users={shown} selectedId={liveSelected?.id ?? null} onSelect={(u) => openDetail(u)} onAction={handleRowAction} />
@@ -282,21 +287,21 @@ export function UsersPage() {
       <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Crear persona</DialogTitle>
+            <DialogTitle>{t("people.create")}</DialogTitle>
             <DialogDescription>
-              Crea la cuenta de acceso. Queda en el grupo All hasta que cambies sus grupos.
+              {t("people.createDialog.description")}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={createForm.handleSubmit((data) => createUserMutation.mutate(data))} className="space-y-4">
             <div>
-              <Label htmlFor="new-username">Usuario</Label>
+              <Label htmlFor="new-username">{t("people.createDialog.username")}</Label>
               <Input id="new-username" {...createForm.register("username")} className="mt-1" />
               {createForm.formState.errors.username && (
                 <p className="mt-1 text-xs text-danger">{createForm.formState.errors.username.message}</p>
               )}
             </div>
             <div>
-              <Label htmlFor="new-email">Correo (opcional)</Label>
+              <Label htmlFor="new-email">{t("people.createDialog.emailOptional")}</Label>
               <Input id="new-email" type="email" {...createForm.register("email")} className="mt-1" />
               {createForm.formState.errors.email && (
                 <p className="mt-1 text-xs text-danger">{createForm.formState.errors.email.message}</p>
@@ -304,14 +309,14 @@ export function UsersPage() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label htmlFor="new-password">Contraseña</Label>
+                <Label htmlFor="new-password">{t("people.createDialog.password")}</Label>
                 <Input id="new-password" type="password" {...createForm.register("password")} className="mt-1" />
                 {createForm.formState.errors.password && (
                   <p className="mt-1 text-xs text-danger">{createForm.formState.errors.password.message}</p>
                 )}
               </div>
               <div>
-                <Label htmlFor="new-password-confirm">Confirmar contraseña</Label>
+                <Label htmlFor="new-password-confirm">{t("people.createDialog.passwordConfirm")}</Label>
                 <Input id="new-password-confirm" type="password" {...createForm.register("password_confirm")} className="mt-1" />
                 {createForm.formState.errors.password_confirm && (
                   <p className="mt-1 text-xs text-danger">{createForm.formState.errors.password_confirm.message}</p>
@@ -325,7 +330,7 @@ export function UsersPage() {
                   checked={createForm.watch("is_active")}
                   onCheckedChange={(checked: boolean) => createForm.setValue("is_active", checked)}
                 />
-                <Label htmlFor="is_active">Activa</Label>
+                <Label htmlFor="is_active">{t("people.createDialog.activeCheckbox")}</Label>
               </div>
               <div className="flex items-center gap-2">
                 <Checkbox
@@ -333,16 +338,16 @@ export function UsersPage() {
                   checked={createForm.watch("is_admin")}
                   onCheckedChange={(checked: boolean) => createForm.setValue("is_admin", checked)}
                 />
-                <Label htmlFor="is_admin">Admin</Label>
+                <Label htmlFor="is_admin">{t("people.admin")}</Label>
               </div>
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setShowCreateDialog(false)}>
-                Cancelar
+                {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={createUserMutation.isPending}>
                 {createUserMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" aria-hidden />}
-                Crear persona
+                {t("people.create")}
               </Button>
             </DialogFooter>
           </form>
@@ -354,13 +359,13 @@ export function UsersPage() {
         open={!!confirmToggle}
         danger={!!confirmToggle?.is_active}
         busy={disableUserMutation.isPending || enableUserMutation.isPending}
-        title={`${confirmToggle?.is_active ? "Desactivar" : "Activar"} a ${confirmToggle?.username ?? ""}`}
+        title={t(confirmToggle?.is_active ? "people.toggle.titleDeactivate" : "people.toggle.titleActivate", { name: confirmToggle?.username ?? "" })}
         body={
           confirmToggle?.is_active
-            ? "La persona no podrá iniciar sesión y sus equipos quedarán apagados. No se borra nada: podés volver a activarla cuando quieras."
-            : "La persona podrá volver a iniciar sesión y sus equipos se vuelven a habilitar."
+            ? t("people.toggle.bodyDeactivate")
+            : t("people.toggle.bodyActivate")
         }
-        action={confirmToggle?.is_active ? "Desactivar" : "Activar"}
+        action={confirmToggle?.is_active ? t("people.toggle.deactivate") : t("people.toggle.activate")}
         onConfirm={() => {
           if (!confirmToggle) return;
           if (confirmToggle.is_active) disableUserMutation.mutate(confirmToggle.id);
@@ -381,21 +386,21 @@ export function UsersPage() {
       <Dialog open={!!resettingUser} onOpenChange={(open) => !open && setResettingUser(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Restablecer contraseña: {resettingUser?.username}</DialogTitle>
-            <DialogDescription>Va a tener que cambiar la contraseña al próximo ingreso.</DialogDescription>
+            <DialogTitle>{t("people.reset.title", { name: resettingUser?.username })}</DialogTitle>
+            <DialogDescription>{t("people.reset.description")}</DialogDescription>
           </DialogHeader>
           <form onSubmit={resetForm.handleSubmit((data) => {
             if (resettingUser) resetPasswordMutation.mutate({ id: resettingUser.id, password: data.new_password });
           })} className="space-y-4">
             <div>
-              <Label htmlFor="reset-password">Contraseña nueva</Label>
+              <Label htmlFor="reset-password">{t("people.reset.newPassword")}</Label>
               <Input id="reset-password" type="password" {...resetForm.register("new_password")} className="mt-1" />
               {resetForm.formState.errors.new_password && (
                 <p className="mt-1 text-xs text-danger">{resetForm.formState.errors.new_password.message}</p>
               )}
             </div>
             <div>
-              <Label htmlFor="reset-password-confirm">Confirmar contraseña nueva</Label>
+              <Label htmlFor="reset-password-confirm">{t("people.reset.newPasswordConfirm")}</Label>
               <Input id="reset-password-confirm" type="password" {...resetForm.register("new_password_confirm")} className="mt-1" />
               {resetForm.formState.errors.new_password_confirm && (
                 <p className="mt-1 text-xs text-danger">{resetForm.formState.errors.new_password_confirm.message}</p>
@@ -403,11 +408,11 @@ export function UsersPage() {
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setResettingUser(null)}>
-                Cancelar
+                {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={resetPasswordMutation.isPending}>
                 {resetPasswordMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" aria-hidden />}
-                Restablecer
+                {t("people.reset.submit")}
               </Button>
             </DialogFooter>
           </form>
@@ -418,8 +423,8 @@ export function UsersPage() {
       <Dialog open={!!managingGroupsUser} onOpenChange={(open) => !open && setManagingGroupsUser(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Grupos de {managingGroupsUser?.username}</DialogTitle>
-            <DialogDescription>Elegí los grupos de esta persona.</DialogDescription>
+            <DialogTitle>{t("people.groupsDialog.title", { name: managingGroupsUser?.username })}</DialogTitle>
+            <DialogDescription>{t("people.groupsDialog.description")}</DialogDescription>
           </DialogHeader>
           {managingGroupsUser && (
             <div className="space-y-4">
@@ -442,12 +447,12 @@ export function UsersPage() {
                   );
                 })}
                 {groups.length === 0 && (
-                  <p className="text-sm text-on-surface-variant">No hay grupos creados todavía.</p>
+                  <p className="text-sm text-on-surface-variant">{t("people.groupsDialog.empty")}</p>
                 )}
               </div>
               <DialogFooter>
                 <Button onClick={() => setManagingGroupsUser(null)} disabled={assignGroupsMutation.isPending}>
-                  Listo
+                  {t("people.done")}
                 </Button>
               </DialogFooter>
             </div>
@@ -459,9 +464,9 @@ export function UsersPage() {
       <Dialog open={!!managingNetworksUser} onOpenChange={(open) => !open && setManagingNetworksUser(null)}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Redes de {managingNetworksUser?.username}</DialogTitle>
+            <DialogTitle>{t("people.networksDialog.title", { name: managingNetworksUser?.username })}</DialogTitle>
             <DialogDescription>
-              Redes asignadas directamente. Los equipos de esta persona heredan este acceso.
+              {t("people.networksDialog.description")}
             </DialogDescription>
           </DialogHeader>
           {managingNetworksUser && (
@@ -477,12 +482,12 @@ export function UsersPage() {
                     setAssignNetworkError("");
                   }}
                 >
-                  <Plus className="h-3.5 w-3.5 mr-1" aria-hidden /> Asignar red
+                  <Plus className="h-3.5 w-3.5 mr-1" aria-hidden /> {t("people.assignNetwork")}
                 </Button>
               </div>
               {userNetworks.length === 0 ? (
                 <p className="text-sm italic text-on-surface-variant">
-                  No hay redes asignadas directamente — el acceso se controla mediante grupos y políticas.
+                  {t("people.networksDialog.empty")}
                 </p>
               ) : (
                 <div className="max-h-64 space-y-1 overflow-y-auto">
@@ -496,7 +501,7 @@ export function UsersPage() {
                       <span className="font-medium">{a.network_name}</span>
                       <code className="rounded bg-surface-2 px-1 font-mono text-xs text-on-surface-variant">{a.subnet}</code>
                       <Badge variant={a.action === "allow" ? "default" : "destructive"} className="text-[10px]">
-                        {a.action === "allow" ? "Permitir" : "Denegar"}
+                        {a.action === "allow" ? t("people.allow") : t("people.deny")}
                       </Badge>
                       <Badge variant="outline" className="text-[10px]">{a.network_type}</Badge>
                     </div>
@@ -504,7 +509,7 @@ export function UsersPage() {
                 </div>
               )}
               <DialogFooter>
-                <Button onClick={() => setManagingNetworksUser(null)}>Listo</Button>
+                <Button onClick={() => setManagingNetworksUser(null)}>{t("people.done")}</Button>
               </DialogFooter>
             </div>
           )}
@@ -517,17 +522,17 @@ export function UsersPage() {
       }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Asignar red</DialogTitle>
+            <DialogTitle>{t("people.assignNetwork")}</DialogTitle>
             <DialogDescription>
-              Elegí una red y si se permite o se deniega. Los equipos de la persona la heredan.
+              {t("people.assignDialog.description")}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div className="space-y-1">
-              <Label>Red de destino</Label>
+              <Label>{t("people.assignDialog.target")}</Label>
               <Select value={assignNetworkId} onValueChange={setAssignNetworkId}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Seleccioná una red…" />
+                  <SelectValue placeholder={t("people.assignDialog.targetPlaceholder")} />
                 </SelectTrigger>
                 <SelectContent>
                   {allNetworks.map((n: { id: number; name: string; subnet: string; network_type: string }) => (
@@ -542,7 +547,7 @@ export function UsersPage() {
               </Select>
             </div>
             <div className="space-y-1">
-              <Label>Acción</Label>
+              <Label>{t("people.assignDialog.action")}</Label>
               <Select value={assignNetworkAction} onValueChange={(v) => setAssignNetworkAction(v as "allow" | "deny")}>
                 <SelectTrigger>
                   <SelectValue />
@@ -551,13 +556,13 @@ export function UsersPage() {
                   <SelectItem value="allow">
                     <div className="flex items-center gap-2">
                       <Shield className="h-3.5 w-3.5 text-success" aria-hidden />
-                      <span>Permitir acceso</span>
+                      <span>{t("people.assignDialog.allowAccess")}</span>
                     </div>
                   </SelectItem>
                   <SelectItem value="deny">
                     <div className="flex items-center gap-2">
                       <ShieldAlert className="h-3.5 w-3.5 text-danger" aria-hidden />
-                      <span>Denegar acceso</span>
+                      <span>{t("people.assignDialog.denyAccess")}</span>
                     </div>
                   </SelectItem>
                 </SelectContent>
@@ -567,7 +572,7 @@ export function UsersPage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setAssignNetworkUserId(null)}>
-              Cancelar
+              {t("common.cancel")}
             </Button>
             <Button
               onClick={() => {
@@ -580,7 +585,7 @@ export function UsersPage() {
               }}
               disabled={!assignNetworkId || assignNetworkMutation.isPending}
             >
-              {assignNetworkMutation.isPending ? "Asignando…" : "Asignar red"}
+              {assignNetworkMutation.isPending ? t("people.assignDialog.assigning") : t("people.assignNetwork")}
             </Button>
           </DialogFooter>
         </DialogContent>

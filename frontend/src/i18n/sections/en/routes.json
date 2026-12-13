@@ -1,0 +1,52 @@
+{
+  "status": {
+    "active": "Installed",
+    "connected": "Connected",
+    "missing": "Route missing",
+    "conflict": "Conflict",
+    "unconfigured": "No gateway",
+    "disabled": "Disabled"
+  },
+  "summary": "Route summary",
+  "tiles": {
+    "registered": "Registered networks",
+    "installed": "Installed",
+    "pending": "Pending",
+    "linux": "Linux routes"
+  },
+  "intro": "Configuration is compared against the actual Linux routes every 15 seconds.",
+  "configureLink": "Configure networks and gateways",
+  "refresh": "Refresh",
+  "applying": "Applying…",
+  "reconcile": "Reconcile routes",
+  "loading": "Loading routes…",
+  "loadError": "Couldn't read routes: {{error}}",
+  "reconcileDone": "Reconciliation finished. Check any pending statuses.",
+  "expected": {
+    "title": "Server routes",
+    "description": "Networks with a gateway get their route created automatically.",
+    "empty": "No networks with pending routes yet.",
+    "directUndefined": "Direct / not set"
+  },
+  "system": {
+    "title": "Existing Linux routes",
+    "description": "Includes routes from NetLoom, connected interfaces, Docker and other services. Reconciliation only removes routes identified as NetLoom's own.",
+    "search": "Search routes",
+    "searchPlaceholder": "Search destination, gateway or interface…",
+    "includeLocal": "Include local table",
+    "empty": "No matching routes.",
+    "direct": "Direct",
+    "otherService": "System / other service"
+  },
+  "col": {
+    "network": "Network",
+    "destination": "Destination",
+    "gateway": "Gateway",
+    "interface": "Interface",
+    "status": "Status",
+    "table": "Table",
+    "protocol": "Protocol",
+    "metric": "Metric",
+    "origin": "Source"
+  }
+}

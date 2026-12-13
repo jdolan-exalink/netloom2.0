@@ -1,0 +1,47 @@
+{
+  "validation": {
+    "cidr": "Tiene que ser un CIDR válido (por ejemplo, 192.168.1.0/24)",
+    "required": "Requerido"
+  },
+  "error": "No se pudo terminar la configuración inicial",
+  "welcome": {
+    "title": "Bienvenido a NetLoom",
+    "description": "Configuremos tu red WireGuard en 3 pasos",
+    "step1Title": "Definí la red del servidor",
+    "step1Body": "Indicá la red local detrás del servidor (por ejemplo, 192.168.1.0/24)",
+    "step2Title": "Creamos el grupo \"All\"",
+    "step2Body": "Los equipos nuevos empiezan acá, con acceso a todo",
+    "step3Title": "Después restringí con grupos",
+    "step3Body": "Sacá equipos de \"All\" y sumalos a grupos para limitar el acceso",
+    "howItWorks": "<b>Cómo funciona:</b> por defecto, todos los equipos llegan a todas las redes. Para restringir uno, sacalo del grupo \"All\" y sumalo a un grupo con políticas más limitadas.",
+    "start": "Empezar"
+  },
+  "configure": {
+    "title": "Configurar la red del servidor",
+    "description": "Escribí el CIDR de la red local donde está el servidor",
+    "name": "Nombre de la red",
+    "cidr": "CIDR de la red del servidor",
+    "cidrHint": "Es la red a la que los equipos van a poder llegar por la VPN",
+    "defaultAllow": "<b>Por defecto: permitir todo</b> — todos los equipos van a tener acceso a esta red. Podés restringir el acceso más adelante con grupos y políticas.",
+    "back": "Atrás",
+    "submitting": "Configurando…",
+    "submit": "Terminar configuración"
+  },
+  "creating": {
+    "title": "Configurando tu red…",
+    "description": "Creando redes, grupos y reglas"
+  },
+  "done": {
+    "title": "¡Configuración lista!",
+    "description": "Tu red WireGuard está lista",
+    "zone": "Zona",
+    "group": "Grupo",
+    "policy": "Política",
+    "created": "Qué se creó:",
+    "itemZone": "Zona <badge>LAN Server</badge> con el CIDR de tu red",
+    "itemGroup": "Grupo <badge>All</badge> con acceso total por defecto",
+    "itemPolicy": "Política: All → LAN Server = <allow>allow</allow>",
+    "nextSteps": "<b>Próximos pasos:</b> agregá equipos desde la página Equipos. Van a tener acceso a todas las redes automáticamente. Para restringir el acceso, sacalos de \"All\" y sumalos a grupos específicos.",
+    "goToDashboard": "Ir al panel"
+  }
+}

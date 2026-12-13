@@ -1,0 +1,93 @@
+{
+  "state": {
+    "inSync": "Up to date",
+    "outdated": "Outdated",
+    "never": "Not configured",
+    "error": "Error",
+    "disabled": "Disabled"
+  },
+  "channel": {
+    "routerSsh": "Router via SSH",
+    "app": "NetLoom app",
+    "manual": "Manual"
+  },
+  "copy": {
+    "copiedAria": "Commands copied",
+    "copyAria": "Copy commands",
+    "copied": "Copied",
+    "copy": "Copy"
+  },
+  "syncAll": {
+    "name": "Outdated routers",
+    "nothing": "No deployed routers had pending changes.",
+    "done": "Synced {{synced}} of {{total}}."
+  },
+  "title": "Configuration sync",
+  "description": "Every network or access change creates a new revision. The NetLoom app applies it automatically; MikroTik and OPNsense routers are updated over SSH; manual configs must be downloaded again.",
+  "refresh": "Refresh",
+  "syncing": "Syncing…",
+  "syncRouters": "Sync routers ({{n}})",
+  "filters": {
+    "label": "Filter",
+    "pending": "Pending",
+    "all": "All",
+    "routers": "Sites",
+    "clients": "Devices"
+  },
+  "loading": "Checking…",
+  "loadError": "Couldn't read sync status: {{error}}",
+  "allUpToDate": "All up to date: no devices or routers have pending changes.",
+  "noItems": "Nothing to show.",
+  "col": {
+    "name": "Name",
+    "channel": "Update method",
+    "state": "Status",
+    "revision": "Revision"
+  },
+  "automatic": "automatic",
+  "preview": {
+    "deployTitle": "Deploy tunnel",
+    "syncTitle": "Sync router",
+    "changes": "NetLoom will apply these changes on the router (secrets are hidden):",
+    "upToDate": "The router already has the current config; nothing to apply.",
+    "commands": "Commands",
+    "applying": "Applying…",
+    "apply": "Apply on router"
+  },
+  "row": {
+    "check": "Check",
+    "sync": "Sync",
+    "deploy": "Deploy",
+    "configureSsh": "Configure SSH for {{name}}",
+    "manageSsh": "Manage via SSH",
+    "redownload": "Download again"
+  },
+  "result": {
+    "device": "Device: {{identity}}",
+    "fingerprint": " · fingerprint {{fingerprint}}",
+    "applied": "{{n}} changes applied"
+  },
+  "dialog": {
+    "title": "Manage “{{name}}” via SSH",
+    "description": "NetLoom connects to the router to create the tunnel and keep its routes up to date. The credential is stored encrypted and never shown again.",
+    "vendor": "Device",
+    "instanceName": "Instance name",
+    "wgInterface": "WireGuard interface",
+    "host": "SSH address",
+    "port": "Port",
+    "username": "Username",
+    "auth": "Authentication",
+    "password": "Password",
+    "sshKey": "SSH private key",
+    "privateKey": "Private key (PEM, no passphrase)",
+    "secretSaved": "Saved. Leave empty to keep it.",
+    "autoSync": "Sync automatically when networks or access change (only after the first deployment).",
+    "fingerprint": "Saved SSH fingerprint:",
+    "forget": "Forget",
+    "opnsenseHint": "Use root or a user with a shell. After deploying, allow the traffic in Firewall › Rules › WireGuard.",
+    "unmanage": "Stop managing",
+    "testing": "Testing…",
+    "saveAndTest": "Save and test",
+    "save": "Save"
+  }
+}

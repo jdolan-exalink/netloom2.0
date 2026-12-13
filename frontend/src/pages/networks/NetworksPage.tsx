@@ -4,6 +4,7 @@ import { QueryState } from "@/components/ui/page-state";
 import { isAxiosError } from "axios";
 import { CheckCircle2, Plus, Search, Shield } from "lucide-react";
 import { Link } from "react-router-dom";
+import { Trans, useTranslation } from "react-i18next";
 import { networksApi, peersApi } from "@/api/networks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,8 +25,8 @@ import { NetworksStats, type NetworkFilter } from "./NetworksStats";
 import { NetworksTable, type NetworkRowAction } from "./NetworksTable";
 
 const schema = z.object({
-  name: z.string().min(1, "Ingresá un nombre"),
-  subnet: z.string().regex(/^\d+\.\d+\.\d+\.\d+\/\d+$/, "Usá el formato CIDR (ej: 192.168.1.0/24)"),
+  name: z.string().min(1, "sites.form.nameRequired"),
+  subnet: z.string().regex(/^\d+\.\d+\.\d+\.\d+\/\d+$/, "sites.form.subnetFormat"),
   description: z.string().optional(),
   network_type: z.enum(["lan", "vpn"]).default("lan"),
   is_default: z.boolean().default(false),
@@ -35,8 +36,8 @@ const schema = z.object({
 });
 type FormData = z.infer<typeof schema>;
 
-const FILTERS: Array<{ key: NetworkFilter; label: string }> = [
-  { key: "all", label: "Todas" },
+const FILTERS: Array<{ key: NetworkFilter; labelKey?: string; label?: string }> = [
+  { key: "all", labelKey: "sites.filters.all" },
   { key: "lan", label: "LAN" },
   { key: "vpn", label: "VPN" },
 ];
@@ -51,6 +52,7 @@ function errorText(error: unknown) {
 }
 
 export function NetworksPage() {
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<NetworkFilter>("all");
@@ -166,18 +168,18 @@ export function NetworksPage() {
       {/* ── Toolbar ────────────────────────────────────────────────────────── */}
       <div className="flex flex-wrap items-center gap-2.5">
         <label className="relative flex min-w-0 flex-[1_1_260px] items-center sm:max-w-sm">
-          <span className="sr-only">Buscar redes</span>
+          <span className="sr-only">{t("sites.search")}</span>
           <Search className="pointer-events-none absolute left-4 size-4 text-muted-fg" aria-hidden />
           <input
             type="search"
-            aria-label="Buscar redes"
+            aria-label={t("sites.search")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por nombre o subred…"
+            placeholder={t("sites.searchPlaceholder")}
             className="min-h-11 w-full rounded-full border border-outline-variant bg-surface-dim pr-4 pl-10 text-sm text-on-surface placeholder:text-muted-fg focus:border-primary focus:outline-none"
           />
         </label>
-        <div role="group" aria-label="Filtrar redes" className="flex flex-wrap gap-2">
+        <div role="group" aria-label={t("sites.filters.label")} className="flex flex-wrap gap-2">
           {FILTERS.map((f) => {
             const active = f.key === filter;
             const count = networks.filter((n) => (f.key === "all" ? true : n.network_type === f.key)).length;
@@ -194,7 +196,7 @@ export function NetworksPage() {
                     : "border-outline-variant bg-surface-1 text-on-surface-variant hover:text-on-surface",
                 )}
               >
-                {f.label}
+                {f.labelKey ? t(f.labelKey) : f.label}
                 <span className="font-mono text-xs opacity-80">{count}</span>
               </button>
             );
@@ -206,7 +208,7 @@ export function NetworksPage() {
             to="/routes"
             className="hidden min-h-11 items-center rounded-full border border-outline-variant px-4 text-sm font-semibold text-on-surface-variant hover:text-on-surface sm:flex"
           >
-            Ver rutas
+            {t("sites.viewRoutes")}
           </Link>
           <Button
             variant="outline"
@@ -215,9 +217,9 @@ export function NetworksPage() {
             className="rounded-full"
           >
             {applyChanges.isPending ? (
-              "Aplicando…"
+              t("sites.applying")
             ) : (
-              <span className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4" aria-hidden />Aplicar cambios</span>
+              <span className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4" aria-hidden />{t("sites.applyChanges")}</span>
             )}
           </Button>
           <button
@@ -226,7 +228,7 @@ export function NetworksPage() {
             className="flex min-h-11 items-center gap-2 rounded-full bg-primary px-5 text-sm font-extrabold text-on-primary"
           >
             <Plus className="size-4" aria-hidden />
-            Nueva red
+            {t("sites.newNetwork")}
           </button>
         </div>
       </div>
@@ -240,11 +242,11 @@ export function NetworksPage() {
         {shown.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
             <p className="text-sm text-on-surface-variant">
-              {networks.length === 0 ? "No hay redes registradas" : "No hay redes que coincidan"}
+              {networks.length === 0 ? t("sites.empty") : t("sites.noMatch")}
             </p>
             {networks.length === 0 && (
               <p className="text-xs text-on-surface-variant/70">
-                Creá un Sitio con subredes remotas o agregá una red a mano.
+                {t("sites.emptyHint")}
               </p>
             )}
           </div>
@@ -286,28 +288,28 @@ export function NetworksPage() {
       <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Nueva red</DialogTitle>
+            <DialogTitle>{t("sites.newNetwork")}</DialogTitle>
             <DialogDescription>
-              Las redes con gateway crean su ruta automáticamente. Sin gateway ni conexión directa queda pendiente.
+              {t("sites.create.description")}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={createForm.handleSubmit((d) => create.mutate(d))} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1">
-              <Label htmlFor="net-name">Nombre</Label>
-              <Input id="net-name" placeholder="Planta Principal" {...createForm.register("name")} />
+              <Label htmlFor="net-name">{t("sites.create.name")}</Label>
+              <Input id="net-name" placeholder={t("sites.create.namePlaceholder")} {...createForm.register("name")} />
               {createForm.formState.errors.name && (
-                <p className="text-xs text-danger">{createForm.formState.errors.name.message}</p>
+                <p className="text-xs text-danger">{t(createForm.formState.errors.name.message ?? "")}</p>
               )}
             </div>
             <div className="space-y-1">
-              <Label htmlFor="net-subnet">Subred (CIDR)</Label>
+              <Label htmlFor="net-subnet">{t("sites.create.subnet")}</Label>
               <Input id="net-subnet" placeholder="192.168.1.0/24" className="font-mono" {...createForm.register("subnet")} />
               {createForm.formState.errors.subnet && (
-                <p className="text-xs text-danger">{createForm.formState.errors.subnet.message}</p>
+                <p className="text-xs text-danger">{t(createForm.formState.errors.subnet.message ?? "")}</p>
               )}
             </div>
             <div className="space-y-1">
-              <Label>Tipo</Label>
+              <Label>{t("sites.create.type")}</Label>
               <Select
                 value={createForm.watch("network_type")}
                 onValueChange={(v) => createForm.setValue("network_type", v as "lan" | "vpn")}
@@ -320,8 +322,8 @@ export function NetworksPage() {
               </Select>
             </div>
             <div className="space-y-1">
-              <Label htmlFor="net-desc">Descripción</Label>
-              <Input id="net-desc" placeholder="Opcional" {...createForm.register("description")} />
+              <Label htmlFor="net-desc">{t("sites.create.description2")}</Label>
+              <Input id="net-desc" placeholder={t("sites.create.optional")} {...createForm.register("description")} />
             </div>
 
             <div className="col-span-1 flex items-center gap-3 py-1 sm:col-span-2">
@@ -331,15 +333,15 @@ export function NetworksPage() {
                 onCheckedChange={(v) => createForm.setValue("nat_enabled", v)}
               />
               <div>
-                <Label htmlFor="nat_enabled" className="cursor-pointer">NAT habilitado</Label>
+                <Label htmlFor="nat_enabled" className="cursor-pointer">{t("sites.create.natEnabled")}</Label>
                 <p className="text-xs text-on-surface-variant">
-                  Desactivar si los clientes VPN deben llegar con su IP real (ej: telefonía IP, rutas estáticas de ambos lados).
+                  {t("sites.create.natHint")}
                 </p>
               </div>
             </div>
 
             <div className="space-y-1">
-              <Label>Gateway de sucursal</Label>
+              <Label>{t("sites.create.gateway")}</Label>
               <Select
                 value={createForm.watch("peer_id")?.toString() ?? "none"}
                 onValueChange={(v) => {
@@ -347,9 +349,9 @@ export function NetworksPage() {
                   if (v !== "none") createForm.setValue("gateway_ip", "");
                 }}
               >
-                <SelectTrigger><SelectValue placeholder="Red conectada / gateway IP" /></SelectTrigger>
+                <SelectTrigger><SelectValue placeholder={t("sites.create.gatewayNone")} /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">Red conectada / gateway IP</SelectItem>
+                  <SelectItem value="none">{t("sites.create.gatewayNone")}</SelectItem>
                   {allPeers.filter((p) => p.peer_type === "branch_office" || p.is_system).map((p) => (
                     <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>
                   ))}
@@ -357,7 +359,7 @@ export function NetworksPage() {
               </Select>
             </div>
             <div className="space-y-1">
-              <Label htmlFor="net-gateway-ip">O IP de siguiente salto</Label>
+              <Label htmlFor="net-gateway-ip">{t("sites.create.nextHop")}</Label>
               <Input
                 id="net-gateway-ip"
                 placeholder="192.168.70.1"
@@ -369,8 +371,7 @@ export function NetworksPage() {
             <p className="col-span-1 flex items-start gap-2 rounded-md border border-warning/30 bg-warning/5 px-3 py-2 text-xs text-on-surface-variant sm:col-span-2">
               <Shield className="h-3.5 w-3.5 mt-0.5 shrink-0 text-warning" aria-hidden />
               <span>
-                Al crear la red, el grupo <strong>All</strong> queda con acceso por defecto.
-                Si el firewall está activo, revisá o ajustá los accesos en <strong>Firewall → Matriz</strong> o <strong>Reglas</strong>.
+                <Trans i18nKey="sites.create.firewallNote" components={{ b: <strong /> }} />
               </span>
             </p>
 
@@ -380,10 +381,10 @@ export function NetworksPage() {
 
             <div className="col-span-1 flex justify-end gap-2 sm:col-span-2">
               <Button type="button" variant="outline" onClick={() => setShowCreateDialog(false)}>
-                Cancelar
+                {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={create.isPending}>
-                {create.isPending ? "Creando…" : "Crear red"}
+                {create.isPending ? t("sites.create.creating") : t("sites.create.submit")}
               </Button>
             </div>
           </form>
@@ -397,15 +398,15 @@ export function NetworksPage() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Agregar equipo a la red</DialogTitle>
+            <DialogTitle>{t("sites.addPeer.title")}</DialogTitle>
             <DialogDescription>
-              {selectedForAdd ? `Elegí el equipo que querés agregar a ${selectedForAdd.name}.` : "Seleccioná el equipo."}
+              {selectedForAdd ? t("sites.addPeer.descriptionNamed", { name: selectedForAdd.name }) : t("sites.addPeer.descriptionGeneric")}
             </DialogDescription>
           </DialogHeader>
           <div className="py-2">
             <Select value={selectedPeerId?.toString() ?? ""} onValueChange={(v) => setSelectedPeerId(parseInt(v))}>
               <SelectTrigger>
-                <SelectValue placeholder="Elegir equipo…" />
+                <SelectValue placeholder={t("sites.addPeer.placeholder")} />
               </SelectTrigger>
               <SelectContent>
                 {availablePeers.map((p: Peer) => (
@@ -418,20 +419,20 @@ export function NetworksPage() {
                   </SelectItem>
                 ))}
                 {availablePeers.length === 0 && (
-                  <p className="px-3 py-2 text-sm text-on-surface-variant">No hay equipos disponibles.</p>
+                  <p className="px-3 py-2 text-sm text-on-surface-variant">{t("sites.addPeer.noneAvailable")}</p>
                 )}
               </SelectContent>
             </Select>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => { setAddPeerNetworkId(null); setSelectedPeerId(null); }}>
-              Cancelar
+              {t("common.cancel")}
             </Button>
             <Button
               onClick={() => addPeerNetworkId && selectedPeerId && addPeer.mutate({ networkId: addPeerNetworkId, peerId: selectedPeerId })}
               disabled={!selectedPeerId || addPeer.isPending}
             >
-              {addPeer.isPending ? "Agregando…" : "Agregar"}
+              {addPeer.isPending ? t("sites.addPeer.adding") : t("sites.addPeer.submit")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -442,9 +443,9 @@ export function NetworksPage() {
         open={!!deleteNetwork}
         danger
         busy={remove.isPending}
-        title={`¿Eliminar la red ${deleteNetwork?.name ?? ""}?`}
-        body="Se quita su ruta y el acceso de los equipos a esa red. No se borran los equipos ni los sitios."
-        action="Eliminar red"
+        title={t("sites.delete.title", { name: deleteNetwork?.name ?? "" })}
+        body={t("sites.delete.body")}
+        action={t("sites.delete.action")}
         onConfirm={() => deleteNetwork && remove.mutate(deleteNetwork.id)}
         onCancel={() => setDeleteNetwork(null)}
       />

@@ -1,0 +1,88 @@
+{
+  "direction": {
+    "outbound": "→ Outbound",
+    "inbound": "← Inbound",
+    "both": "↔ Both"
+  },
+  "firewall": {
+    "active": "ON",
+    "inactive": "OFF",
+    "rulesActive_one": "{{count}} active rule — access is governed by the defined policies",
+    "rulesActive_other": "{{count}} active rules — access is governed by the defined policies",
+    "permissive": "Permissive mode — all traffic is allowed (implicit rule: All → All Allow)",
+    "defaultRule": "<b>Active rule:</b> All Groups → All Groups — <b>Allow</b> (bidirectional)"
+  },
+  "preview": {
+    "title": "Effective access with Firewall on",
+    "description": "Based on saved policies. Denies take precedence; without assignments, access is denied. Unsaved changes are not shown here.",
+    "loading": "Calculating permissions…",
+    "error": "Couldn't calculate the permissions preview.",
+    "col": {
+      "host": "Host",
+      "source": "Source",
+      "allowed": "Allowed destinations",
+      "ports": "Ports only"
+    },
+    "noAccess": "No access"
+  },
+  "form": {
+    "title": "New rule",
+    "description": "Source: a group. Destination: another group (all its networks) or a resource (IPs/CIDRs and ports).",
+    "source": "Source (group)",
+    "select": "Select",
+    "destType": "Destination type",
+    "destTypeGroup": "Group",
+    "destTypeResource": "Resource",
+    "destGroup": "Destination (group)",
+    "destResource": "Destination (resource)",
+    "entryCount_one": "({{count}} destination)",
+    "entryCount_other": "({{count}} destinations)",
+    "direction": "Direction",
+    "resourceDirectionHint": "Group → resource: group members can reach the resource's destinations (on their ports, if defined).",
+    "action": "Action",
+    "add": "Add"
+  },
+  "action": {
+    "allow": "Allow",
+    "deny": "Deny"
+  },
+  "rules": {
+    "title": "Firewall rules",
+    "description": "Rules are evaluated <b>top to bottom</b> — drag <grip></grip> to reorder. Explicit precedence: deny > allow.",
+    "new": "New rule",
+    "empty": "No rules. With the firewall on and no rules, <b>all traffic will be blocked</b>.",
+    "dragToReorder": "Drag to reorder",
+    "col": {
+      "enabled": "Enabled",
+      "source": "Source",
+      "direction": "Direction",
+      "destination": "Destination",
+      "action": "Action",
+      "delete": "Delete"
+    },
+    "groupFallback": "Group {{id}}",
+    "newBadge": "New"
+  },
+  "live": {
+    "title": "Active firewall rules (iptables)",
+    "description": "Live view of the <code>NETLOOM-FWD</code> chain. Rules are evaluated <b>top to bottom</b> — the first match (ACCEPT or DROP) wins. A DROP at the end of each device blocks anything not explicitly allowed.",
+    "explanation": "Each device gets <b>ACCEPT</b> rules for the networks it's allowed to reach, followed by a <b>DROP</b> that blocks everything else. If a device can't reach a destination, check its group's policies or make sure that destination is in a configured network.",
+    "empty": "No active iptables rules.",
+    "col": {
+      "action": "Action",
+      "source": "Source",
+      "destination": "Destination",
+      "details": "Details"
+    }
+  },
+  "pending": {
+    "unsaved": "Unsaved changes — ",
+    "created": "{{n}} new, ",
+    "updated": "{{n}} modified, ",
+    "deleted": "{{n}} deleted ",
+    "firewallOn": "+ firewall enabled",
+    "firewallOff": "+ firewall disabled",
+    "saving": "Saving...",
+    "save": "Save"
+  }
+}

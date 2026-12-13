@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
+import { Trans, useTranslation } from "react-i18next";
 import { systemApi, type ServerConfigUpdate, type ADConfigUpdate, type ADGroupMapping, type ADGroupMappingCreate, type ADGroupFromAD } from "@/api/system";
 import { speedTestApi } from "@/api/speedtest";
 import { groupsApi } from "@/api/networks";
@@ -32,6 +33,7 @@ import {
 // ─── AD Configuration Tab ───────────────────────────────────────────────────────
 
 function ADConfigurationTab() {
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const { data: adConfig } = useQuery({
     queryKey: ["ad-config"],
@@ -95,12 +97,12 @@ function ADConfigurationTab() {
     onSuccess: (res) => {
       console.log("AD Groups response:", res.data);
       qc.setQueryData(["ad-groups-from-server"], res.data.groups);
-      setRefreshSuccess(`${res.data.groups.length} grupos de AD encontrados`);
+      setRefreshSuccess(t("settings.ad.groupsFound", { count: res.data.groups.length }));
       setTimeout(() => setRefreshSuccess(null), 3000);
     },
     onError: (err) => {
       console.log("AD Groups error:", err);
-      setRefreshSuccess("No se pudieron leer los grupos de AD");
+      setRefreshSuccess(t("settings.ad.groupsReadError"));
       setTimeout(() => setRefreshSuccess(null), 3000);
     },
   });
@@ -146,7 +148,7 @@ function ADConfigurationTab() {
     }
   };
 
-  if (!adConfig) return <p className="text-sm text-on-surface-variant">Cargando…</p>;
+  if (!adConfig) return <p className="text-sm text-on-surface-variant">{t("common.loading")}</p>;
 
   return (
     <div className="space-y-6">
@@ -155,10 +157,10 @@ function ADConfigurationTab() {
         <header className="mb-6">
           <h3 className="text-xl font-bold text-on-surface flex items-center gap-2">
             <Users className="h-5 w-5 text-primary" />
-            Integración con Active Directory
+            {t("settings.ad.title")}
           </h3>
           <p className="text-sm text-on-surface-variant mt-1">
-            Configurá la autenticación LDAP/AD y el mapeo de grupos
+            {t("settings.ad.subtitle")}
           </p>
         </header>
 
@@ -180,7 +182,7 @@ function ADConfigurationTab() {
                 )}
               />
             </button>
-            <span className="text-sm font-medium">Activar ingreso con Active Directory</span>
+            <span className="text-sm font-medium">{t("settings.ad.enable")}</span>
           </div>
 
           {watchAD("ad_enabled") && (
@@ -188,7 +190,7 @@ function ADConfigurationTab() {
               {/* AD Server URL */}
               <div>
                 <label className="block text-xs font-semibold text-on-surface-variant uppercase tracking-wider mb-2">
-                  URL del servidor AD (principal)
+                  {t("settings.ad.serverPrimary")}
                 </label>
                 <Input
                   {...regAD("ad_server")}
@@ -200,11 +202,11 @@ function ADConfigurationTab() {
               {/* AD Server Backup URL */}
               <div>
                 <label className="block text-xs font-semibold text-on-surface-variant uppercase tracking-wider mb-2">
-                  URL del servidor AD (respaldo)
+                  {t("settings.ad.serverBackup")}
                 </label>
                 <Input
                   {...regAD("ad_server_backup")}
-                  placeholder="ldaps://192.168.1.20:636 (optional)"
+                  placeholder={t("settings.ad.serverBackupPlaceholder")}
                   className="max-w-md"
                 />
               </div>
@@ -212,7 +214,7 @@ function ADConfigurationTab() {
               {/* Base DN */}
               <div>
                 <label className="block text-xs font-semibold text-on-surface-variant uppercase tracking-wider mb-2">
-                  Base DN
+                  {t("settings.ad.baseDn")}
                 </label>
                 <Input
                   {...regAD("ad_base_dn")}
@@ -224,20 +226,20 @@ function ADConfigurationTab() {
               {/* Bind DN - Formato DOMAIN\username */}
               <div>
                 <label className="block text-xs font-semibold text-on-surface-variant uppercase tracking-wider mb-2">
-                  Usuario de bind (cuenta de servicio)
+                  {t("settings.ad.bindUser")}
                 </label>
                 <Input
                   {...regAD("ad_bind_dn")}
                   placeholder="EMPRESA\Administrador"
                   className="max-w-md"
                 />
-                <p className="text-[11px] text-on-surface-variant mt-1">Formato: DOMINIO\usuario</p>
+                <p className="text-[11px] text-on-surface-variant mt-1">{t("settings.ad.bindUserHint")}</p>
               </div>
 
               {/* Contraseña de bind */}
               <div>
                 <label className="block text-xs font-semibold text-on-surface-variant uppercase tracking-wider mb-2">
-                  Contraseña de bind
+                  {t("settings.ad.bindPassword")}
                 </label>
                 <Input
                   {...regAD("ad_bind_password")}
@@ -250,19 +252,19 @@ function ADConfigurationTab() {
               {/* Filtro de usuarios - Opciones predefinidas */}
               <div>
                 <label className="block text-xs font-semibold text-on-surface-variant uppercase tracking-wider mb-2">
-                  Filtro de usuarios
+                  {t("settings.ad.userFilter")}
                 </label>
                 <select
                   {...regAD("ad_user_filter")}
                   className="w-full max-w-md h-10 px-3 rounded-lg border border-outline-variant bg-surface-dim focus-visible:ring-2 focus-visible:ring-primary"
                 >
-                  <option value="(sAMAccountName={username})">Por defecto: sAMAccountName = usuario</option>
-                  <option value="(userPrincipalName={username})">UPN: userPrincipalName = username</option>
-                  <option value="(mail={username})">Email: mail = usuario</option>
-                  <option value="(employeeId={username})">Legajo: employeeId = usuario</option>
-                  <option value="(sAMAccountName=*{username}*)">Contiene: sAMAccountName contiene el usuario</option>
+                  <option value="(sAMAccountName={username})">{t("settings.ad.filterDefault")}</option>
+                  <option value="(userPrincipalName={username})">{t("settings.ad.filterUpn")}</option>
+                  <option value="(mail={username})">{t("settings.ad.filterMail")}</option>
+                  <option value="(employeeId={username})">{t("settings.ad.filterEmployee")}</option>
+                  <option value="(sAMAccountName=*{username}*)">{t("settings.ad.filterContains")}</option>
                 </select>
-                <p className="text-[11px] text-on-surface-variant mt-1">Use {"{username}"} placeholder</p>
+                <p className="text-[11px] text-on-surface-variant mt-1">{t("settings.ad.filterHint")}</p>
               </div>
 
               {/* Use SSL */}
@@ -282,7 +284,7 @@ function ADConfigurationTab() {
                     )}
                   />
                 </button>
-                <span className="text-sm font-medium">Usar LDAPS (SSL/TLS)</span>
+                <span className="text-sm font-medium">{t("settings.ad.useSsl")}</span>
               </div>
 
               {/* Require Membership */}
@@ -302,8 +304,8 @@ function ADConfigurationTab() {
                     )}
                   />
                 </button>
-                <span className="text-sm font-medium">Exigir pertenencia a un grupo de AD</span>
-                <span className="text-xs text-on-surface-variant">(Niega el acceso si la persona no está en un grupo de AD asociado)</span>
+                <span className="text-sm font-medium">{t("settings.ad.requireMembership")}</span>
+                <span className="text-xs text-on-surface-variant">{t("settings.ad.requireMembershipHint")}</span>
               </div>
 
               {/* Test Connection */}
@@ -315,7 +317,7 @@ function ADConfigurationTab() {
                   disabled={testConnection.isPending}
                 >
                   <Link className="h-4 w-4 mr-2" />
-                  {testConnection.isPending ? "Probando…" : "Probar conexión"}
+                  {testConnection.isPending ? t("settings.ad.testing") : t("settings.ad.test")}
                 </Button>
                 {testConnection.isSuccess && (
                   <span className={cn(
@@ -332,10 +334,10 @@ function ADConfigurationTab() {
           {/* Save */}
           <div className="flex items-center gap-4 pt-2">
             <Button type="submit" disabled={updateAD.isPending}>
-              {updateAD.isPending ? "Guardando…" : "Guardar configuración"}
+              {updateAD.isPending ? t("settings.ad.saving") : t("settings.ad.save")}
             </Button>
-            {updateAD.isSuccess && <span className="text-sm text-on-surface-variant font-medium">Guardado.</span>}
-            {updateAD.isError && <span className="text-sm text-danger">No se pudo guardar.</span>}
+            {updateAD.isSuccess && <span className="text-sm text-on-surface-variant font-medium">{t("settings.saved")}</span>}
+            {updateAD.isError && <span className="text-sm text-danger">{t("settings.saveError")}</span>}
           </div>
         </form>
       </section>
@@ -347,10 +349,10 @@ function ADConfigurationTab() {
             <div>
               <h3 className="text-xl font-bold text-on-surface flex items-center gap-2">
                 <FolderSync className="h-5 w-5 text-primary" />
-                Mapeo de grupos
+                {t("settings.ad.mapping.title")}
               </h3>
               <p className="text-sm text-on-surface-variant mt-1">
-                Asociá grupos de AD con grupos internos de NetLoom
+                {t("settings.ad.mapping.subtitle")}
               </p>
             </div>
             <div className="flex gap-2">
@@ -361,11 +363,11 @@ function ADConfigurationTab() {
                 disabled={refreshADGroups.isPending}
               >
                 <RefreshCw className={cn("h-4 w-4 mr-2", refreshADGroups.isPending && "animate-spin")} />
-                Actualizar grupos de AD
+                {t("settings.ad.mapping.refresh")}
               </Button>
               <Button size="sm" onClick={() => setShowMappingForm(true)}>
                 <Plus className="h-4 w-4 mr-2" />
-                Asociar grupo de AD
+                {t("settings.ad.mapping.add")}
               </Button>
             </div>
           </header>
@@ -383,7 +385,7 @@ function ADConfigurationTab() {
 
           {mappingSuccess && (
             <div className="mb-4 p-3 bg-on-surface-variant/10 text-on-surface-variant rounded-lg text-sm">
-              Mapping created successfully!
+              {t("settings.ad.mapping.created")}
             </div>
           )}
 
@@ -392,17 +394,17 @@ function ADConfigurationTab() {
             <table className="w-full">
               <thead>
                 <tr className="border-b border-outline-variant/20">
-                  <th className="text-left py-3 px-4 text-xs font-semibold text-on-surface-variant uppercase">Grupo de AD</th>
-                  <th className="text-left py-3 px-4 text-xs font-semibold text-on-surface-variant uppercase">Grupo de NetLoom</th>
-                  <th className="text-center py-3 px-4 text-xs font-semibold text-on-surface-variant uppercase">Activado</th>
-                  <th className="text-center py-3 px-4 text-xs font-semibold text-on-surface-variant uppercase">Acciones</th>
+                  <th className="text-left py-3 px-4 text-xs font-semibold text-on-surface-variant uppercase">{t("settings.ad.mapping.colAd")}</th>
+                  <th className="text-left py-3 px-4 text-xs font-semibold text-on-surface-variant uppercase">{t("settings.ad.mapping.colNetloom")}</th>
+                  <th className="text-center py-3 px-4 text-xs font-semibold text-on-surface-variant uppercase">{t("settings.ad.mapping.colEnabled")}</th>
+                  <th className="text-center py-3 px-4 text-xs font-semibold text-on-surface-variant uppercase">{t("settings.ad.mapping.colActions")}</th>
                 </tr>
               </thead>
               <tbody>
                 {mappings.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="py-8 text-center text-on-surface-variant">
-                      No hay asociaciones. Asociá grupos de AD con grupos de NetLoom.
+                      {t("settings.ad.mapping.empty")}
                     </td>
                   </tr>
                 ) : (
@@ -414,7 +416,7 @@ function ADConfigurationTab() {
                       </td>
                       <td className="py-3 px-4">
                         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary">
-                          {m.netloom_group_name ?? `Group #${m.netloom_group_id}`}
+                          {m.netloom_group_name ?? t("settings.ad.mapping.groupFallback", { id: m.netloom_group_id })}
                         </span>
                       </td>
                       <td className="py-3 px-4 text-center">
@@ -438,7 +440,7 @@ function ADConfigurationTab() {
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8 text-danger hover:bg-danger/10"
-                          aria-label={`Borrar mapeo de ${m.ad_group_name}`}
+                          aria-label={t("settings.ad.mapping.deleteAria", { name: m.ad_group_name })}
                           onClick={() => setMappingToDelete(m)}
                         >
                           <Trash2 className="h-4 w-4" />
@@ -457,20 +459,20 @@ function ADConfigurationTab() {
       <Dialog open={showMappingForm} onOpenChange={(open) => { setShowMappingForm(open); if (!open) { setNewMapping(null); setAdGroupSearch(""); } }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Asociar grupo de AD</DialogTitle>
+            <DialogTitle>{t("settings.ad.mapping.add")}</DialogTitle>
             <DialogDescription>
-              Elegí un grupo de AD y asocialo a un grupo de NetLoom
+              {t("settings.ad.mapping.dialogDesc")}
             </DialogDescription>
           </DialogHeader>
           
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <label className="text-sm font-medium">Grupo de AD</label>
+              <label className="text-sm font-medium">{t("settings.ad.mapping.colAd")}</label>
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-on-surface-variant" />
                 <input
                   type="text"
-                  placeholder="Buscar grupos…"
+                  placeholder={t("settings.ad.mapping.searchPlaceholder")}
                   value={adGroupSearch}
                   onChange={(e) => setAdGroupSearch(e.target.value)}
                   className="w-full h-10 pl-9 px-3 rounded-lg border border-outline-variant bg-surface-dim focus-visible:ring-2 focus-visible:ring-primary text-sm"
@@ -501,12 +503,12 @@ function ADConfigurationTab() {
                 g.name.toLowerCase().includes(adGroupSearch.toLowerCase()) ||
                 g.sam_name.toLowerCase().includes(adGroupSearch.toLowerCase())
               ).length === 0 && (
-                <p className="text-xs text-on-surface-variant">No groups match "{adGroupSearch}"</p>
+                <p className="text-xs text-on-surface-variant">{t("settings.ad.mapping.noMatch", { query: adGroupSearch })}</p>
               )}
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium">Grupo de NetLoom</label>
+              <label className="text-sm font-medium">{t("settings.ad.mapping.colNetloom")}</label>
               <div className="flex gap-2">
                 <Select
                   value={newMapping?.netloom_group_id?.toString() ?? ""}
@@ -521,13 +523,13 @@ function ADConfigurationTab() {
                   }}
                 >
                   <SelectTrigger className="flex-1">
-                    <SelectValue placeholder="Select a NetLoom group..." />
+                    <SelectValue placeholder={t("settings.ad.mapping.selectPlaceholder")} />
                   </SelectTrigger>
                   <SelectContent>
                     {netloomGroups.map((g) => (
                       <SelectItem key={g.id} value={g.id.toString()}>{g.name}</SelectItem>
                     ))}
-                    <SelectItem value="__new__">+ Crear grupo nuevo…</SelectItem>
+                    <SelectItem value="__new__">{t("settings.ad.mapping.createGroupOption")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -535,12 +537,12 @@ function ADConfigurationTab() {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => { setShowMappingForm(false); setNewMapping(null); setAdGroupSearch(""); }}>Cancelar</Button>
+            <Button variant="outline" onClick={() => { setShowMappingForm(false); setNewMapping(null); setAdGroupSearch(""); }}>{t("common.cancel")}</Button>
             <Button
               onClick={handleCreateMapping}
               disabled={!newMapping?.ad_group_dn || !newMapping?.netloom_group_id || createMapping.isPending}
             >
-              {createMapping.isPending ? "Creating..." : "Crear asociación"}
+              {createMapping.isPending ? t("settings.ad.mapping.creating") : t("settings.ad.mapping.create")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -550,9 +552,9 @@ function ADConfigurationTab() {
       <Dialog open={showNewGroupDialog} onOpenChange={(open) => { setShowNewGroupDialog(open); if (!open) setNewGroupName(""); }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Crear grupo nuevo</DialogTitle>
+            <DialogTitle>{t("settings.ad.newGroup.title")}</DialogTitle>
             <DialogDescription>
-              Ingresá el nombre del grupo nuevo de NetLoom
+              {t("settings.ad.newGroup.desc")}
             </DialogDescription>
           </DialogHeader>
           
@@ -560,7 +562,7 @@ function ADConfigurationTab() {
             <Input
               value={newGroupName}
               onChange={(e) => setNewGroupName(e.target.value)}
-              placeholder="Group name"
+              placeholder={t("settings.ad.newGroup.placeholder")}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && newGroupName.trim()) {
                   createNetloomGroup.mutate({ name: newGroupName.trim() }, {
@@ -575,7 +577,7 @@ function ADConfigurationTab() {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => { setShowNewGroupDialog(false); setNewGroupName(""); }}>Cancelar</Button>
+            <Button variant="outline" onClick={() => { setShowNewGroupDialog(false); setNewGroupName(""); }}>{t("common.cancel")}</Button>
             <Button
               onClick={() => {
                 if (newGroupName.trim()) {
@@ -589,7 +591,7 @@ function ADConfigurationTab() {
               }}
               disabled={!newGroupName.trim() || createNetloomGroup.isPending}
             >
-              {createNetloomGroup.isPending ? "Creating..." : "Crear"}
+              {createNetloomGroup.isPending ? t("settings.ad.mapping.creating") : t("settings.ad.newGroup.create")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -598,15 +600,18 @@ function ADConfigurationTab() {
       <ConfirmDialog
         open={mappingToDelete !== null}
         onOpenChange={(v) => !v && setMappingToDelete(null)}
-        title="¿Borrar este mapeo de AD?"
+        title={t("settings.ad.mapping.deleteTitle")}
         description={
-          <>
-            Los usuarios de <strong>{mappingToDelete?.ad_group_name}</strong> dejan de recibir el grupo{" "}
-            <strong>{mappingToDelete?.netloom_group_name ?? "de NetLoom"}</strong> en su próximo inicio de sesión, y con él
-            sus accesos.
-          </>
+          <Trans
+            i18nKey="settings.ad.mapping.deleteBody"
+            values={{
+              adGroup: mappingToDelete?.ad_group_name,
+              group: mappingToDelete?.netloom_group_name ?? t("settings.ad.mapping.deleteGroupFallback"),
+            }}
+            components={{ b: <strong /> }}
+          />
         }
-        confirmLabel="Borrar mapeo"
+        confirmLabel={t("settings.ad.mapping.deleteConfirm")}
         danger
         onConfirm={() => mappingToDelete && deleteMapping.mutate(mappingToDelete.id)}
       />
@@ -628,6 +633,7 @@ function formatUptime(seconds: number): string {
 // ─── Small reusable pieces ────────────────────────────────────────────────────
 
 function CopyButton({ value }: { value: string }) {
+  const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   return (
     <button
@@ -637,7 +643,7 @@ function CopyButton({ value }: { value: string }) {
         setTimeout(() => setCopied(false), 2000);
       }}
       className="p-1 rounded hover:bg-surface-1 text-muted-fg transition-colors"
-      title="Copiar"
+      title={t("settings.copy")}
     >
       {copied ? <Check className="h-4 w-4 text-on-surface-variant" /> : <Copy className="h-4 w-4" />}
     </button>
@@ -650,7 +656,7 @@ function ConfirmDialog({
   title,
   description,
   onConfirm,
-  confirmLabel = "Confirmar",
+  confirmLabel,
   danger = false,
 }: {
   open: boolean;
@@ -661,6 +667,7 @@ function ConfirmDialog({
   confirmLabel?: string;
   danger?: boolean;
 }) {
+  const { t } = useTranslation();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -671,12 +678,12 @@ function ConfirmDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>{t("common.cancel")}</Button>
           <Button
             variant={danger ? "destructive" : "default"}
             onClick={() => { onConfirm(); onOpenChange(false); }}
           >
-            {confirmLabel}
+            {confirmLabel ?? t("settings.confirm")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -732,6 +739,7 @@ function Sparkline({ data, colorClass }: { data: number[]; colorClass: string })
 // ─── Password change form ─────────────────────────────────────────────────────
 
 function PasswordChangeForm() {
+  const { t } = useTranslation();
   const { register, handleSubmit, watch, reset, formState: { errors } } = useForm<{
     current_password: string;
     new_password: string;
@@ -751,7 +759,7 @@ function PasswordChangeForm() {
       setTimeout(() => setSuccess(false), 3000);
     },
     onError: (err: any) => {
-      setServerError(err?.response?.data?.detail ?? "No se pudo cambiar la contraseña");
+      setServerError(err?.response?.data?.detail ?? t("settings.password.error"));
     },
   });
 
@@ -764,7 +772,7 @@ function PasswordChangeForm() {
     >
       <div className="space-y-1.5">
         <label className="text-xs font-bold uppercase tracking-wider text-on-surface-variant pl-1">
-          Contraseña actual
+          {t("settings.password.current")}
         </label>
         <Input
           type="password"
@@ -776,29 +784,29 @@ function PasswordChangeForm() {
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-1.5">
           <label className="text-xs font-bold uppercase tracking-wider text-on-surface-variant pl-1">
-            Contraseña nueva
+            {t("settings.password.new")}
           </label>
           <Input
             type="password"
-            placeholder="New password"
+            placeholder={t("settings.password.newPlaceholder")}
             className="h-12 bg-surface border-none focus-visible:ring-primary"
             {...register("new_password", { required: true, minLength: 8 })}
           />
           {errors.new_password?.type === "minLength" && (
-            <p className="text-xs text-danger pl-1">Mínimo 8 caracteres</p>
+            <p className="text-xs text-danger pl-1">{t("settings.password.minLength")}</p>
           )}
         </div>
         <div className="space-y-1.5">
           <label className="text-xs font-bold uppercase tracking-wider text-on-surface-variant pl-1">
-            Confirmar contraseña
+            {t("settings.password.confirm")}
           </label>
           <Input
             type="password"
-            placeholder="Repeat password"
+            placeholder={t("settings.password.confirmPlaceholder")}
             className="h-12 bg-surface border-none focus-visible:ring-primary"
             {...register("confirm_password", {
               required: true,
-              validate: (v) => v === newPwd || "Passwords do not match",
+              validate: (v) => v === newPwd || t("settings.password.mismatch"),
             })}
           />
           {errors.confirm_password && (
@@ -813,9 +821,9 @@ function PasswordChangeForm() {
           disabled={mutation.isPending}
           className="bg-primary text-on-primary font-bold py-3 px-8 rounded-full shadow-lg shadow-primary/20 hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-60"
         >
-          {mutation.isPending ? "Updating…" : "Cambiar contraseña"}
+          {mutation.isPending ? t("settings.password.updating") : t("settings.password.submit")}
         </button>
-        {success && <span className="text-sm text-on-surface-variant font-medium">¡Contraseña actualizada!</span>}
+        {success && <span className="text-sm text-on-surface-variant font-medium">{t("settings.password.success")}</span>}
       </div>
     </form>
   );
@@ -827,6 +835,7 @@ type TestPhase = "idle" | "ping" | "download" | "upload" | "done" | "error";
 type TestMode = "full" | "ping" | "download" | "upload";
 
 function SpeedTestTab() {
+  const { t } = useTranslation();
   const [phase, setPhase] = useState<TestPhase>("idle");
   const [testMode, setTestMode] = useState<TestMode>("full");
   const [pingMs, setPingMs] = useState<number | null>(null);
@@ -871,7 +880,16 @@ function SpeedTestTab() {
     else s -= 30;
 
     s = Math.max(0, Math.min(100, s));
-    const label = s >= 90 ? "Excellent" : s >= 75 ? "Good" : s >= 50 ? "Fair" : s >= 25 ? "Poor" : "Bad";
+    const label =
+      s >= 90
+        ? t("settings.speedTest.quality.excellent")
+        : s >= 75
+          ? t("settings.speedTest.quality.good")
+          : s >= 50
+            ? t("settings.speedTest.quality.fair")
+            : s >= 25
+              ? t("settings.speedTest.quality.poor")
+              : t("settings.speedTest.quality.bad");
     return [s, label];
   };
 
@@ -885,7 +903,7 @@ function SpeedTestTab() {
       pings.push(elapsed);
       setPingMs(Math.round(pings.reduce((a, b) => a + b, 0) / pings.length * 10) / 10);
       setGaugeValue(Math.round(elapsed));
-      setGaugeLabel("PING");
+      setGaugeLabel(t("settings.speedTest.gauge.ping"));
     }
     if (pings.length > 1) {
       const mean = pings.reduce((a, b) => a + b, 0) / pings.length;
@@ -909,7 +927,7 @@ function SpeedTestTab() {
       if (mbps > bestDl) bestDl = mbps;
       setDlSpeed(Math.round(mbps * 10) / 10);
       setGaugeValue(Math.round(mbps));
-      setGaugeLabel("DOWNLOAD");
+      setGaugeLabel(t("settings.speedTest.gauge.download"));
     }
     setFinalDl(Math.round(bestDl * 10) / 10);
     return bestDl;
@@ -929,7 +947,7 @@ function SpeedTestTab() {
       if (mbps > bestUl) bestUl = mbps;
       setUlSpeed(Math.round(mbps * 10) / 10);
       setGaugeValue(Math.round(mbps));
-      setGaugeLabel("UPLOAD");
+      setGaugeLabel(t("settings.speedTest.gauge.upload"));
     }
     setFinalUl(Math.round(bestUl * 10) / 10);
     return bestUl;
@@ -952,7 +970,7 @@ function SpeedTestTab() {
         await runPing();
         setPhase("done");
         setGaugeValue(pingMs ?? 0);
-        setGaugeLabel("PING ms");
+        setGaugeLabel(t("settings.speedTest.gauge.pingMs"));
       } else if (testMode === "download") {
         const bestDl = await runDownload();
         setPhase("done");
@@ -976,7 +994,7 @@ function SpeedTestTab() {
       }
     } catch {
       setPhase("error");
-      setError("La prueba falló. Revisá la conexión.");
+      setError(t("settings.speedTest.error"));
     } finally {
       setIsRunning(false);
     }
@@ -1027,7 +1045,7 @@ function SpeedTestTab() {
           {phase === "idle" && (
             <>
               <Zap className="w-8 h-8 text-on-surface-variant mb-2" />
-              <span className="text-sm text-on-surface-variant">Ready</span>
+              <span className="text-sm text-on-surface-variant">{t("settings.speedTest.ready")}</span>
             </>
           )}
           {(phase === "ping" || phase === "download" || phase === "upload") && (
@@ -1060,7 +1078,7 @@ function SpeedTestTab() {
           )}
           {phase === "error" && (
             <>
-              <span className="text-2xl font-bold text-danger">Error</span>
+              <span className="text-2xl font-bold text-danger">{t("settings.speedTest.errorTitle")}</span>
               <span className="text-xs text-on-surface-variant mt-1">{error}</span>
             </>
           )}
@@ -1085,7 +1103,7 @@ function SpeedTestTab() {
               (p === "download" && (phase === "upload" || phase === "done")) ? "text-on-surface-variant" :
               "text-on-surface-variant/40"
             )}>
-              {p === "ping" ? "Ping" : p === "download" ? "Descargar" : "Subir"}
+              {t(`settings.speedTest.phase.${p}`)}
             </span>
           </div>
         ))}
@@ -1098,22 +1116,22 @@ function SpeedTestTab() {
             <p className="text-2xl font-bold text-primary">
               {pingMs !== null ? `${pingMs}` : "—"}
             </p>
-            <p className="text-xs text-on-surface-variant">ms ping</p>
+            <p className="text-xs text-on-surface-variant">{t("settings.speedTest.msPing")}</p>
             {jitterMs !== null && (
-              <p className="text-[10px] text-on-surface-variant/60">±{jitterMs} jitter</p>
+              <p className="text-[10px] text-on-surface-variant/60">{t("settings.speedTest.jitter", { value: jitterMs })}</p>
             )}
           </div>
           <div className="text-center">
             <p className="text-2xl font-bold text-success">
               {finalDl > 0 ? `${finalDl}` : "—"}
             </p>
-            <p className="text-xs text-on-surface-variant">Mbps down</p>
+            <p className="text-xs text-on-surface-variant">{t("settings.speedTest.mbpsDown")}</p>
           </div>
           <div className="text-center">
             <p className="text-2xl font-bold text-on-surface-variant">
               {finalUl > 0 ? `${finalUl}` : "—"}
             </p>
-            <p className="text-xs text-on-surface-variant">Mbps up</p>
+            <p className="text-xs text-on-surface-variant">{t("settings.speedTest.mbpsUp")}</p>
           </div>
         </div>
       )}
@@ -1122,10 +1140,10 @@ function SpeedTestTab() {
       <div className="flex items-center gap-3">
         <div className="flex gap-1 bg-surface-1 rounded-lg p-1">
           {([
-            { value: "full" as TestMode, label: "Full" },
-            { value: "ping" as TestMode, label: "Ping" },
-            { value: "download" as TestMode, label: "Descargar" },
-            { value: "upload" as TestMode, label: "Subir" },
+            { value: "full" as TestMode, label: t("settings.speedTest.modeFull") },
+            { value: "ping" as TestMode, label: t("settings.speedTest.phase.ping") },
+            { value: "download" as TestMode, label: t("settings.speedTest.phase.download") },
+            { value: "upload" as TestMode, label: t("settings.speedTest.phase.upload") },
           ]).map((m) => (
             <button
               key={m.value}
@@ -1150,12 +1168,12 @@ function SpeedTestTab() {
           {isRunning ? (
             <>
               <RefreshCw className="w-4 h-4 animate-spin" />
-              Testing...
+              {t("settings.speedTest.testing")}
             </>
           ) : (
             <>
               <Zap className="w-4 h-4" />
-              Iniciar prueba
+              {t("settings.speedTest.start")}
             </>
           )}
         </button>
@@ -1168,7 +1186,7 @@ function SpeedTestTab() {
           className="px-6 py-2 bg-success text-on-success text-sm font-bold rounded-lg hover:opacity-90 transition-opacity flex items-center gap-2"
         >
           <RefreshCw className="w-4 h-4" />
-          Repetir prueba
+          {t("settings.speedTest.rerun")}
         </button>
       )}
 
@@ -1176,7 +1194,7 @@ function SpeedTestTab() {
       <section className="w-full max-w-lg bg-surface-1 rounded-xl p-4 border border-outline-variant/10">
         <h4 className="text-sm font-bold text-on-surface mb-2 flex items-center gap-1">
           <Gauge className="w-3 h-3 text-primary" />
-          Endpoints de la API
+          {t("settings.speedTest.endpoints")}
         </h4>
         <div className="space-y-1">
           <p className="text-[10px] font-mono text-on-surface-variant">GET  /api/speedtest/ping</p>
@@ -1191,6 +1209,7 @@ function SpeedTestTab() {
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export function SystemPage() {
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const toast = useToast();
   const [resetOnboardingOpen, setResetOnboardingOpen] = useState(false);
@@ -1314,17 +1333,17 @@ export function SystemPage() {
       setRestoreFile(null);
       toast({
         tone: "success",
-        title: "Copia restaurada",
-        description: "Reiniciá NetLoom para aplicar la configuración. Las variables de entorno (.env) se copian a mano.",
+        title: t("settings.backup.restored"),
+        description: t("settings.backup.restoredDesc"),
       });
     },
     onError: (err: unknown) => {
       const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
-      toast({ tone: "error", title: "No se pudo restaurar la copia", description: detail ?? String(err) });
+      toast({ tone: "error", title: t("settings.backup.restoreError"), description: detail ?? String(err) });
     },
   });
 
-  if (isLoading) return <p className="text-sm text-on-surface-variant">Cargando…</p>;
+  if (isLoading) return <p className="text-sm text-on-surface-variant">{t("common.loading")}</p>;
   if (!cfg) return null;
 
   const wgUp = health?.wg_interface === "up";
@@ -1335,12 +1354,12 @@ export function SystemPage() {
   return (
     <div className="pb-16 space-y-6">
       {/* Section switcher */}
-      <div role="group" aria-label="Secciones de ajustes" className="inline-flex max-w-full flex-wrap gap-1 rounded-m3-xl border border-outline-variant bg-surface-1 p-1">
+      <div role="group" aria-label={t("settings.tabs.group")} className="inline-flex max-w-full flex-wrap gap-1 rounded-m3-xl border border-outline-variant bg-surface-1 p-1">
         {[
-          { id: "monitor" as const, label: "Estado del sistema" },
-          { id: "general" as const, label: "Configuración general" },
-          { id: "test" as const, label: "Diagnóstico" },
-          { id: "ad" as const, label: "Active Directory" },
+          { id: "monitor" as const, label: t("settings.tabs.monitor") },
+          { id: "general" as const, label: t("settings.tabs.general") },
+          { id: "test" as const, label: t("settings.tabs.test") },
+          { id: "ad" as const, label: t("settings.tabs.ad") },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -1365,7 +1384,7 @@ export function SystemPage() {
           {/* Estado del servidor - full width */}
           <div className="bg-surface-1 rounded-xl p-5 md:p-7 border border-outline-variant/10 mb-6">
             <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
-              Estado del servidor
+              {t("settings.system.serverStatus")}
             </span>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mt-4">
               {/* Database */}
@@ -1375,9 +1394,9 @@ export function SystemPage() {
               )}>
                 <div className={cn("w-2.5 h-2.5 md:w-3 md:h-3 rounded-full", dbOk ? "bg-success animate-pulse" : "bg-danger")} />
                 <span className={cn("text-base md:text-lg font-bold", dbOk ? "text-success" : "text-danger")}>
-                  {dbOk ? "OK" : "Error"}
+                  {dbOk ? t("settings.system.ok") : t("settings.system.error")}
                 </span>
-                <span className="text-[10px] md:text-xs text-on-surface-variant">Base de datos</span>
+                <span className="text-[10px] md:text-xs text-on-surface-variant">{t("settings.system.database")}</span>
               </div>
 
               {/* WireGuard */}
@@ -1387,7 +1406,7 @@ export function SystemPage() {
               )}>
                 <div className={cn("w-2.5 h-2.5 md:w-3 md:h-3 rounded-full", wgUp ? "bg-success animate-pulse" : "bg-danger")} />
                 <span className={cn("text-base md:text-lg font-bold", wgUp ? "text-success" : "text-danger")}>
-                  {wgUp ? "Up" : "Caído"}
+                  {wgUp ? t("settings.system.up") : t("settings.system.down")}
                 </span>
                 <span className="text-[10px] md:text-xs text-on-surface-variant">WireGuard</span>
               </div>
@@ -1395,7 +1414,7 @@ export function SystemPage() {
               {/* Tunnels */}
               <div className="flex flex-col items-center gap-1.5 md:gap-2 p-3 md:p-4 rounded-xl bg-primary/10">
                 <span className="text-xl md:text-2xl font-bold text-primary">{health?.tunnel_count ?? 0}</span>
-                <span className="text-[10px] md:text-xs text-on-surface-variant">Túneles</span>
+                <span className="text-[10px] md:text-xs text-on-surface-variant">{t("settings.system.tunnels")}</span>
               </div>
 
               {/* Uptime */}
@@ -1403,7 +1422,7 @@ export function SystemPage() {
                 <span className="text-base md:text-lg font-bold text-on-surface-variant">
                   {health?.uptime_seconds ? formatUptime(health.uptime_seconds) : "—"}
                 </span>
-                <span className="text-[10px] md:text-xs text-on-surface-variant">Tiempo activo</span>
+                <span className="text-[10px] md:text-xs text-on-surface-variant">{t("settings.system.uptime")}</span>
               </div>
             </div>
           </div>
@@ -1414,14 +1433,14 @@ export function SystemPage() {
             <div className="bg-surface-1 rounded-xl p-5 md:p-7 flex items-center justify-between border border-outline-variant/10 hover:bg-surface-2 transition-colors">
               <div className="space-y-0 min-w-0">
                 <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
-                  Uso de CPU
+                  {t("settings.system.cpu")}
                 </span>
                 <div className="flex items-baseline gap-2 mt-1">
                   <span className="text-3xl md:text-4xl font-extrabold text-on-surface-variant tracking-tighter">
                     {metrics ? `${metrics.cpu_percent}%` : "—"}
                   </span>
                   <span className="text-xs md:text-sm text-on-surface-variant font-medium">
-                    {metrics ? `${metrics.cpu_count} núcleos` : ""}
+                    {metrics ? t("settings.system.cores", { count: metrics.cpu_count }) : ""}
                   </span>
                 </div>
                 <Sparkline data={cpuHistory} colorClass="bg-on-surface-variant" />
@@ -1437,7 +1456,7 @@ export function SystemPage() {
             <div className="bg-surface-1 rounded-xl p-5 md:p-7 flex items-center justify-between border border-outline-variant/10 hover:bg-surface-2 transition-colors">
               <div className="space-y-0 min-w-0">
                 <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
-                  Uso de RAM
+                  {t("settings.system.ram")}
                 </span>
                 <div className="flex items-baseline gap-2 mt-1">
                   <span className="text-3xl md:text-4xl font-extrabold text-primary tracking-tighter">
@@ -1456,7 +1475,7 @@ export function SystemPage() {
             <div className="bg-surface-1 rounded-xl p-5 md:p-7 flex items-center justify-between border border-outline-variant/10 hover:bg-surface-2 transition-colors">
               <div className="space-y-0 min-w-0">
                 <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
-                  Uso de disco
+                  {t("settings.system.disk")}
                 </span>
                 <div className="flex items-baseline gap-2 mt-1">
                   <span className="text-3xl md:text-4xl font-extrabold text-success tracking-tighter">
@@ -1485,7 +1504,7 @@ export function SystemPage() {
             <header className="mb-7">
               <h3 className="text-xl font-bold text-on-surface flex items-center gap-2">
                 <SlidersHorizontal className="text-primary " aria-hidden />
-                Configuración general
+                {t("settings.server.title")}
               </h3>
             </header>
 
@@ -1493,7 +1512,7 @@ export function SystemPage() {
               {/* Clave pública del servidor */}
               <div>
                 <label className="block text-xs font-semibold text-on-surface-variant uppercase tracking-wider mb-2">
-                  Clave pública del servidor
+                  {t("settings.server.publicKey")}
                 </label>
                 <div className="flex items-center gap-2">
                   <code className="flex-1 bg-surface-2 px-4 py-3 rounded-lg font-mono text-sm text-on-surface break-all">
@@ -1505,21 +1524,21 @@ export function SystemPage() {
                     onClick={() => setRegenKeyDialog(true)}
                     className="flex items-center gap-1.5 text-xs font-semibold text-muted-fg hover:text-danger transition-colors ml-1 whitespace-nowrap"
                   >
-                    <KeyRound className="h-3.5 w-3.5" />Regenerar</button>
+                    <KeyRound className="h-3.5 w-3.5" />{t("settings.server.regenerate")}</button>
                 </div>
                 {regenerateKey.isSuccess && (
-                  <p className="text-xs text-on-surface-variant font-medium mt-2 pl-1">Par de claves regenerado.</p>
+                  <p className="text-xs text-on-surface-variant font-medium mt-2 pl-1">{t("settings.server.keyRegenerated")}</p>
                 )}
               </div>
 
               {/* Endpoint */}
               <div>
                 <label className="block text-xs font-semibold text-on-surface-variant uppercase tracking-wider mb-2">
-                  Endpoint (IP pública / DDNS)
+                  {t("settings.server.endpoint")}
                 </label>
                 <Input
                   {...regCfg("endpoint")}
-                  placeholder="vpn.example.com or 203.0.113.1"
+                  placeholder={t("settings.server.endpointPlaceholder")}
                   className="max-w-md"
                 />
               </div>
@@ -1527,7 +1546,7 @@ export function SystemPage() {
               {/* Puerto de escucha */}
               <div>
                 <label className="block text-xs font-semibold text-on-surface-variant uppercase tracking-wider mb-2">
-                  Puerto de escucha
+                  {t("settings.server.listenPort")}
                 </label>
                 <Input
                   {...regCfg("listen_port")}
@@ -1539,20 +1558,20 @@ export function SystemPage() {
               {/* DNS Servers */}
               <div>
                 <label className="block text-xs font-semibold text-on-surface-variant uppercase tracking-wider mb-2">
-                  Servidores DNS (opcional)
+                  {t("settings.server.dns")}
                 </label>
                 <Input
                   {...regCfg("dns")}
                   placeholder="1.1.1.1, 8.8.8.8"
                   className="max-w-md"
                 />
-                <p className="text-[11px] text-on-surface-variant mt-1">Servidores DNS para los clientes, separados por coma</p>
+                <p className="text-[11px] text-on-surface-variant mt-1">{t("settings.server.dnsHint")}</p>
               </div>
 
               {/* MTU */}
               <div>
                 <label className="block text-xs font-semibold text-on-surface-variant uppercase tracking-wider mb-2">
-                  MTU (opcional)
+                  {t("settings.server.mtu")}
                 </label>
                 <Input
                   {...regCfg("mtu")}
@@ -1565,7 +1584,7 @@ export function SystemPage() {
               {/* Subnet */}
               <div>
                 <label className="block text-xs font-semibold text-on-surface-variant uppercase tracking-wider mb-2">
-                  Subred VPN
+                  {t("settings.server.subnet")}
                 </label>
                 <div className="flex items-center gap-3">
                   <Input
@@ -1582,29 +1601,29 @@ export function SystemPage() {
                       type="button"
                       onClick={() => setSubnetDialog(null)}
                       className="text-xs text-danger hover:underline"
-                    >Cancelar</button>
+                    >{t("common.cancel")}</button>
                   )}
                 </div>
-                <p className="text-[11px] text-on-surface-variant mt-1">Cambiarlo desconecta a todos los clientes</p>
+                <p className="text-[11px] text-on-surface-variant mt-1">{t("settings.server.subnetHint")}</p>
               </div>
 
               {/* Dominio VPN */}
               <div>
                 <label className="block text-xs font-semibold text-on-surface-variant uppercase tracking-wider mb-2">
-                  Dominio VPN
+                  {t("settings.server.vpnDomain")}
                 </label>
                 <Input
                   {...regCfg("vpn_domain")}
                   placeholder="example.vpn"
                   className="max-w-md"
                 />
-                <p className="text-[11px] text-on-surface-variant mt-1">Se usará para nombres de host</p>
+                <p className="text-[11px] text-on-surface-variant mt-1">{t("settings.server.vpnDomainHint")}</p>
               </div>
 
               {/* Admin Port */}
               <div>
                 <label className="block text-xs font-semibold text-on-surface-variant uppercase tracking-wider mb-2">
-                  Puerto admin del panel
+                  {t("settings.server.adminPort")}
                 </label>
                 <Input
                   {...regCfg("admin_port")}
@@ -1616,7 +1635,7 @@ export function SystemPage() {
               {/* API HTTP Port */}
               <div>
                 <label className="block text-xs font-semibold text-on-surface-variant uppercase tracking-wider mb-2">
-                  Puerto API HTTP (sin cifrar)
+                  {t("settings.server.apiHttpPort")}
                 </label>
                 <Input
                   {...regCfg("api_http_port")}
@@ -1641,7 +1660,7 @@ export function SystemPage() {
               {/* API HTTPS Port */}
               <div>
                 <label className="block text-xs font-semibold text-on-surface-variant uppercase tracking-wider mb-2">
-                  Puerto API HTTPS
+                  {t("settings.server.apiHttpsPort")}
                 </label>
                 <Input
                   {...regCfg("api_https_port")}
@@ -1649,13 +1668,13 @@ export function SystemPage() {
                   className="max-w-32"
                 />
                 <p className="mt-1.5 text-xs text-on-surface-variant">
-                  Se aplica al guardar, sin reiniciar. Los clientes tienen que apuntar al puerto nuevo.
+                  {t("settings.server.apiHttpsHint")}
                 </p>
               </div>
 
               {/* Theme */}
               <div className="flex items-center gap-4">
-                <span className="text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Tema</span>
+                <span className="text-xs font-semibold text-on-surface-variant uppercase tracking-wider">{t("settings.server.theme")}</span>
                 <ThemePicker className="w-full max-w-sm" />
               </div>
 
@@ -1666,10 +1685,10 @@ export function SystemPage() {
                   disabled={updateCfg.isPending || !cfgDirty}
                   className="bg-primary text-on-primary font-bold py-3 px-8 rounded-full shadow-lg shadow-primary/20 hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-50 disabled:scale-100"
                 >
-                  {updateCfg.isPending ? "Saving…" : "Guardar cambios"}
+                  {updateCfg.isPending ? t("settings.server.saving") : t("settings.server.save")}
                 </button>
-                {updateCfg.isSuccess && <span className="text-sm text-on-surface-variant font-medium">Guardado.</span>}
-                {updateCfg.isError && <span className="text-sm text-danger">No se pudo guardar.</span>}
+                {updateCfg.isSuccess && <span className="text-sm text-on-surface-variant font-medium">{t("settings.saved")}</span>}
+                {updateCfg.isError && <span className="text-sm text-danger">{t("settings.saveError")}</span>}
               </div>
             </form>
           </section>
@@ -1679,7 +1698,7 @@ export function SystemPage() {
             <header className="mb-6">
               <h3 className="text-xl font-bold text-on-surface flex items-center gap-2">
                 <CloudUpload className="text-primary " aria-hidden />
-                Respaldo y restauración
+                {t("settings.backup.title")}
               </h3>
             </header>
 
@@ -1689,10 +1708,10 @@ export function SystemPage() {
                 <div className="bg-surface-2 rounded-xl p-6 mb-4">
                   <Download className="size-9 text-primary " aria-hidden />
                 </div>
-                <h4 className="font-bold text-on-surface mb-2">Descargar copia</h4>
-                <p className="text-sm text-on-surface-variant mb-4">Exportar base de datos y .env</p>
+                <h4 className="font-bold text-on-surface mb-2">{t("settings.backup.downloadTitle")}</h4>
+                <p className="text-sm text-on-surface-variant mb-4">{t("settings.backup.downloadDesc")}</p>
                 <Button onClick={() => setBackupDialog(true)} variant="outline">
-                  Descargar respaldo
+                  {t("settings.backup.download")}
                 </Button>
               </div>
 
@@ -1701,10 +1720,10 @@ export function SystemPage() {
                 <div className="bg-surface-2 rounded-xl p-6 mb-4">
                   <Upload className="size-9 text-success " aria-hidden />
                 </div>
-                <h4 className="font-bold text-on-surface mb-2">Restaurar copia</h4>
-                <p className="text-sm text-on-surface-variant mb-4">Subí un archivo de copia</p>
+                <h4 className="font-bold text-on-surface mb-2">{t("settings.backup.restoreTitle")}</h4>
+                <p className="text-sm text-on-surface-variant mb-4">{t("settings.backup.restoreDesc")}</p>
                 <label className="inline-flex items-center gap-2 px-4 py-2 bg-success text-on-success text-sm font-bold rounded-full cursor-pointer hover:opacity-90 transition-opacity">
-                  <span>Elegir archivo</span>
+                  <span>{t("settings.backup.chooseFile")}</span>
                   <input
                     id="restore-file"
                     type="file"
@@ -1721,10 +1740,10 @@ export function SystemPage() {
                     onClick={() => setRestoreDialog(true)}
                     variant="outline"
                     className="ml-2"
-                  >Restaurar</Button>
+                  >{t("settings.backup.restore")}</Button>
                 )}
                 <p className="text-[11px] text-on-surface-variant text-center mt-2">
-                  Restaurar requiere reiniciar el servicio para aplicarse.
+                  {t("settings.backup.restoreHint")}
                 </p>
               </div>
             </div>
@@ -1735,8 +1754,8 @@ export function SystemPage() {
                 <div className="flex items-center gap-3">
                   <TriangleAlert className="text-success " aria-hidden />
                   <div>
-                    <p className="text-xs font-bold text-success uppercase tracking-wide">Acción avanzada</p>
-                    <p className="text-[10px] text-success/80 leading-tight">Desconecta a todos los equipos un momento</p>
+                    <p className="text-xs font-bold text-success uppercase tracking-wide">{t("settings.wg.advanced")}</p>
+                    <p className="text-[10px] text-success/80 leading-tight">{t("settings.wg.advancedDesc")}</p>
                   </div>
                 </div>
                 <button
@@ -1744,11 +1763,11 @@ export function SystemPage() {
                   disabled={wgRestart.isPending}
                   className="px-4 py-2 bg-success text-on-success text-xs font-bold rounded-full hover:opacity-90 transition-opacity disabled:opacity-60"
                 >
-                  {wgRestart.isPending ? "…" : "Reiniciar WG"}
+                  {wgRestart.isPending ? "…" : t("settings.wg.restart")}
                 </button>
               </div>
               {wgRestart.isSuccess && (
-                <p className="text-xs text-on-surface-variant font-medium text-center mt-2">WireGuard reiniciado.</p>
+                <p className="text-xs text-on-surface-variant font-medium text-center mt-2">{t("settings.wg.restarted")}</p>
               )}
             </div>
           </section>
@@ -1758,30 +1777,30 @@ export function SystemPage() {
             <header className="mb-6">
               <h3 className="text-xl font-bold text-on-surface flex items-center gap-2">
                 <RefreshCw className="text-primary " aria-hidden />
-                Reiniciar asistente de configuración
+                {t("settings.onboarding.title")}
               </h3>
             </header>
             <p className="text-sm text-on-surface-variant mb-4">
-              Reiniciá el asistente para volver a correr la configuración inicial. Se va a pedir completar la configuración de nuevo.
+              {t("settings.onboarding.desc")}
             </p>
             <Button
               variant="outline"
               onClick={() => setResetOnboardingOpen(true)}
             >
-              Reiniciar bienvenida
+              {t("settings.onboarding.button")}
             </Button>
             <ConfirmDialog
               open={resetOnboardingOpen}
               onOpenChange={setResetOnboardingOpen}
-              title="¿Reiniciar el asistente de configuración?"
-              description="La próxima vez que entres vas a tener que completar la configuración inicial de nuevo."
-              confirmLabel="Reiniciar asistente"
+              title={t("settings.onboarding.confirmTitle")}
+              description={t("settings.onboarding.confirmDesc")}
+              confirmLabel={t("settings.onboarding.confirm")}
               danger
               onConfirm={() => {
                 systemApi
                   .resetOnboarding()
                   .then(() => window.location.reload())
-                  .catch(() => toast({ tone: "error", title: "No se pudo reiniciar el asistente" }));
+                  .catch(() => toast({ tone: "error", title: t("settings.onboarding.error") }));
               }}
             />
           </section>
@@ -1799,75 +1818,73 @@ export function SystemPage() {
       <ConfirmDialog
         open={regenKeyDialog}
         onOpenChange={setRegenKeyDialog}
-        title="Regenerar claves del servidor"
-        description="Se generan claves nuevas y se desconectan todos los clientes. Hay que regenerar la configuración de todos los equipos."
+        title={t("settings.server.regenTitle")}
+        description={t("settings.server.regenDesc")}
         onConfirm={() => regenerateKey.mutate()}
-        confirmLabel="Regenerar claves"
+        confirmLabel={t("settings.server.regenConfirm")}
         danger
       />
 
       <ConfirmDialog
         open={rebootDialog}
         onOpenChange={setRebootDialog}
-        title="Reiniciar WireGuard"
-        description="Se aplica la configuración actual, se reinicia la interfaz WireGuard y todos los peers activos se desconectan un momento."
+        title={t("settings.wg.restartTitle")}
+        description={t("settings.wg.restartDesc")}
         onConfirm={() => wgRestart.mutate()}
-        confirmLabel="Reiniciar"
+        confirmLabel={t("settings.wg.restartConfirm")}
         danger
       />
 
       <ConfirmDialog
         open={!!subnetDialog}
         onOpenChange={(v) => !v && setSubnetDialog(null)}
-        title="Change Subred VPN"
+        title={t("settings.server.subnetTitle")}
         description={
           <>
-            Cambiar la subred desconecta a todos los clientes conectados.
-            updated.
+            {t("settings.server.subnetBody")}
             <br />
             <br />
-            Subred nueva:{" "}
+            {t("settings.server.newSubnet")}{" "}
             <code className="font-mono text-primary">{subnetDialog?.pending}</code>
           </>
         }
         onConfirm={() => {
           if (subnetDialog) updateCfg.mutate({ address: subnetDialog.pending });
         }}
-        confirmLabel="Cambiar subred"
+        confirmLabel={t("settings.server.subnetConfirm")}
         danger
       />
 
       <ConfirmDialog
         open={!!portDialog}
         onOpenChange={(v) => !v && setPortDialog(null)}
-        title="Change Puerto de escucha"
+        title={t("settings.server.portTitle")}
         description={
           <>
-            Cambiar el puerto desconecta a todos los clientes conectados.
-            updated.
+            {t("settings.server.portBody")}
             <br />
             <br />
-            Puerto nuevo:{" "}
+            {t("settings.server.newPort")}{" "}
             <code className="font-mono text-primary">{portDialog?.pending}</code>
           </>
         }
         onConfirm={() => {
           if (portDialog) updateCfg.mutate({ listen_port: portDialog.pending });
         }}
-        confirmLabel="Cambiar puerto"
+        confirmLabel={t("settings.server.portConfirm")}
         danger
       />
 
       <ConfirmDialog
         open={backupDialog}
         onOpenChange={setBackupDialog}
-        title="Descargar respaldo"
-        description="Se exporta la base de datos y la configuración .env como copia de seguridad."
+        title={t("settings.backup.download")}
+        description={t("settings.backup.downloadDialogDesc")}
         onConfirm={() => {
           setBackupDialog(false);
           systemApi.exportBackup();
         }}
-        confirmLabel="Descargar"
+        confirmLabel={t("settings.backup.downloadConfirm")}
       />
 
       <ConfirmDialog
@@ -1876,19 +1893,18 @@ export function SystemPage() {
           setRestoreDialog(v);
           if (!v) setRestoreFile(null);
         }}
-        title="Restaurar copia"
+        title={t("settings.backup.restoreTitle")}
         description={
           <>
-            <span className="text-danger font-bold">Advertencia:</span> Restaurar una copia reemplaza todos los datos actuales. 
-            Esta acción no se puede deshacer.
+            <span className="text-danger font-bold">{t("settings.backup.restoreWarning")}</span> {t("settings.backup.restoreBody")}
             <br /><br />
-            Archivo elegido: <code className="font-mono">{restoreFile?.name}</code>
+            {t("settings.backup.chosenFile")} <code className="font-mono">{restoreFile?.name}</code>
           </>
         }
         onConfirm={() => {
           if (restoreFile) restoreBackup.mutate(restoreFile);
         }}
-        confirmLabel="Restaurar"
+        confirmLabel={t("settings.backup.restore")}
         danger
       />
     </div>

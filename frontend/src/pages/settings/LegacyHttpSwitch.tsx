@@ -1,5 +1,6 @@
 import { ShieldAlert } from "lucide-react";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
@@ -11,8 +12,9 @@ interface Props {
 
 /** Ajustes: switch for the legacy plain-HTTP client API (default 7771). Insecure: confirm before enabling. */
 export function LegacyHttpSwitch({ value, port, onChange }: Props) {
+  const { t } = useTranslation();
   const [confirming, setConfirming] = useState(false);
-  const label = `API HTTP sin cifrar (puerto ${port})`;
+  const label = t("settings.legacyHttp.label", { port });
 
   return (
     <div className="flex flex-col gap-2 rounded-m3-lg border border-outline-variant p-4">
@@ -20,7 +22,7 @@ export function LegacyHttpSwitch({ value, port, onChange }: Props) {
         <div>
           <div className="text-sm font-bold text-on-surface">{label}</div>
           <p className="mt-0.5 text-xs text-on-surface-variant">
-            Solo para migrar clientes 1.x. Todo viaja sin cifrar: usá la API HTTPS del puerto 7772.
+            {t("settings.legacyHttp.desc")}
           </p>
         </div>
         <button
@@ -40,17 +42,16 @@ export function LegacyHttpSwitch({ value, port, onChange }: Props) {
       {value && (
         <p role="alert" className="flex items-start gap-2 rounded-m3-md bg-danger-container px-3 py-2 text-xs font-semibold text-on-surface">
           <ShieldAlert className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
-          El puerto {port} está activo y sin cifrar. Apagalo cuando termines de migrar los clientes.
+          {t("settings.legacyHttp.active", { port })}
         </p>
       )}
 
       <Dialog open={confirming} onOpenChange={(v) => !v && setConfirming(false)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>¿Activar la API sin cifrar en el puerto {port}?</DialogTitle>
+            <DialogTitle>{t("settings.legacyHttp.confirmTitle", { port })}</DialogTitle>
             <DialogDescription>
-              Es peligroso: usuario, contraseña, tokens y las claves privadas de WireGuard de los clientes viajan en texto plano y
-              cualquiera en la red puede leerlos. Activalo solo mientras migrás clientes 1.x y apagalo después.
+              {t("settings.legacyHttp.confirmDesc")}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -59,7 +60,7 @@ export function LegacyHttpSwitch({ value, port, onChange }: Props) {
               onClick={() => setConfirming(false)}
               className="min-h-11 rounded-full border border-outline px-5 text-sm font-semibold text-on-surface"
             >
-              Cancelar
+              {t("common.cancel")}
             </button>
             <button
               type="button"
@@ -69,7 +70,7 @@ export function LegacyHttpSwitch({ value, port, onChange }: Props) {
               }}
               className="min-h-11 rounded-full bg-danger px-5 text-sm font-bold text-surface-dim"
             >
-              Activar igual
+              {t("settings.legacyHttp.enableAnyway")}
             </button>
           </DialogFooter>
         </DialogContent>

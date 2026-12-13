@@ -1,0 +1,52 @@
+{
+  "status": {
+    "active": "Instalada",
+    "connected": "Conectada",
+    "missing": "Falta ruta",
+    "conflict": "Conflicto",
+    "unconfigured": "Sin gateway",
+    "disabled": "Deshabilitada"
+  },
+  "summary": "Resumen de rutas",
+  "tiles": {
+    "registered": "Redes registradas",
+    "installed": "Instaladas",
+    "pending": "Pendientes",
+    "linux": "Rutas en Linux"
+  },
+  "intro": "Se compara la configuración con las rutas reales de Linux cada 15 segundos.",
+  "configureLink": "Configurar redes y gateways",
+  "refresh": "Actualizar",
+  "applying": "Aplicando…",
+  "reconcile": "Reconciliar rutas",
+  "loading": "Consultando rutas…",
+  "loadError": "No se pudieron leer las rutas: {{error}}",
+  "reconcileDone": "Reconciliación finalizada. Revisá los estados pendientes.",
+  "expected": {
+    "title": "Rutas del servidor",
+    "description": "Las redes con gateway crean su ruta automáticamente.",
+    "empty": "Todavía no hay redes con ruta pendiente.",
+    "directUndefined": "Directa / sin definir"
+  },
+  "system": {
+    "title": "Rutas existentes en Linux",
+    "description": "Incluye rutas de NetLoom, interfaces conectadas, Docker y otros servicios. La reconciliación sólo elimina rutas identificadas como propias.",
+    "search": "Buscar rutas",
+    "searchPlaceholder": "Buscar destino, gateway o interfaz…",
+    "includeLocal": "Incluir tabla local",
+    "empty": "No hay rutas que coincidan.",
+    "direct": "Directa",
+    "otherService": "Sistema / otro servicio"
+  },
+  "col": {
+    "network": "Red",
+    "destination": "Destino",
+    "gateway": "Gateway",
+    "interface": "Interfaz",
+    "status": "Estado",
+    "table": "Tabla",
+    "protocol": "Protocolo",
+    "metric": "Métrica",
+    "origin": "Origen"
+  }
+}

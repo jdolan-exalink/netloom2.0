@@ -2,6 +2,7 @@
 import { isAxiosError } from "axios";
 import { useAuth } from "@/contexts/AuthContext";
 import { useState, useEffect, useRef } from "react";
+import { useTranslation, Trans } from "react-i18next";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { peersApi } from "@/api/peers";
 import { networksApi, groupsApi } from "@/api/networks";
@@ -73,12 +74,13 @@ export async function copyPeerCommands(peer: Peer, format: "mikrotik" | "opnsens
 }
 
 export function PeerStatusDot({ peer }: { peer: Peer }) {
+  const { t } = useTranslation();
   if (peer.is_system) {
     return (
       <div className="flex items-center justify-center">
         <span
           className="h-3 w-3 rounded-full bg-green-500 inline-block"
-          title="Servidor WireGuard online"
+          title={t("wizards.status.serverOnline")}
           style={{ animation: "statusPulse 2s ease-in-out infinite" }}
         />
       </div>
@@ -93,7 +95,7 @@ export function PeerStatusDot({ peer }: { peer: Peer }) {
       <div className="flex items-center justify-center">
         <span
           className="h-3 w-3 rounded-full inline-block"
-          title={peer.sync_message || "Conectado; configuración pendiente de confirmación"}
+          title={peer.sync_message || t("wizards.status.pendingConfirm")}
           style={{ animation: "trafficLight 6s ease-in-out infinite" }}
         />
       </div>
@@ -101,7 +103,7 @@ export function PeerStatusDot({ peer }: { peer: Peer }) {
   }
 
   const color = isOnline ? "bg-green-500" : "bg-red-500";
-  const title = isOnline ? "Conectado" : "Desconectado";
+  const title = isOnline ? t("wizards.status.connected") : t("wizards.status.disconnected");
 
   return (
     <div className="flex items-center justify-center">
@@ -115,6 +117,7 @@ export function PeerStatusDot({ peer }: { peer: Peer }) {
 }
 
 export function QrCodeDialog({ peer, open, onOpenChange }: { peer: Peer | null; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { t } = useTranslation();
   const [qrSrc, setQrSrc] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -156,7 +159,7 @@ export function QrCodeDialog({ peer, open, onOpenChange }: { peer: Peer | null; 
     try {
       const ok = await copyPeerCommands(peer, "mikrotik");
       if (!ok) {
-        setError("No se pudo copiar al portapapeles");
+        setError(t("wizards.copyFailed"));
         return;
       }
       setError(null);
@@ -173,24 +176,24 @@ export function QrCodeDialog({ peer, open, onOpenChange }: { peer: Peer | null; 
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>QR Code — {peer.name}</DialogTitle>
-          <DialogDescription>Escanealo con la app de WireGuard para configurar este equipo.</DialogDescription>
+          <DialogTitle>{t("wizards.qr.title", { name: peer.name })}</DialogTitle>
+          <DialogDescription>{t("wizards.qr.description")}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col items-center gap-4 py-4">
-          {loading && <p className="text-sm text-on-surface-variant">Cargando QR…</p>}
+          {loading && <p className="text-sm text-on-surface-variant">{t("wizards.qr.loading")}</p>}
           {error && <p className="text-sm text-danger">{error}</p>}
-          {qrSrc && <img src={qrSrc} alt="Código QR" className="max-w-xs border rounded" />}
+          {qrSrc && <img src={qrSrc} alt={t("wizards.qr.alt")} className="max-w-xs border rounded" />}
           <div className="flex flex-wrap justify-center gap-2">
             <Button
               variant="outline"
               size="sm"
               onClick={() => void downloadPeerConfigFile(peer, "standard")}
             >
-              <Download className="h-4 w-4 mr-2" /> Configuración .conf
+              <Download className="h-4 w-4 mr-2" /> {t("wizards.confFile")}
             </Button>
             <Button variant="outline" size="sm" onClick={() => void copyCommands()}>
               {copied ? <Check className="h-4 w-4 mr-2" /> : <Router className="h-4 w-4 mr-2" />}
-              {copied ? "Copiado" : "Copiar MikroTik"}
+              {copied ? t("wizards.copied") : t("wizards.copyMikrotik")}
             </Button>
           </div>
         </div>
@@ -200,6 +203,7 @@ export function QrCodeDialog({ peer, open, onOpenChange }: { peer: Peer | null; 
 }
 
 export function ConfigSyncDialog({ peer, close }: { peer: Peer; close: () => void }) {
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const { user } = useAuth();
   const [iface, setIface] = useState("");
@@ -217,35 +221,34 @@ export function ConfigSyncDialog({ peer, close }: { peer: Peer; close: () => voi
     <Dialog open onOpenChange={(v) => { if (!v) close(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Revisión {peer.config_revision} pendiente — {peer.name}</DialogTitle>
+          <DialogTitle>{t("wizards.sync.title", { revision: peer.config_revision, name: peer.name })}</DialogTitle>
           <DialogDescription>{peer.sync_message}</DialogDescription>
         </DialogHeader>
 
         <ol className="list-inside list-decimal space-y-1 text-sm text-on-surface-variant">
-          <li>Descargá la configuración nueva (archivo o QR).</li>
-          <li>Aplicala en el equipo.</li>
-          <li>Confirmala acá. Los clientes compatibles lo hacen solos al aplicarla.</li>
+          <li>{t("wizards.sync.step1")}</li>
+          <li>{t("wizards.sync.step2")}</li>
+          <li>{t("wizards.sync.step3")}</li>
         </ol>
 
         <Button variant="outline" onClick={() => void downloadPeerConfigFile(peer, "standard")}>
-          <Download className="mr-2 h-4 w-4" aria-hidden /> Descargar configuración (.conf)
+          <Download className="mr-2 h-4 w-4" aria-hidden /> {t("wizards.sync.download")}
         </Button>
 
         {peer.peer_type === "branch_office" && (
           <div className="space-y-2 rounded-md border border-outline-variant p-3">
-            <Label htmlFor={`iface-${peer.id}`}>Interfaz WireGuard existente en MikroTik</Label>
+            <Label htmlFor={`iface-${peer.id}`}>{t("wizards.sync.ifaceLabel")}</Label>
             <Input
               id={`iface-${peer.id}`}
               value={iface}
               onChange={(e) => setIface(e.target.value)}
-              placeholder="Ej.: wireguard1"
+              placeholder={t("wizards.sync.ifacePlaceholder")}
             />
             <Button variant="outline" onClick={() => void downloadUpdate()} disabled={!/^[a-zA-Z0-9_-]{1,32}$/.test(iface)}>
-              Descargar actualización de rutas
+              {t("wizards.sync.downloadRoutes")}
             </Button>
             <p className="text-xs text-on-surface-variant">
-              Actualiza el equipo existente y reemplaza solo las rutas con la marca de NetLoom.
-              Revisá las rutas anteriores creadas a mano.
+              {t("wizards.sync.routesHint")}
             </p>
           </div>
         )}
@@ -258,7 +261,7 @@ export function ConfigSyncDialog({ peer, close }: { peer: Peer; close: () => voi
 
         {user?.is_admin && (
           <Button onClick={() => ack.mutate()} disabled={ack.isPending || peer.config_revision <= 0}>
-            Confirmar que ya apliqué la revisión {peer.config_revision}
+            {t("wizards.sync.confirm", { revision: peer.config_revision })}
           </Button>
         )}
       </DialogContent>
@@ -269,12 +272,12 @@ export function ConfigSyncDialog({ peer, close }: { peer: Peer; close: () => voi
 type WizardType = "roadwarrior" | "branch_office" | null;
 
 const rwSchema = z.object({
-  name: z.string().min(1, "Requerido"),
+  name: z.string().min(1, "wizards.validation.required"),
   username: z.string()
-    .min(3, "Mínimo 3 caracteres")
-    .max(50, "Máximo 50 caracteres")
-    .regex(/^[a-zA-Z0-9_-]+$/, "Solo letras, números, _ y -"),
-  password: z.string().min(8, "Mínimo 8 caracteres").or(z.literal("")).optional(),
+    .min(3, "wizards.validation.min3")
+    .max(50, "wizards.validation.max50")
+    .regex(/^[a-zA-Z0-9_-]+$/, "wizards.validation.usernameChars"),
+  password: z.string().min(8, "wizards.validation.min8").or(z.literal("")).optional(),
   password_confirm: z.string().optional(),
   device_type: z.enum(["laptop", "ios", "android", "server"]),
   tunnel_mode: z.enum(["full", "split"]),
@@ -283,15 +286,15 @@ const rwSchema = z.object({
   group_ids: z.array(z.coerce.number()),
   persistent_keepalive: z.coerce.number().default(25),
 }).refine((data) => !data.password || data.password === data.password_confirm, {
-  message: "Las contraseñas no coinciden",
+  message: "wizards.validation.passwordMismatch",
   path: ["password_confirm"],
 });
 
 const boSchema = z.object({
-  name: z.string().min(1, "Required"),
+  name: z.string().min(1, "wizards.validation.required"),
   device_type: z.enum(["router", "server"]),
   network_id: z.coerce.number().optional().nullable(),
-  remote_subnets: z.array(z.object({ cidr: z.string().regex(/^\d+\.\d+\.\d+\.\d+\/\d+$/, "Invalid CIDR") })).min(1),
+  remote_subnets: z.array(z.object({ cidr: z.string().regex(/^\d+\.\d+\.\d+\.\d+\/\d+$/, "wizards.validation.invalidCidr") })).min(1),
   dns: z.string().optional(),
   group_ids: z.array(z.coerce.number()),
   persistent_keepalive: z.coerce.number().default(25),
@@ -330,6 +333,7 @@ const osIcons: Record<string, React.ReactNode> = {
 };
 
 export function RoadWarriorWizard({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
+  const { t } = useTranslation();
   const [step, setStep] = useState(0);
   const [createdPeer, setCreatedPeer] = useState<Peer | null>(null);
   const [showQr, setShowQr] = useState(false);
@@ -367,7 +371,7 @@ export function RoadWarriorWizard({ onDone, onCancel }: { onDone: () => void; on
     setError("");
     const valid = await trigger(stepFields[step]);
     if (!valid) {
-      setError("Revisá los campos marcados en rojo antes de seguir.");
+      setError(t("wizards.rw.fixFields"));
       return;
     }
     setStep((s) => s + 1);
@@ -388,12 +392,12 @@ export function RoadWarriorWizard({ onDone, onCancel }: { onDone: () => void; on
     }
   };
 
-  const steps = ["Persona", "Red", "Grupos", "Listo"];
+  const steps = [t("wizards.rw.steps.person"), t("wizards.rw.steps.network"), t("wizards.rw.steps.groups"), t("wizards.done")];
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-sm">Nuevo usuario remoto</CardTitle>
+        <CardTitle className="text-sm">{t("wizards.rw.title")}</CardTitle>
         <div className="text-sm text-on-surface-variant">
           <StepIndicator steps={steps} current={step} />
         </div>
@@ -402,7 +406,7 @@ export function RoadWarriorWizard({ onDone, onCancel }: { onDone: () => void; on
         {step < 3 ? (
           <form
             onSubmit={handleSubmit(onSubmit, (invalid) => {
-              setError("Revisá los campos marcados en rojo antes de crear el usuario.");
+              setError(t("wizards.rw.fixFieldsSubmit"));
               if (invalid.name || invalid.username || invalid.password || invalid.password_confirm) {
                 setStep(0);
               } else if (invalid.network_id || invalid.dns) {
@@ -413,45 +417,45 @@ export function RoadWarriorWizard({ onDone, onCancel }: { onDone: () => void; on
             {step === 0 && (
               <div className="space-y-3">
                 <div className="space-y-1">
-                  <Label htmlFor="rw-name">Nombre del equipo</Label>
-                  <Input id="rw-name" placeholder="Juan iPhone" {...register("name")} />
-                  {errors.name && <p className="text-xs text-danger">{errors.name.message}</p>}
+                  <Label htmlFor="rw-name">{t("wizards.rw.name")}</Label>
+                  <Input id="rw-name" placeholder={t("wizards.rw.namePlaceholder")} {...register("name")} />
+                  {errors.name && <p className="text-xs text-danger">{t(errors.name.message ?? "")}</p>}
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="rw-username">Usuario de acceso</Label>
-                  <Input id="rw-username" placeholder="juan" autoComplete="off" {...register("username")} />
+                  <Label htmlFor="rw-username">{t("wizards.rw.username")}</Label>
+                  <Input id="rw-username" placeholder={t("wizards.rw.usernamePlaceholder")} autoComplete="off" {...register("username")} />
                   <p className="text-xs text-on-surface-variant">
-                    Se crea como usuario local en NetLoom para el login. Si ya existe, se vincula y conserva su contraseña.
+                    {t("wizards.rw.usernameHint")}
                   </p>
-                  {errors.username && <p className="text-xs text-danger">{errors.username.message}</p>}
+                  {errors.username && <p className="text-xs text-danger">{t(errors.username.message ?? "")}</p>}
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <Label htmlFor="rw-password">Contraseña</Label>
-                    <Input id="rw-password" type="password" autoComplete="new-password" placeholder="Mínimo 8 caracteres" {...register("password")} />
-                    <p className="text-xs text-on-surface-variant">Obligatoria solo si el usuario es nuevo.</p>
-                    {errors.password && <p className="text-xs text-danger">{errors.password.message}</p>}
+                    <Label htmlFor="rw-password">{t("wizards.rw.password")}</Label>
+                    <Input id="rw-password" type="password" autoComplete="new-password" placeholder={t("wizards.rw.passwordPlaceholder")} {...register("password")} />
+                    <p className="text-xs text-on-surface-variant">{t("wizards.rw.passwordHint")}</p>
+                    {errors.password && <p className="text-xs text-danger">{t(errors.password.message ?? "")}</p>}
                   </div>
                   <div className="space-y-1">
-                    <Label htmlFor="rw-password-confirm">Confirmar contraseña</Label>
+                    <Label htmlFor="rw-password-confirm">{t("wizards.rw.passwordConfirm")}</Label>
                     <Input id="rw-password-confirm" type="password" autoComplete="new-password" {...register("password_confirm")} />
-                    {errors.password_confirm && <p className="text-xs text-danger">{errors.password_confirm.message}</p>}
+                    {errors.password_confirm && <p className="text-xs text-danger">{t(errors.password_confirm.message ?? "")}</p>}
                   </div>
                 </div>
                 <div className="space-y-1">
-                  <Label>Tipo de equipo</Label>
+                  <Label>{t("wizards.deviceType")}</Label>
                   <select className="flex h-9 w-full rounded-md border border-outline-variant bg-surface-dim px-3 py-1 text-sm" {...register("device_type")}>
-                    <option value="laptop">Laptop / Desktop</option>
+                    <option value="laptop">{t("wizards.rw.laptop")}</option>
                     <option value="ios">iOS</option>
                     <option value="android">Android</option>
-                    <option value="server">Servidor</option>
+                    <option value="server">{t("wizards.server")}</option>
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <Label>Modo de túnel</Label>
+                  <Label>{t("wizards.rw.tunnelMode")}</Label>
                   <select className="flex h-9 w-full rounded-md border border-outline-variant bg-surface-dim px-3 py-1 text-sm" {...register("tunnel_mode")}>
-                    <option value="split">Split Tunnel (solo las redes permitidas)</option>
-                    <option value="full">Full Tunnel (todo el tráfico por la VPN)</option>
+                    <option value="split">{t("wizards.rw.tunnelSplit")}</option>
+                    <option value="full">{t("wizards.rw.tunnelFull")}</option>
                   </select>
                 </div>
               </div>
@@ -459,16 +463,16 @@ export function RoadWarriorWizard({ onDone, onCancel }: { onDone: () => void; on
             {step === 1 && (
               <div className="space-y-3">
                 <div className="space-y-1">
-                  <Label>Red LAN (opcional)</Label>
-                  <p className="text-xs text-on-surface-variant">Asociala a una red si este equipo pertenece a un sitio</p>
+                  <Label>{t("wizards.lan")}</Label>
+                  <p className="text-xs text-on-surface-variant">{t("wizards.lanHint")}</p>
                   <select className="flex h-9 w-full rounded-md border border-outline-variant bg-surface-dim px-3 py-1 text-sm" {...register("network_id")}>
-                    <option value="">Ninguna — solo IP VPN</option>
+                    <option value="">{t("wizards.noLan")}</option>
                     {networks.filter(n => n.network_type === "lan").map((n) => <option key={n.id} value={n.id}>{n.name} ({n.subnet})</option>)}
                   </select>
-                  {errors.network_id && <p className="text-xs text-danger">{errors.network_id.message}</p>}
+                  {errors.network_id && <p className="text-xs text-danger">{t(errors.network_id.message ?? "")}</p>}
                 </div>
                 <div className="space-y-1">
-                  <Label>DNS (opcional)</Label>
+                  <Label>{t("wizards.dns")}</Label>
                   <Input placeholder="10.10.10.10" {...register("dns")} />
                 </div>
               </div>
@@ -476,14 +480,14 @@ export function RoadWarriorWizard({ onDone, onCancel }: { onDone: () => void; on
             {step === 2 && (
               <div className="space-y-3">
                 <div>
-                  <p className="text-sm text-on-surface-variant">Asigná grupos para heredar sus permisos de acceso</p>
+                  <p className="text-sm text-on-surface-variant">{t("wizards.rw.groupsHint")}</p>
                   <p className="text-xs text-on-surface-variant">
-                    «All» viene marcado por defecto y da acceso a todas las redes. Desmarcalo si querés limitar el acceso.
+                    {t("wizards.rw.allHint")}
                   </p>
                 </div>
                 <div className="space-y-2">
                   {groups.length === 0 ? (
-                    <p className="text-sm text-on-surface-variant">Sin grupos todavía: el equipo no va a llegar a ninguna red</p>
+                    <p className="text-sm text-on-surface-variant">{t("wizards.rw.noGroups")}</p>
                   ) : groups.map((g) => {
                     const checked = selectedGroups.includes(g.id);
                     return (
@@ -513,13 +517,13 @@ export function RoadWarriorWizard({ onDone, onCancel }: { onDone: () => void; on
 
             <div className="flex justify-between mt-4">
               <div>
-                {step > 0 && <Button type="button" variant="outline" size="sm" onClick={() => setStep(step - 1)}><ChevronLeft className="h-4 w-4" /> Atrás</Button>}
+                {step > 0 && <Button type="button" variant="outline" size="sm" onClick={() => setStep(step - 1)}><ChevronLeft className="h-4 w-4" /> {t("wizards.back")}</Button>}
               </div>
               <div className="flex gap-2">
-                <Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancelar</Button>
+                <Button type="button" variant="ghost" size="sm" onClick={onCancel}>{t("common.cancel")}</Button>
                 {step < 2
-                  ? <Button type="button" size="sm" onClick={() => void goNext()}>Siguiente <ChevronRight className="h-4 w-4" /></Button>
-                  : <Button type="submit" size="sm" disabled={isSubmitting}>{isSubmitting ? "Creando…" : "Crear usuario y equipo"}</Button>
+                  ? <Button type="button" size="sm" onClick={() => void goNext()}>{t("wizards.next")} <ChevronRight className="h-4 w-4" /></Button>
+                  : <Button type="submit" size="sm" disabled={isSubmitting}>{isSubmitting ? t("wizards.creating") : t("wizards.rw.submit")}</Button>
                 }
               </div>
             </div>
@@ -528,12 +532,26 @@ export function RoadWarriorWizard({ onDone, onCancel }: { onDone: () => void; on
           createdPeer && (
             <div className="space-y-4">
               <div className="rounded-md bg-green-50 border border-green-200 px-4 py-3 text-sm text-green-800">
-                Usuario <strong>{createdPeer.name}</strong> creado — IP: <code>{createdPeer.assigned_ip}</code>
-                {createdPeer.owner && <> · cuenta local: <code>{createdPeer.owner}</code></>}
+                <Trans
+                  i18nKey="wizards.rw.created"
+                  values={{ name: createdPeer.name, ip: createdPeer.assigned_ip }}
+                  components={{ b: <strong />, code: <code /> }}
+                />
+                {createdPeer.owner && (
+                  <Trans
+                    i18nKey="wizards.rw.createdOwner"
+                    values={{ owner: createdPeer.owner }}
+                    components={{ code: <code /> }}
+                  />
+                )}
               </div>
               {createdPeer.owner && (
                 <p className="text-xs text-on-surface-variant">
-                  La persona inicia sesión en NetLoom con el usuario <strong>{createdPeer.owner}</strong> y la contraseña que definiste.
+                  <Trans
+                    i18nKey="wizards.rw.loginHint"
+                    values={{ owner: createdPeer.owner }}
+                    components={{ b: <strong /> }}
+                  />
                 </p>
               )}
               <div className="flex gap-2">
@@ -542,7 +560,7 @@ export function RoadWarriorWizard({ onDone, onCancel }: { onDone: () => void; on
                   variant="outline"
                   onClick={() => void downloadPeerConfigFile(createdPeer, "standard")}
                 >
-                  <Download className="h-4 w-4" /> Configuración .conf
+                  <Download className="h-4 w-4" /> {t("wizards.confFile")}
                 </Button>
                 <Button
                   size="sm"
@@ -552,9 +570,9 @@ export function RoadWarriorWizard({ onDone, onCancel }: { onDone: () => void; on
                   <Router className="h-4 w-4" /> MikroTik (.txt)
                 </Button>
                 <Button size="sm" variant="outline" onClick={() => setShowQr(true)}>
-                  <QrCode className="h-4 w-4" /> Ver QR
+                  <QrCode className="h-4 w-4" /> {t("wizards.rw.viewQr")}
                 </Button>
-                <Button size="sm" onClick={onDone}>Listo</Button>
+                <Button size="sm" onClick={onDone}>{t("wizards.done")}</Button>
               </div>
             </div>
           )
@@ -568,6 +586,7 @@ export function RoadWarriorWizard({ onDone, onCancel }: { onDone: () => void; on
 // ─── Sitio Wizard ───────────────────────────────────────────────────
 
 export function BranchOfficeWizard({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
+  const { t } = useTranslation();
   const [step, setStep] = useState(0);
   const [createdPeer, setCreatedPeer] = useState<Peer | null>(null);
   const [copied, setCopied] = useState<"mikrotik" | "opnsense" | null>(null);
@@ -579,7 +598,7 @@ export function BranchOfficeWizard({ onDone, onCancel }: { onDone: () => void; o
     try {
       const ok = await copyPeerCommands(createdPeer, format);
       if (!ok) {
-        setCopyError("No se pudo copiar al portapapeles");
+        setCopyError(t("wizards.copyFailed"));
         return;
       }
       setCopied(format);
@@ -609,12 +628,12 @@ export function BranchOfficeWizard({ onDone, onCancel }: { onDone: () => void; o
     setStep(3);
   };
 
-  const steps = ["Datos", "Subredes", "Grupos", "Listo"];
+  const steps = [t("wizards.bo.steps.data"), t("wizards.bo.steps.subnets"), t("wizards.bo.steps.groups"), t("wizards.done")];
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-sm">Nuevo sitio</CardTitle>
+        <CardTitle className="text-sm">{t("wizards.bo.title")}</CardTitle>
         <div className="text-sm text-on-surface-variant"><StepIndicator steps={steps} current={step} /></div>
       </CardHeader>
       <CardContent>
@@ -623,31 +642,31 @@ export function BranchOfficeWizard({ onDone, onCancel }: { onDone: () => void; o
             {step === 0 && (
               <div className="space-y-3">
                 <div className="space-y-1">
-                  <Label>Nombre del sitio</Label>
-                  <Input placeholder="Sucursal Rosario" {...register("name")} />
-                  {errors.name && <p className="text-xs text-danger">{errors.name.message}</p>}
+                  <Label>{t("wizards.bo.name")}</Label>
+                  <Input placeholder={t("wizards.bo.namePlaceholder")} {...register("name")} />
+                  {errors.name && <p className="text-xs text-danger">{t(errors.name.message ?? "")}</p>}
                 </div>
                 <div className="space-y-1">
-                  <Label>Tipo de equipo</Label>
+                  <Label>{t("wizards.deviceType")}</Label>
                   <select className="flex h-9 w-full rounded-md border border-outline-variant bg-surface-dim px-3 py-1 text-sm" {...register("device_type")}>
-                    <option value="router">Router (MikroTik, OPNsense, OpenWrt, Linux)</option>
-                    <option value="server">Servidor</option>
+                    <option value="router">{t("wizards.bo.router")}</option>
+                    <option value="server">{t("wizards.server")}</option>
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <Label>Red LAN (opcional)</Label>
-                  <p className="text-xs text-on-surface-variant">Asociala a una red si este equipo pertenece a un sitio</p>
+                  <Label>{t("wizards.lan")}</Label>
+                  <p className="text-xs text-on-surface-variant">{t("wizards.lanHint")}</p>
                   <select className="flex h-9 w-full rounded-md border border-outline-variant bg-surface-dim px-3 py-1 text-sm" {...register("network_id")}>
-                    <option value="">Ninguna — solo IP VPN</option>
+                    <option value="">{t("wizards.noLan")}</option>
                     {networks.filter(n => n.network_type === "lan").map((n) => <option key={n.id} value={n.id}>{n.name} ({n.subnet})</option>)}
                   </select>
-                  {errors.network_id && <p className="text-xs text-danger">{errors.network_id.message}</p>}
+                  {errors.network_id && <p className="text-xs text-danger">{t(errors.network_id.message ?? "")}</p>}
                 </div>
               </div>
             )}
             {step === 1 && (
               <div className="space-y-3">
-                <p className="text-sm text-on-surface-variant">Subredes LAN detrás de este router que la VPN debe enrutar</p>
+                <p className="text-sm text-on-surface-variant">{t("wizards.bo.subnetsHint")}</p>
                 {fields.map((f, i) => (
                   <div key={f.id} className="flex gap-2">
                     <Input placeholder="192.168.50.0/24" {...register(`remote_subnets.${i}.cidr`)} />
@@ -659,22 +678,22 @@ export function BranchOfficeWizard({ onDone, onCancel }: { onDone: () => void; o
                   </div>
                 ))}
                 <Button type="button" variant="outline" size="sm" onClick={() => append({ cidr: "" })}>
-                  <Plus className="h-4 w-4" /> Agregar subred
+                  <Plus className="h-4 w-4" /> {t("wizards.bo.addSubnet")}
                 </Button>
                 <div className="space-y-1">
-                  <Label>DNS (opcional)</Label>
+                  <Label>{t("wizards.dns")}</Label>
                   <Input placeholder="10.10.10.10" {...register("dns")} />
                 </div>
               </div>
             )}
             {step === 2 && (
               <div className="space-y-3">
-                <p className="text-sm text-on-surface-variant">Asigná grupos para definir a qué zonas centrales llega esta sucursal</p>
+                <p className="text-sm text-on-surface-variant">{t("wizards.bo.groupsHint")}</p>
                 {/* Hidden input to register group_ids with react-hook-form */}
                 <input type="hidden" {...register("group_ids")} />
                 <div className="space-y-2">
                   {groups.length === 0 ? (
-                    <p className="text-sm text-on-surface-variant">Sin grupos todavía</p>
+                    <p className="text-sm text-on-surface-variant">{t("wizards.bo.noGroups")}</p>
                   ) : groups.map((g) => {
                     const checked = selectedGroups.includes(g.id);
                     return (
@@ -697,13 +716,13 @@ export function BranchOfficeWizard({ onDone, onCancel }: { onDone: () => void; o
 
             <div className="flex justify-between mt-4">
               <div>
-                {step > 0 && <Button type="button" variant="outline" size="sm" onClick={() => setStep(step - 1)}><ChevronLeft className="h-4 w-4" /> Atrás</Button>}
+                {step > 0 && <Button type="button" variant="outline" size="sm" onClick={() => setStep(step - 1)}><ChevronLeft className="h-4 w-4" /> {t("wizards.back")}</Button>}
               </div>
               <div className="flex gap-2">
-                <Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancelar</Button>
+                <Button type="button" variant="ghost" size="sm" onClick={onCancel}>{t("common.cancel")}</Button>
                 {step < 2
-                  ? <Button type="button" size="sm" onClick={() => setStep(step + 1)}>Siguiente <ChevronRight className="h-4 w-4" /></Button>
-                  : <Button type="submit" size="sm" disabled={isSubmitting}>{isSubmitting ? "Creando…" : "Crear sitio"}</Button>
+                  ? <Button type="button" size="sm" onClick={() => setStep(step + 1)}>{t("wizards.next")} <ChevronRight className="h-4 w-4" /></Button>
+                  : <Button type="submit" size="sm" disabled={isSubmitting}>{isSubmitting ? t("wizards.creating") : t("wizards.bo.submit")}</Button>
                 }
               </div>
             </div>
@@ -712,36 +731,40 @@ export function BranchOfficeWizard({ onDone, onCancel }: { onDone: () => void; o
           createdPeer && (
             <div className="space-y-4">
               <div className="rounded-md bg-green-50 border border-green-200 px-4 py-3 text-sm text-green-800">
-                Sitio <strong>{createdPeer.name}</strong> creado — IP VPN: <code>{createdPeer.assigned_ip}</code>
+                <Trans
+                  i18nKey="wizards.bo.created"
+                  values={{ name: createdPeer.name, ip: createdPeer.assigned_ip }}
+                  components={{ b: <strong />, code: <code /> }}
+                />
               </div>
               <div>
                 <p className="mb-2 text-xs font-semibold text-on-surface-variant">
-                  Copiá el comando y pegalo en la terminal del router:
+                  {t("wizards.bo.copyHint")}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" variant="outline" onClick={() => void copyCommands("mikrotik")}>
                     {copied === "mikrotik" ? <Check className="h-4 w-4" /> : <Router className="h-4 w-4" />}
-                    {copied === "mikrotik" ? "Copiado" : "Copiar MikroTik"}
+                    {copied === "mikrotik" ? t("wizards.copied") : t("wizards.copyMikrotik")}
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => void copyCommands("opnsense")}>
                     {copied === "opnsense" ? <Check className="h-4 w-4" /> : <Server className="h-4 w-4" />}
-                    {copied === "opnsense" ? "Copiado" : "Copiar OPNsense"}
+                    {copied === "opnsense" ? t("wizards.copied") : t("wizards.copyOpnsense")}
                   </Button>
                   <Button
                     size="sm"
                     variant="outline"
                     onClick={() => void downloadPeerConfigFile(createdPeer, "standard")}
                   >
-                    <Download className="h-4 w-4" /> Configuración .conf
+                    <Download className="h-4 w-4" /> {t("wizards.confFile")}
                   </Button>
                 </div>
                 {copyError && <p className="mt-2 text-xs text-danger">{copyError}</p>}
                 <p className="mt-2 text-[11px] text-muted-fg">
-                  El comando arranca borrando el túnel que va a crear: pegarlo dos veces no duplica nada.
+                  {t("wizards.bo.idempotentHint")}
                 </p>
               </div>
               <div className="flex justify-end">
-                <Button size="sm" onClick={onDone}>Listo</Button>
+                <Button size="sm" onClick={onDone}>{t("wizards.done")}</Button>
               </div>
             </div>
           )

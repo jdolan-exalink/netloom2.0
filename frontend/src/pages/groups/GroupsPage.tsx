@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import type { Network, PeerGroup } from "@/types/network";
 import { ConfirmDialog } from "@/pages/devices/ConfirmDialog";
@@ -20,18 +21,19 @@ import { GroupsStats, type GroupFilter } from "./GroupsStats";
 import { GroupsTable, type GroupRowAction } from "./GroupsTable";
 
 const schema = z.object({
-  name: z.string().min(1, "Ingresá un nombre"),
+  name: z.string().min(1, "groupsPage.createDialog.nameRequired"),
   description: z.string().optional(),
 });
 type FormData = z.infer<typeof schema>;
 
-const FILTERS: Array<{ key: GroupFilter; label: string }> = [
-  { key: "all", label: "Todos" },
-  { key: "with", label: "Con equipos" },
-  { key: "empty", label: "Sin equipos" },
+const FILTERS: Array<{ key: GroupFilter; labelKey: string }> = [
+  { key: "all", labelKey: "groupsPage.filters.all" },
+  { key: "with", labelKey: "groupsPage.filters.with" },
+  { key: "empty", labelKey: "groupsPage.filters.empty" },
 ];
 
 export function GroupsPage() {
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<GroupFilter>("all");
@@ -125,7 +127,7 @@ export function GroupsPage() {
       setAssignNetworkAction("allow");
       setAssignNetworkError("");
     },
-    onError: (err: unknown) => setAssignNetworkError(detailOf(err, "Error al asignar red")),
+    onError: (err: unknown) => setAssignNetworkError(detailOf(err, t("groupsPage.assignNetwork.error"))),
   });
 
   const createNetwork = useMutation({
@@ -136,7 +138,7 @@ export function GroupsPage() {
       setAddNetworkGroupId(null);
       setNetName(""); setNetSubnet(""); setNetDesc(""); setNetPeerId(""); setNetError("");
     },
-    onError: (err: unknown) => setNetError(detailOf(err, "Error al crear la red")),
+    onError: (err: unknown) => setNetError(detailOf(err, t("groupsPage.addNetwork.error"))),
   });
 
   // ── Derived ──────────────────────────────────────────────────────────────
@@ -192,8 +194,8 @@ export function GroupsPage() {
 
   const handleCreateNetwork = () => {
     setNetError("");
-    if (!netName.trim()) { setNetError("El nombre es requerido"); return; }
-    if (!/^\d+\.\d+\.\d+\.\d+\/\d+$/.test(netSubnet.trim())) { setNetError("Subred inválida — usá el formato CIDR (ej: 10.1.1.0/24)"); return; }
+    if (!netName.trim()) { setNetError(t("groupsPage.addNetwork.nameRequired")); return; }
+    if (!/^\d+\.\d+\.\d+\.\d+\/\d+$/.test(netSubnet.trim())) { setNetError(t("groupsPage.addNetwork.subnetInvalid")); return; }
     createNetwork.mutate({
       name: netName.trim(),
       subnet: netSubnet.trim(),
@@ -211,18 +213,18 @@ export function GroupsPage() {
       {/* ── Toolbar ────────────────────────────────────────────────────────── */}
       <div className="flex flex-wrap items-center gap-2.5">
         <label className="relative flex min-w-0 flex-[1_1_260px] items-center sm:max-w-sm">
-          <span className="sr-only">Buscar grupos</span>
+          <span className="sr-only">{t("groupsPage.search")}</span>
           <Search className="pointer-events-none absolute left-4 size-4 text-muted-fg" aria-hidden />
           <input
             type="search"
-            aria-label="Buscar grupos"
+            aria-label={t("groupsPage.search")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por nombre o descripción…"
+            placeholder={t("groupsPage.searchPlaceholder")}
             className="min-h-11 w-full rounded-full border border-outline-variant bg-surface-dim pr-4 pl-10 text-sm text-on-surface placeholder:text-muted-fg focus:border-primary focus:outline-none"
           />
         </label>
-        <div role="group" aria-label="Filtrar grupos" className="flex flex-wrap gap-2">
+        <div role="group" aria-label={t("groupsPage.filters.label")} className="flex flex-wrap gap-2">
           {FILTERS.map((f) => {
             const active = f.key === filter;
             const count = groups.filter((g) => (f.key === "with" ? g.member_count > 0 : f.key === "empty" ? g.member_count === 0 : true)).length;
@@ -239,7 +241,7 @@ export function GroupsPage() {
                     : "border-outline-variant bg-surface-1 text-on-surface-variant hover:text-on-surface",
                 )}
               >
-                {f.label}
+                {t(f.labelKey)}
                 <span className="font-mono text-xs opacity-80">{count}</span>
               </button>
             );
@@ -251,7 +253,7 @@ export function GroupsPage() {
           className="ml-auto flex min-h-11 items-center gap-2 rounded-full bg-primary px-5 text-sm font-extrabold text-on-primary"
         >
           <Plus className="size-4" aria-hidden />
-          Crear grupo
+          {t("groupsPage.create")}
         </button>
       </div>
 
@@ -261,10 +263,10 @@ export function GroupsPage() {
         {shown.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
             <p className="text-sm text-on-surface-variant">
-              {groups.length === 0 ? "No hay grupos configurados" : "No hay grupos que coincidan"}
+              {groups.length === 0 ? t("groupsPage.emptyNone") : t("groupsPage.emptyNoMatch")}
             </p>
             {groups.length === 0 && (
-              <p className="text-xs text-on-surface-variant/70">Creá un grupo para empezar a definir políticas de acceso</p>
+              <p className="text-xs text-on-surface-variant/70">{t("groupsPage.emptyHint")}</p>
             )}
           </div>
         ) : (
@@ -296,28 +298,28 @@ export function GroupsPage() {
       <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Crear grupo</DialogTitle>
+            <DialogTitle>{t("groupsPage.create")}</DialogTitle>
             <DialogDescription>
-              Un grupo es un perfil de acceso: agrupa equipos que comparten las mismas reglas de red.
+              {t("groupsPage.createDialog.description")}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit((d) => create.mutate(d))} className="space-y-4">
             <div>
-              <Label htmlFor="group-name">Nombre</Label>
+              <Label htmlFor="group-name">{t("groupsPage.createDialog.name")}</Label>
               <Input id="group-name" placeholder="soporte" {...register("name")} className="mt-1" />
-              {errors.name && <p className="mt-1 text-xs text-danger">{errors.name.message}</p>}
+              {errors.name && <p className="mt-1 text-xs text-danger">{t(errors.name.message ?? "")}</p>}
             </div>
             <div>
-              <Label htmlFor="group-description">Descripción</Label>
-              <Input id="group-description" placeholder="Opcional" {...register("description")} className="mt-1" />
+              <Label htmlFor="group-description">{t("groupsPage.createDialog.descriptionLabel")}</Label>
+              <Input id="group-description" placeholder={t("groupsPage.createDialog.optional")} {...register("description")} className="mt-1" />
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setShowCreateDialog(false)}>
-                Cancelar
+                {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={isSubmitting || create.isPending}>
                 {(isSubmitting || create.isPending) && <Loader2 className="h-4 w-4 mr-2 animate-spin" aria-hidden />}
-                Crear grupo
+                {t("groupsPage.create")}
               </Button>
             </DialogFooter>
           </form>
@@ -328,12 +330,12 @@ export function GroupsPage() {
       <Dialog open={addPeersGroupId !== null} onOpenChange={(open) => { if (!open) { setAddPeersGroupId(null); setSelectedPeerIds(new Set()); } }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Agregar equipos al grupo</DialogTitle>
-            <DialogDescription>Seleccioná uno o más equipos para agregarlos.</DialogDescription>
+            <DialogTitle>{t("groupsPage.addPeers.title")}</DialogTitle>
+            <DialogDescription>{t("groupsPage.addPeers.description")}</DialogDescription>
           </DialogHeader>
           <div className="max-h-72 space-y-1 overflow-y-auto py-2">
             {availablePeers.length === 0 ? (
-              <p className="py-2 text-sm text-on-surface-variant">No hay equipos disponibles para agregar.</p>
+              <p className="py-2 text-sm text-on-surface-variant">{t("groupsPage.addPeers.none")}</p>
             ) : (
               availablePeers.map((p) => (
                 <label key={p.id} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-m3-md px-2 hover:bg-surface-2">
@@ -351,7 +353,7 @@ export function GroupsPage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => { setAddPeersGroupId(null); setSelectedPeerIds(new Set()); }}>
-              Cancelar
+              {t("common.cancel")}
             </Button>
             <Button
               disabled={selectedPeerIds.size === 0 || addMember.isPending}
@@ -359,7 +361,7 @@ export function GroupsPage() {
                 if (addPeersGroupId) addMember.mutate({ groupId: addPeersGroupId, peerIds: [...selectedPeerIds] });
               }}
             >
-              {addMember.isPending ? "Agregando…" : `Agregar ${selectedPeerIds.size || ""}`}
+              {addMember.isPending ? t("groupsPage.addPeers.adding") : t("groupsPage.addPeers.submit", { n: selectedPeerIds.size || "" })}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -371,33 +373,32 @@ export function GroupsPage() {
       }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Agregar red al grupo</DialogTitle>
+            <DialogTitle>{t("groupsPage.addNetwork.title")}</DialogTitle>
             <DialogDescription>
-              La red quedará asociada al equipo gateway y formará parte del alcance de políticas de este grupo.
-              Al crearla, el grupo All queda con acceso por defecto: revisá Firewall si está activo.
+              {t("groupsPage.addNetwork.description")}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div className="space-y-1">
-              <Label htmlFor="net-name">Nombre de la red</Label>
-              <Input id="net-name" placeholder="Ej: Planta Exalink" value={netName} onChange={(e) => setNetName(e.target.value)} />
+              <Label htmlFor="net-name">{t("groupsPage.addNetwork.name")}</Label>
+              <Input id="net-name" placeholder={t("groupsPage.addNetwork.namePlaceholder")} value={netName} onChange={(e) => setNetName(e.target.value)} />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="net-subnet">Subred (CIDR)</Label>
-              <Input id="net-subnet" placeholder="Ej: 10.1.1.0/24" value={netSubnet} onChange={(e) => setNetSubnet(e.target.value)} className="font-mono" />
+              <Label htmlFor="net-subnet">{t("groupsPage.addNetwork.subnet")}</Label>
+              <Input id="net-subnet" placeholder={t("groupsPage.addNetwork.subnetPlaceholder")} value={netSubnet} onChange={(e) => setNetSubnet(e.target.value)} className="font-mono" />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="net-desc">Descripción</Label>
-              <Input id="net-desc" placeholder="Opcional" value={netDesc} onChange={(e) => setNetDesc(e.target.value)} />
+              <Label htmlFor="net-desc">{t("groupsPage.createDialog.descriptionLabel")}</Label>
+              <Input id="net-desc" placeholder={t("groupsPage.createDialog.optional")} value={netDesc} onChange={(e) => setNetDesc(e.target.value)} />
             </div>
             <div className="space-y-1">
-              <Label>Equipo gateway</Label>
+              <Label>{t("groupsPage.addNetwork.gateway")}</Label>
               <Select value={netPeerId} onValueChange={setNetPeerId}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Ninguno (red global)" />
+                  <SelectValue placeholder={t("groupsPage.addNetwork.gatewayNone")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="__none__">Ninguno (red global — aplica a todos los grupos)</SelectItem>
+                  <SelectItem value="__none__">{t("groupsPage.addNetwork.gatewayNoneOption")}</SelectItem>
                   {gatewayPeers.map((m) => (
                     <SelectItem key={m.peer_id} value={String(m.peer_id)}>
                       <div className="flex items-center gap-2">
@@ -409,15 +410,15 @@ export function GroupsPage() {
                 </SelectContent>
               </Select>
               <p className="text-xs text-on-surface-variant">
-                Al elegir un equipo gateway, la red pertenece a este grupo. Sin gateway, la red es global.
+                {t("groupsPage.addNetwork.gatewayHint")}
               </p>
             </div>
             {netError && <p className="text-xs text-danger">{netError}</p>}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setAddNetworkGroupId(null)}>Cancelar</Button>
+            <Button variant="outline" onClick={() => setAddNetworkGroupId(null)}>{t("common.cancel")}</Button>
             <Button onClick={handleCreateNetwork} disabled={createNetwork.isPending}>
-              {createNetwork.isPending ? "Creando…" : "Crear red"}
+              {createNetwork.isPending ? t("groupsPage.addNetwork.creating") : t("groupsPage.addNetwork.submit")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -429,17 +430,17 @@ export function GroupsPage() {
       }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Asignar red de destino</DialogTitle>
+            <DialogTitle>{t("groupsPage.assignNetwork.title")}</DialogTitle>
             <DialogDescription>
-              Redes específicas asignadas a este grupo. Controla qué redes pueden acceder los equipos del grupo.
+              {t("groupsPage.assignNetwork.description")}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div className="space-y-1">
-              <Label>Red de destino</Label>
+              <Label>{t("groupsPage.assignNetwork.network")}</Label>
               <Select value={assignNetworkId} onValueChange={setAssignNetworkId}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Seleccioná una red…" />
+                  <SelectValue placeholder={t("groupsPage.assignNetwork.networkPlaceholder")} />
                 </SelectTrigger>
                 <SelectContent>
                   {networks.map((n: Network) => (
@@ -454,21 +455,21 @@ export function GroupsPage() {
               </Select>
             </div>
             <div className="space-y-1">
-              <Label>Acción</Label>
+              <Label>{t("groupsPage.assignNetwork.action")}</Label>
               <Select value={assignNetworkAction} onValueChange={(v) => setAssignNetworkAction(v as "allow" | "deny")}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="allow">Permitir acceso</SelectItem>
-                  <SelectItem value="deny">Denegar acceso</SelectItem>
+                  <SelectItem value="allow">{t("groupsPage.assignNetwork.allow")}</SelectItem>
+                  <SelectItem value="deny">{t("groupsPage.assignNetwork.deny")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             {assignNetworkError && <p className="text-xs text-danger">{assignNetworkError}</p>}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setAssignNetworkGroupId(null)}>Cancelar</Button>
+            <Button variant="outline" onClick={() => setAssignNetworkGroupId(null)}>{t("common.cancel")}</Button>
             <Button
               disabled={!assignNetworkId || assignNetworkToGroup.isPending}
               onClick={() => {
@@ -480,7 +481,7 @@ export function GroupsPage() {
                 }
               }}
             >
-              {assignNetworkToGroup.isPending ? "Asignando…" : "Asignar red"}
+              {assignNetworkToGroup.isPending ? t("groupsPage.assignNetwork.assigning") : t("groupsPage.assignNetwork.submit")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -491,9 +492,9 @@ export function GroupsPage() {
         open={!!deleteGroup}
         danger
         busy={del.isPending}
-        title={`¿Eliminar el grupo ${deleteGroup?.name ?? ""}?`}
-        body="Se quitan sus equipos y sus redes de destino. Las reglas que usen este grupo dejan de tener efecto. No se borran los equipos."
-        action="Eliminar grupo"
+        title={t("groupsPage.deleteDialog.title", { name: deleteGroup?.name ?? "" })}
+        body={t("groupsPage.deleteDialog.body")}
+        action={t("groupsPage.deleteDialog.action")}
         onConfirm={() => deleteGroup && del.mutate(deleteGroup.id)}
         onCancel={() => setDeleteGroup(null)}
       />

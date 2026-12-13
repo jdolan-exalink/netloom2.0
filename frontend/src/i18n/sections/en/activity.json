@@ -1,0 +1,93 @@
+{
+  "severity": {
+    "info": "Info",
+    "warning": "Warning",
+    "error": "Error",
+    "critical": "Critical"
+  },
+  "eventTypes": {
+    "handshake": "Handshake",
+    "disconnect": "Disconnect",
+    "timeout": "Timeout",
+    "firewallBlock": "Firewall block",
+    "configApplied": "Config applied",
+    "interfaceUp": "Interface up",
+    "interfaceDown": "Interface down",
+    "error": "Error",
+    "policyCompiled": "Policies compiled",
+    "iptablesApplied": "iptables applied"
+  },
+  "tabs": {
+    "events": "Connection events",
+    "firewall": "Firewall and policies",
+    "routes": "Site routes"
+  },
+  "log": {
+    "details": "Details:",
+    "source": "Source:"
+  },
+  "events": {
+    "summary": "Event summary",
+    "totalEvents": "Total events",
+    "errors24h": "Errors (24h)",
+    "critical": "Critical",
+    "devicesWithErrors": "Devices with errors",
+    "peersWithErrors": "Devices with recent errors",
+    "col": {
+      "device": "Device",
+      "errors": "Errors",
+      "lastError": "Last error",
+      "message": "Message",
+      "date": "Date",
+      "event": "Event",
+      "severity": "Severity",
+      "duration": "Duration"
+    },
+    "eventTypePlaceholder": "Event type",
+    "allTypes": "All types",
+    "severityPlaceholder": "Severity",
+    "allSeverities": "All",
+    "limit": "{{n}} logs",
+    "sync": "Sync",
+    "logTitle": "Event log",
+    "logCount_one": "{{count}} event — refreshes every 15s",
+    "logCount_other": "{{count}} events — refreshes every 15s",
+    "empty": "No logs yet"
+  },
+  "firewall": {
+    "title": "Firewall rules and policies",
+    "description": "Policy compilation results and applied iptables rules",
+    "col": {
+      "status": "Status",
+      "type": "Type",
+      "source": "Source",
+      "destination": "Destination",
+      "message": "Message",
+      "date": "Date"
+    },
+    "empty": "No firewall events recorded yet",
+    "blocked": "BLOCKED",
+    "ok": "OK",
+    "info": "INFO"
+  },
+  "routes": {
+    "sites": "Sites",
+    "totalSubnets": "Total subnets",
+    "activeOnline": "Online",
+    "title": "Routes to site subnets",
+    "description": "Remote subnets of each site — these routes are added to the AllowedIPs of devices that have access",
+    "empty": "No sites with configured subnets",
+    "col": {
+      "site": "Site",
+      "vpnIp": "VPN IP",
+      "status": "Status",
+      "remoteSubnets": "Remote subnets (routes)",
+      "device": "Device"
+    },
+    "disabled": "Disabled",
+    "online": "Online",
+    "offline": "Offline",
+    "propagated": "Routes pushed to devices with access to this site:",
+    "via": "via {{ip}}"
+  }
+}

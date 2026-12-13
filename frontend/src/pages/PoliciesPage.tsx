@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useTranslation, Trans } from "react-i18next";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { policiesApi, groupsApi, firewallApi } from "@/api/networks";
 import { ipGroupsApi } from "@/api/ip-groups";
@@ -42,10 +43,10 @@ const directionIcon = (d: string) =>
   d === "inbound"  ? <ArrowLeft  className="h-3 w-3" /> :
                      <ArrowLeftRight className="h-3 w-3" />;
 
-const directionLabel: Record<string, string> = {
-  outbound: "→ Saliente",
-  inbound:  "← Entrante",
-  both:     "↔ Ambas",
+const directionLabelKey: Record<string, string> = {
+  outbound: "policies.direction.outbound",
+  inbound:  "policies.direction.inbound",
+  both:     "policies.direction.both",
 };
 
 // ─── Staged changes ───────────────────────────────────────────────────────────
@@ -60,6 +61,7 @@ interface StagedPolicy extends Policy {
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export function PoliciesPage() {
+  const { t } = useTranslation();
   const qc = useQueryClient();
 
   // ── Server data ────────────────────────────────────────────────────────────
@@ -304,13 +306,13 @@ export function PoliciesPage() {
                 <p className="font-semibold text-sm">
                   Firewall&nbsp;
                   <Badge variant={firewallOn ? "default" : "secondary"} className="text-xs ml-1">
-                    {firewallOn ? "ACTIVO" : "INACTIVO"}
+                    {firewallOn ? t("policies.firewall.active") : t("policies.firewall.inactive")}
                   </Badge>
                 </p>
                 <p className="text-xs text-on-surface-variant mt-0.5">
                   {firewallOn
-                    ? `${visiblePolicies.length} regla${visiblePolicies.length !== 1 ? "s" : ""} activa${visiblePolicies.length !== 1 ? "s" : ""} — el acceso se rige por las políticas definidas`
-                    : "Modo permisivo — todo el tráfico está permitido (regla implícita: All → All Allow)"
+                    ? t("policies.firewall.rulesActive", { count: visiblePolicies.length })
+                    : t("policies.firewall.permissive")
                   }
                 </p>
               </div>
@@ -324,17 +326,17 @@ export function PoliciesPage() {
         </CardContent>
       </Card>
 
-      <Card><CardHeader><CardTitle>Accesos efectivos con Firewall activo</CardTitle><CardDescription>Vista de las políticas guardadas. Las denegaciones tienen prioridad; sin asignaciones se deniega el acceso. Los cambios sin guardar no aparecen aquí.</CardDescription></CardHeader><CardContent>
-        {preview.isLoading && <p>Calculando permisos…</p>}
-        {preview.error && <p role="alert" className="text-danger">No se pudo calcular la vista previa de permisos.</p>}
-        <div className="max-h-80 overflow-auto"><table className="w-full text-sm"><thead><tr className="border-b text-left"><th className="p-2">Host</th><th className="p-2">Origen</th><th className="p-2">Destinos permitidos</th><th className="p-2">Solo puertos</th></tr></thead><tbody>{preview.data?.map(p => <tr key={p.peer_id} className="border-b"><td className="p-2">{p.name}</td><td className="p-2 font-mono text-xs">{p.source}</td><td className="p-2 font-mono text-xs">{p.allowed_cidrs.join(", ") || "Sin acceso"}</td><td className="p-2 font-mono text-xs">{p.port_rules?.join(", ") || "—"}</td></tr>)}</tbody></table></div>
+      <Card><CardHeader><CardTitle>{t("policies.preview.title")}</CardTitle><CardDescription>{t("policies.preview.description")}</CardDescription></CardHeader><CardContent>
+        {preview.isLoading && <p>{t("policies.preview.loading")}</p>}
+        {preview.error && <p role="alert" className="text-danger">{t("policies.preview.error")}</p>}
+        <div className="max-h-80 overflow-auto"><table className="w-full text-sm"><thead><tr className="border-b text-left"><th className="p-2">{t("policies.preview.col.host")}</th><th className="p-2">{t("policies.preview.col.source")}</th><th className="p-2">{t("policies.preview.col.allowed")}</th><th className="p-2">{t("policies.preview.col.ports")}</th></tr></thead><tbody>{preview.data?.map(p => <tr key={p.peer_id} className="border-b"><td className="p-2">{p.name}</td><td className="p-2 font-mono text-xs">{p.source}</td><td className="p-2 font-mono text-xs">{p.allowed_cidrs.join(", ") || t("policies.preview.noAccess")}</td><td className="p-2 font-mono text-xs">{p.port_rules?.join(", ") || "—"}</td></tr>)}</tbody></table></div>
       </CardContent></Card>
       {/* ── Default rule banner (when firewall off) ─────────────────────────── */}
       {!firewallOn && (
         <div className="flex items-center gap-2 rounded-md border border-green-500/30 bg-green-500/5 px-4 py-3 text-sm text-green-700 dark:text-green-400">
           <Check className="h-4 w-4 shrink-0" />
           <span>
-            <strong>Regla activa:</strong> All Groups → All Groups — <strong>Allow</strong> (bidireccional)
+            <Trans i18nKey="policies.firewall.defaultRule" components={{ b: <strong /> }} />
           </span>
         </div>
       )}
@@ -347,18 +349,18 @@ export function PoliciesPage() {
             <Card>
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm flex items-center gap-2">
-                  <Plus className="h-4 w-4" /> Nueva Regla
+                  <Plus className="h-4 w-4" /> {t("policies.form.title")}
                 </CardTitle>
                 <CardDescription>
-                  Origen: un grupo. Destino: otro grupo (todas sus redes) o un recurso (IPs/CIDR y puertos).
+                  {t("policies.form.description")}
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
                   <div className="space-y-1">
-                    <label className="text-xs text-on-surface-variant">Origen (Grupo)</label>
+                    <label className="text-xs text-on-surface-variant">{t("policies.form.source")}</label>
                     <Select value={newSource} onValueChange={setNewSource}>
-                      <SelectTrigger><SelectValue placeholder="Seleccionar" /></SelectTrigger>
+                      <SelectTrigger><SelectValue placeholder={t("policies.form.select")} /></SelectTrigger>
                       <SelectContent>
                         {(groups ?? []).map((g: PeerGroup) => (
                           <SelectItem key={g.id} value={String(g.id)}>
@@ -372,7 +374,7 @@ export function PoliciesPage() {
                     </Select>
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs text-on-surface-variant">Tipo Destino</label>
+                    <label className="text-xs text-on-surface-variant">{t("policies.form.destType")}</label>
                     <Select value={newDestType} onValueChange={(v) => {
                       const next = v as "group" | "ip-group";
                       setNewDestType(next);
@@ -382,16 +384,16 @@ export function PoliciesPage() {
                     }}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="group"><Users className="h-3 w-3 inline mr-1" /> Grupo</SelectItem>
-                        <SelectItem value="ip-group"><MapPin className="h-3 w-3 inline mr-1" /> Recurso</SelectItem>
+                        <SelectItem value="group"><Users className="h-3 w-3 inline mr-1" /> {t("policies.form.destTypeGroup")}</SelectItem>
+                        <SelectItem value="ip-group"><MapPin className="h-3 w-3 inline mr-1" /> {t("policies.form.destTypeResource")}</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
                   {newDestType === "group" ? (
                     <div className="space-y-1">
-                      <label className="text-xs text-on-surface-variant">Destino (Grupo)</label>
+                      <label className="text-xs text-on-surface-variant">{t("policies.form.destGroup")}</label>
                       <Select value={newDest} onValueChange={setNewDest}>
-                        <SelectTrigger><SelectValue placeholder="Seleccionar" /></SelectTrigger>
+                        <SelectTrigger><SelectValue placeholder={t("policies.form.select")} /></SelectTrigger>
                         <SelectContent>
                           {(groups ?? []).map((g: PeerGroup) => (
                             <SelectItem key={g.id} value={String(g.id)}>
@@ -406,14 +408,14 @@ export function PoliciesPage() {
                     </div>
                   ) : (
                     <div className="space-y-1">
-                      <label className="text-xs text-on-surface-variant">Destino (Recurso)</label>
+                      <label className="text-xs text-on-surface-variant">{t("policies.form.destResource")}</label>
                       <Select value={newIpGroup} onValueChange={setNewIpGroup}>
-                        <SelectTrigger><SelectValue placeholder="Seleccionar" /></SelectTrigger>
+                        <SelectTrigger><SelectValue placeholder={t("policies.form.select")} /></SelectTrigger>
                         <SelectContent>
                           {(ipGroups ?? []).map((g: IpGroup) => (
                             <SelectItem key={g.id} value={String(g.id)}>
                               {g.name}
-                              <span className="text-on-surface-variant ml-1">({g.entry_count} destinos)</span>
+                              <span className="text-on-surface-variant ml-1">{t("policies.form.entryCount", { count: g.entry_count })}</span>
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -422,41 +424,40 @@ export function PoliciesPage() {
                   )}
                   {newDestType === "group" ? (
                     <div className="space-y-1">
-                      <label className="text-xs text-on-surface-variant">Dirección</label>
+                      <label className="text-xs text-on-surface-variant">{t("policies.form.direction")}</label>
                       <Select value={newDir} onValueChange={(v) => setNewDir(v as typeof newDir)}>
                         <SelectTrigger><SelectValue /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="both">↔ Ambas</SelectItem>
-                          <SelectItem value="outbound">→ Saliente</SelectItem>
-                          <SelectItem value="inbound">← Entrante</SelectItem>
+                          <SelectItem value="both">{t("policies.direction.both")}</SelectItem>
+                          <SelectItem value="outbound">{t("policies.direction.outbound")}</SelectItem>
+                          <SelectItem value="inbound">{t("policies.direction.inbound")}</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
                   ) : (
                     <div className="space-y-1">
-                      <label className="text-xs text-on-surface-variant">Dirección</label>
+                      <label className="text-xs text-on-surface-variant">{t("policies.form.direction")}</label>
                       <p className="text-xs text-on-surface-variant">
-                        Grupo → recurso: los miembros del grupo llegan a los destinos del recurso
-                        (con sus puertos si están definidos).
+                        {t("policies.form.resourceDirectionHint")}
                       </p>
                     </div>
                   )}
                   <div className="space-y-1">
-                    <label className="text-xs text-on-surface-variant">Acción</label>
+                    <label className="text-xs text-on-surface-variant">{t("policies.form.action")}</label>
                     <Select value={newAction} onValueChange={(v) => setNewAction(v as typeof newAction)}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="allow">Permitir</SelectItem>
-                        <SelectItem value="deny">Denegar</SelectItem>
+                        <SelectItem value="allow">{t("policies.action.allow")}</SelectItem>
+                        <SelectItem value="deny">{t("policies.action.deny")}</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
                   <div className="flex items-end gap-2">
                     <Button size="sm" onClick={stageAddRule} disabled={!newSource || (newDestType === "group" && !newDest) || (newDestType === "ip-group" && !newIpGroup)}>
-                      Agregar
+                      {t("policies.form.add")}
                     </Button>
                     <Button size="sm" variant="outline" onClick={() => setShowForm(false)}>
-                      Cancelar
+                      {t("common.cancel")}
                     </Button>
                   </div>
                 </div>
@@ -469,35 +470,36 @@ export function PoliciesPage() {
             <CardHeader className="flex flex-row items-center justify-between py-3">
               <div>
                 <CardTitle className="text-sm flex items-center gap-2">
-                  <Shield className="h-4 w-4" /> Reglas de Firewall
+                  <Shield className="h-4 w-4" /> {t("policies.rules.title")}
                 </CardTitle>
                 <CardDescription className="text-xs mt-0.5">
-                  Las reglas se evalúan <strong>de arriba hacia abajo</strong> — arrastra{" "}
-                  <GripVertical className="h-3 w-3 inline-block" /> para cambiar el orden.
-                  Prioridad explícita: deny &gt; allow.
+                  <Trans
+                    i18nKey="policies.rules.description"
+                    components={{ b: <strong />, grip: <GripVertical className="h-3 w-3 inline-block" /> }}
+                  />
                 </CardDescription>
               </div>
               <Button size="sm" variant="outline" onClick={() => setShowForm(true)}>
-                <Plus className="h-4 w-4 mr-1" /> Nueva Regla
+                <Plus className="h-4 w-4 mr-1" /> {t("policies.rules.new")}
               </Button>
             </CardHeader>
             <CardContent className="p-0 overflow-x-auto">
               {visiblePolicies.length === 0 ? (
                 <p className="px-6 py-8 text-center text-sm text-on-surface-variant">
-                  Sin reglas. Con firewall activo y sin reglas, <strong>todo el tráfico será bloqueado</strong>.
+                  <Trans i18nKey="policies.rules.empty" components={{ b: <strong /> }} />
                 </p>
               ) : (
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b bg-surface-2/40">
-                      <th className="w-8 px-2 py-2" title="Arrastrar para reordenar" />
+                      <th className="w-8 px-2 py-2" title={t("policies.rules.dragToReorder")} />
                       <th className="text-left px-2 py-2 font-medium w-6 text-on-surface-variant">#</th>
-                      <th className="text-left px-4 py-2 font-medium w-8">Activa</th>
-                      <th className="text-left px-4 py-2 font-medium">Origen</th>
-                      <th className="text-left px-4 py-2 font-medium">Dirección</th>
-                      <th className="text-left px-4 py-2 font-medium">Destino</th>
-                      <th className="text-left px-4 py-2 font-medium">Acción</th>
-                      <th className="text-right px-4 py-2 font-medium">Eliminar</th>
+                      <th className="text-left px-4 py-2 font-medium w-8">{t("policies.rules.col.enabled")}</th>
+                      <th className="text-left px-4 py-2 font-medium">{t("policies.rules.col.source")}</th>
+                      <th className="text-left px-4 py-2 font-medium">{t("policies.rules.col.direction")}</th>
+                      <th className="text-left px-4 py-2 font-medium">{t("policies.rules.col.destination")}</th>
+                      <th className="text-left px-4 py-2 font-medium">{t("policies.rules.col.action")}</th>
+                      <th className="text-right px-4 py-2 font-medium">{t("policies.rules.col.delete")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -540,15 +542,15 @@ export function PoliciesPage() {
                           {/* source */}
                           <td className="px-4 py-2">
                             <span className="font-medium">
-                              {p.source_group_name ?? `Grupo ${p.source_group_id}`}
+                              {p.source_group_name ?? t("policies.rules.groupFallback", { id: p.source_group_id })}
                             </span>
-                            {isNew && <Badge variant="outline" className="ml-2 text-xs py-0">Nuevo</Badge>}
+                            {isNew && <Badge variant="outline" className="ml-2 text-xs py-0">{t("policies.rules.newBadge")}</Badge>}
                           </td>
                           {/* direction */}
                           <td className="px-4 py-2">
                             <Badge variant="outline" className="text-xs flex items-center gap-1 w-fit">
                               {directionIcon(p.direction)}
-                              {directionLabel[p.direction]}
+                              {directionLabelKey[p.direction] ? t(directionLabelKey[p.direction]) : undefined}
                             </Badge>
                           </td>
                           {/* dest */}
@@ -559,7 +561,7 @@ export function PoliciesPage() {
                                 {p.dest_ip_group_name ?? `IPs ${p.dest_ip_group_id}`}
                               </span>
                             ) : (
-                              p.dest_group_name ?? `Grupo ${p.dest_group_id}`
+                              p.dest_group_name ?? t("policies.rules.groupFallback", { id: p.dest_group_id })
                             )}
                           </td>
                           {/* action toggle */}
@@ -573,8 +575,8 @@ export function PoliciesPage() {
                               }`}
                             >
                               {p.action === "allow"
-                                ? <><Check className="h-3 w-3" /> Permitir</>
-                                : <><X     className="h-3 w-3" /> Denegar</>
+                                ? <><Check className="h-3 w-3" /> {t("policies.action.allow")}</>
+                                : <><X     className="h-3 w-3" /> {t("policies.action.deny")}</>
                               }
                             </button>
                           </td>
@@ -605,12 +607,13 @@ export function PoliciesPage() {
           <div className="flex items-center justify-between">
             <div>
               <CardTitle className="text-sm flex items-center gap-2">
-                <Shield className="h-4 w-4" /> Reglas de Firewall Activas (iptables)
+                <Shield className="h-4 w-4" /> {t("policies.live.title")}
               </CardTitle>
               <CardDescription className="text-xs">
-                Vista en tiempo real de la cadena <code className="font-mono">NETLOOM-FWD</code>.
-                Las reglas se evalúan <strong>de arriba hacia abajo</strong> — la primera coincidencia (ACCEPT o DROP) gana.
-                Un DROP al final de cada equipo bloquea todo lo no permitido explícitamente.
+                <Trans
+                  i18nKey="policies.live.description"
+                  components={{ code: <code className="font-mono" />, b: <strong /> }}
+                />
               </CardDescription>
             </div>
             <Button size="sm" variant="ghost" onClick={() => refetchRules()}>
@@ -623,14 +626,12 @@ export function PoliciesPage() {
           <div className="mx-4 mb-3 flex items-start gap-2 rounded-md border border-blue-400/30 bg-blue-500/5 px-3 py-2 text-xs text-blue-700 dark:text-blue-400">
             <Info className="h-3.5 w-3.5 mt-0.5 shrink-0" />
             <span>
-              Cada equipo recibe reglas <strong>ACCEPT</strong> para las redes que tiene permitidas y luego un{" "}
-              <strong>DROP</strong> que bloquea todo lo demás. Si un equipo no puede acceder a algún destino,
-              revisa las políticas de su grupo o verifica que ese destino esté en una red configurada.
+              <Trans i18nKey="policies.live.explanation" components={{ b: <strong /> }} />
             </span>
           </div>
           {fwRules.length === 0 ? (
             <p className="px-6 py-6 text-center text-sm text-on-surface-variant">
-              Sin reglas activas en iptables.
+              {t("policies.live.empty")}
             </p>
           ) : (
             <table className="w-full text-xs font-mono">
@@ -638,10 +639,10 @@ export function PoliciesPage() {
                 <tr className="border-b bg-surface-2/40">
                   <th className="w-8 px-3 py-2 text-left font-semibold font-sans text-on-surface-variant">#</th>
                   <th className="w-6 px-3 py-2" />
-                  <th className="text-left px-3 py-2 font-semibold font-sans">Acción</th>
-                  <th className="text-left px-3 py-2 font-semibold font-sans">Origen</th>
-                  <th className="text-left px-3 py-2 font-semibold font-sans">Destino</th>
-                  <th className="text-left px-3 py-2 font-semibold font-sans">Detalles</th>
+                  <th className="text-left px-3 py-2 font-semibold font-sans">{t("policies.live.col.action")}</th>
+                  <th className="text-left px-3 py-2 font-semibold font-sans">{t("policies.live.col.source")}</th>
+                  <th className="text-left px-3 py-2 font-semibold font-sans">{t("policies.live.col.destination")}</th>
+                  <th className="text-left px-3 py-2 font-semibold font-sans">{t("policies.live.col.details")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -691,23 +692,23 @@ export function PoliciesPage() {
       {hasPendingChanges && (
         <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-50 md:bottom-0 md:left-(--rail-w) flex items-center justify-between gap-3 border-t bg-surface-dim/95 backdrop-blur-sm px-6 py-3 shadow-lg">
           <span className="text-sm text-on-surface-variant">
-            Hay cambios sin guardar —&nbsp;
+            {t("policies.pending.unsaved")}
             {stagedPolicies.filter((p) => p._pending === "create").length > 0 &&
-              `${stagedPolicies.filter((p) => p._pending === "create").length} nueva(s), `}
+              t("policies.pending.created", { n: stagedPolicies.filter((p) => p._pending === "create").length })}
             {stagedPolicies.filter((p) => p._pending === "update").length > 0 &&
-              `${stagedPolicies.filter((p) => p._pending === "update").length} modificada(s), `}
+              t("policies.pending.updated", { n: stagedPolicies.filter((p) => p._pending === "update").length })}
             {stagedPolicies.filter((p) => p._pending === "delete").length > 0 &&
-              `${stagedPolicies.filter((p) => p._pending === "delete").length} eliminada(s) `}
+              t("policies.pending.deleted", { n: stagedPolicies.filter((p) => p._pending === "delete").length })}
             {stagedFirewall !== null && stagedFirewall !== firewallStatus?.firewall_enabled &&
-              `+ firewall ${stagedFirewall ? "activado" : "desactivado"}`}
+              (stagedFirewall ? t("policies.pending.firewallOn") : t("policies.pending.firewallOff"))}
           </span>
           <div className="flex items-center gap-2">
             <Button variant="outline" size="sm" onClick={handleCancel} disabled={isSaving}>
-              <RotateCcw className="h-4 w-4 mr-1" /> Cancelar
+              <RotateCcw className="h-4 w-4 mr-1" /> {t("common.cancel")}
             </Button>
             <Button size="sm" onClick={handleSave} disabled={isSaving}>
               <Save className="h-4 w-4 mr-1" />
-              {isSaving ? "Guardando..." : "Guardar"}
+              {isSaving ? t("policies.pending.saving") : t("policies.pending.save")}
             </Button>
           </div>
         </div>
