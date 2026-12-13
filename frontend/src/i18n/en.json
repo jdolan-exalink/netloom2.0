@@ -24,7 +24,8 @@
       "systemBackup": "Backups and maintenance",
       "systemAd": "Active Directory",
       "systemDiagnostics": "Diagnostics",
-      "access": "Matrix"
+      "access": "Matrix",
+      "gateways": "Gateways and DNS"
     },
     "context": "{{section}} sections",
     "collapse": "Hide panel",
@@ -45,7 +46,8 @@
       "systemDiagnostics": "Speed and latency test to the server.",
       "dashboard": "",
       "peers": "",
-      "access": ""
+      "access": "",
+      "gateways": ""
     }
   },
   "user": {

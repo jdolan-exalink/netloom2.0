@@ -155,6 +155,8 @@ def _apply_config(db: Session) -> None:
         raise RuntimeError(f"wg syncconf failed: {result.stderr.strip()}")
     
     reconcile_routes(db)
+    from app.services import exit_service
+    exit_service.apply(db)  # syncconf just reset the exit peer's allowed IPs
     iptables_service.apply_iptables_rules(db)
     connection_log_service.log_connection(
         db=db,

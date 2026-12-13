@@ -31,6 +31,11 @@ class ServerConfig(Base):
     api_http_enabled: Mapped[bool] = mapped_column(nullable=False, default=False)  # legacy 7771, insecure
     mesh_enabled: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")  # P2P between devices
     vpn_domain: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Internal DNS on the hub's tunnel address: <device>.<vpn_domain> plus dns_records; the rest is forwarded.
+    dns_enabled: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
+    dns_upstream: Mapped[str | None] = mapped_column(String, nullable=True)  # "1.1.1.1, 9.9.9.9"; empty = host resolver
+    # Internet gateway: full-tunnel traffic leaves through this peer instead of the hub.
+    exit_peer_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Active Directory Configuration
     ad_enabled: Mapped[bool] = mapped_column(nullable=False, default=False)
     ad_server: Mapped[str | None] = mapped_column(String, nullable=True)

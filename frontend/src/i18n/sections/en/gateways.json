@@ -1,0 +1,51 @@
+{
+  "title": "Gateways and DNS",
+  "online": "Online",
+  "offline": "Offline",
+  "sites": {
+    "title": "Sites publishing networks",
+    "desc": "Each site routes its local networks into the VPN. Networks are edited in Networks.",
+    "empty": "No sites yet.",
+    "goNetworks": "Go to Networks",
+    "noLan": "No local networks"
+  },
+  "exit": {
+    "title": "Internet exit",
+    "desc": "Full-tunnel devices reach the internet through the server. You can pick a site or device for them to go out through instead (for example, to use the office's public IP). That device must forward and NAT: the agent does it on its own; on a router, set it up by hand.",
+    "label": "Go out through",
+    "hub": "The server (default)",
+    "offlineWarn": "{{name}} is offline: full-tunnel devices have no internet until it's back or you pick another exit.",
+    "confirmTitle": "Send internet through {{name}}?",
+    "confirmBody": "All internet traffic from full-tunnel devices will go through that device. If it disconnects, they lose internet.",
+    "confirmHubTitle": "Go back to the server?",
+    "confirmHubBody": "Internet traffic from full-tunnel devices goes out through the server again.",
+    "apply": "Apply"
+  },
+  "dns": {
+    "title": "Internal DNS",
+    "desc": "The server answers <device>.{{domain}} names and the records below on {{ip}}; everything else is forwarded. Devices get this DNS in their config.",
+    "enable": "Turn on internal DNS",
+    "restartNote": "While it is off, devices use the DNS from Settings or their own.",
+    "domain": "Domain",
+    "upstream": "Forwarding DNS",
+    "upstreamHint": "Empty: the server's. E.g. 1.1.1.1, 9.9.9.9",
+    "save": "Save",
+    "records": "Names",
+    "name": "Name",
+    "address": "Address",
+    "source": "Source",
+    "actions": "Actions",
+    "src": {
+      "device": "Device",
+      "custom": "Custom",
+      "hub": "Server"
+    },
+    "newName": "New name",
+    "add": "Add",
+    "delete": "Delete {{name}}",
+    "deleteTitle": "Delete {{name}}?",
+    "deleteBody": "Devices will no longer resolve that name.",
+    "deleteAction": "Delete"
+  },
+  "intro": "Where each site's networks come in, where devices reach the internet, and which names the VPN resolves."
+}
