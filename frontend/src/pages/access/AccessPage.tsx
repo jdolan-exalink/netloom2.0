@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { FirewallTabs } from "@/pages/access/FirewallTabs";
 import { QueryState } from "@/components/ui/page-state";
 import { ShieldAlert } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -92,6 +93,7 @@ export function AccessPage() {
 
   return (
     <div className="flex flex-col gap-5">
+      <FirewallTabs />
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-[26px] font-extrabold tracking-tight text-on-surface">{t("access.title")}</h1>

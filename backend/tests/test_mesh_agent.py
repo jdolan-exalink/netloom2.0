@@ -355,3 +355,90 @@ def test_only_routes_change_when_the_key_and_hub_stay(monkeypatch):
     agent.apply_config(CFG, dict(CFG, interface={"allowed_ips": ["0.0.0.0/0"]}))
     agent.apply_config(CFG, dict(CFG, peer={"private_key": "rotated", "address": "100.169.0.7/32"}))
     assert done == ["routes", "rebuild"]
+
+
+
+# ── Local firewall (nftables) ────────────────────────────────────────────────
+
+FW_PEERS = [
+    {"tunnel_ip": "100.169.0.13", "inbound": {"all": False, "rules": [
+        {"protocol": "tcp", "port_start": 22, "port_end": 22},
+        {"protocol": "udp", "port_start": 5000, "port_end": 5010}]}},
+    {"tunnel_ip": "100.169.0.12", "inbound": {"all": True, "rules": []}},
+    {"tunnel_ip": "100.169.0.14", "inbound": {"all": False, "rules": []}},
+]
+
+
+def test_firewall_script_enforces_inbound_per_peer():
+    script = agent.firewall_script(FW_PEERS, iface="wg0")
+    lines = [line.strip() for line in script.splitlines()]
+    assert lines[:3] == ["table inet netloom {}", "delete table inet netloom", "table inet netloom {"]
+    assert 'iifname "wg0" ct state established,related accept' in lines
+    assert 'iifname "wg0" ip saddr 100.169.0.12 accept' in lines
+    assert 'iifname "wg0" ip saddr 100.169.0.13 tcp dport 22 accept' in lines
+    assert 'iifname "wg0" ip saddr 100.169.0.13 udp dport 5000-5010 accept' in lines
+    assert 'iifname "wg0" ip saddr 100.169.0.13 drop' in lines
+    assert 'iifname "wg0" ip saddr 100.169.0.14 drop' in lines
+    # Ports before the drop for the same source.
+    assert lines.index('iifname "wg0" ip saddr 100.169.0.13 tcp dport 22 accept') < lines.index('iifname "wg0" ip saddr 100.169.0.13 drop')
+
+
+def test_firewall_script_rejects_hostile_values():
+    with pytest.raises(ValueError):
+        agent.firewall_script([{"tunnel_ip": "1.2.3.4; flush ruleset", "inbound": {"all": True}}])
+    script = agent.firewall_script([{"tunnel_ip": "100.169.0.13", "inbound": {"all": False, "rules": [
+        {"protocol": "tcp; flush ruleset", "port_start": 22, "port_end": 22},
+        {"protocol": "tcp", "port_start": 0, "port_end": 70000}]}}])
+    assert "flush" not in script and "dport" not in script
+
+
+def test_local_firewall_applies_only_on_change_and_reports_capability(monkeypatch):
+    cmds = []
+    monkeypatch.setattr(agent, "sh", lambda *a, input=None, check=True: cmds.append((a, input)) or "")
+    monkeypatch.setattr(agent.shutil, "which", lambda name: "/usr/sbin/nft")
+    monkeypatch.delenv("NETLOOM_LOCAL_FIREWALL", raising=False)
+    fw = agent.LocalFirewall()
+    assert fw.enabled
+    fw.apply(FW_PEERS)
+    fw.apply(FW_PEERS)
+    assert len(cmds) == 1 and cmds[0][0] == ("nft", "-f", "-")
+    fw.teardown()
+    assert cmds[-1][0] == ("nft", "delete", "table", "inet", "netloom")
+
+
+def test_local_firewall_off_without_nft_or_by_env(monkeypatch):
+    monkeypatch.setattr(agent.shutil, "which", lambda name: None)
+    assert not agent.LocalFirewall().enabled
+    monkeypatch.setattr(agent.shutil, "which", lambda name: "/usr/sbin/nft")
+    monkeypatch.setenv("NETLOOM_LOCAL_FIREWALL", "0")
+    assert not agent.LocalFirewall().enabled
+
+
+def test_failed_nft_disables_filtering_and_drops_port_limited_links(monkeypatch):
+    def sh(*a, input=None, check=True):
+        if a[0] == "nft":
+            raise RuntimeError("nft: syntax error")
+        return ""
+    monkeypatch.setattr(agent, "sh", sh)
+    monkeypatch.setattr(agent.shutil, "which", lambda name: "/usr/sbin/nft")
+    monkeypatch.delenv("NETLOOM_LOCAL_FIREWALL", raising=False)
+
+    sent = []
+
+    class Api:
+        def authed(self, method, path, body=None):
+            sent.append((path, body))
+            if path.startswith("/mesh?"):
+                return {"enabled": True, "peers": [dict(p, peer_id=i, public_key=f"k{i}", name=f"p{i}", endpoints=[], persistent_keepalive=5)
+                                                   for i, p in enumerate(FW_PEERS)]}
+            return {}
+
+    a = agent.Agent(Api())
+    a.cfg = {"revision": 1, "metadata": {"peer_id": 7}}
+    a.sync_config = lambda: None
+    offered = []
+    a.mesh.reconcile = lambda peers: (offered.extend(peers), ([], []))[1]
+    a.tick()
+    assert sent[1][1]["firewall"] is True  # reported before the failure
+    assert not a.firewall.enabled
+    assert [p["tunnel_ip"] for p in offered] == ["100.169.0.12"]  # only the fully-open peer

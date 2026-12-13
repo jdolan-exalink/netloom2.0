@@ -699,7 +699,7 @@ def report_mesh_candidates(
     from app.services import mesh_service
 
     peer = _own_peer(db, user, body.peer_id)
-    mesh_service.report_candidates(db, peer, body.listen_port, body.local_endpoints)
+    mesh_service.report_candidates(db, peer, body.listen_port, body.local_endpoints, firewall=body.firewall)
 
 
 @router.get("/mesh", response_model=None)

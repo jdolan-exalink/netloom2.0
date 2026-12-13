@@ -19,7 +19,7 @@ const MATRIX: AccessMatrix = {
   cells: [{ group_id: 1, network_id: 10, action: "allow" }],
 };
 
-const api = vi.hoisted(() => ({ matrix: vi.fn(), apply: vi.fn(), check: vi.fn() }));
+const api = vi.hoisted(() => ({ matrix: vi.fn(), apply: vi.fn(), check: vi.fn(), enforcement: vi.fn() }));
 vi.mock("@/api/access", () => ({ accessApi: api }));
 vi.mock("@/api/peers", () => ({
   peersApi: {
@@ -142,5 +142,24 @@ describe("Probar un acceso", () => {
     await userEvent.click(screen.getByRole("button", { name: "Probar" }));
     expect(screen.getByText("Escribí una IP válida, por ejemplo 10.10.10.25")).toBeInTheDocument();
     expect(api.check).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("Firewall section header", () => {
+  it("shows the three tabs and where rules are enforced", async () => {
+    api.matrix.mockResolvedValue({ data: MATRIX });
+    api.enforcement.mockResolvedValue({ data: { firewall_enabled: true, mesh_enabled: true, mesh_agents: 3, filtering_agents: 2 } });
+    renderPage();
+    const nav = await screen.findByRole("navigation", { name: "Secciones del firewall" });
+    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Matriz", "Reglas", "Recursos"]);
+    expect(await screen.findByText(/en 2 de 3 equipos con mesh/)).toBeInTheDocument();
+  });
+
+  it("warns when the firewall is off", async () => {
+    api.matrix.mockResolvedValue({ data: MATRIX });
+    api.enforcement.mockResolvedValue({ data: { firewall_enabled: false, mesh_enabled: false, mesh_agents: 0, filtering_agents: 0 } });
+    renderPage();
+    expect(await screen.findByText(/ninguna de estas reglas se aplica/)).toBeInTheDocument();
   });
 });

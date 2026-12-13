@@ -5,6 +5,20 @@ class MeshCandidatesRequest(BaseModel):
     peer_id: int
     listen_port: int = Field(..., ge=1, le=65535)
     local_endpoints: list[str] = Field(default_factory=list, max_length=8)
+    # The agent enforces `inbound` with a local firewall (nftables). Older agents omit it.
+    firewall: bool = False
+
+
+class InboundRule(BaseModel):
+    protocol: str
+    port_start: int
+    port_end: int
+
+
+class Inbound(BaseModel):
+    """What this peer may open on the device receiving the list."""
+    all: bool
+    rules: list[InboundRule] = []
 
 
 class MeshPeerOut(BaseModel):
@@ -14,6 +28,7 @@ class MeshPeerOut(BaseModel):
     tunnel_ip: str
     endpoints: list[str]
     persistent_keepalive: int
+    inbound: Inbound = Inbound(all=True)
 
 
 class MeshResponse(BaseModel):
