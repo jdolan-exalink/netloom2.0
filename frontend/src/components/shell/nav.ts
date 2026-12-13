@@ -18,7 +18,7 @@ export interface NavSection {
 }
 
 const LEGACY = new Set(["/networks", "/routes", "/sync", "/groups", "/policies", "/ip-groups", "/logs",
-  "/system", "/system/server", "/system/backup", "/system/ad", "/system/diagnostics",
+  "/system", "/system/server", "/system/backup", "/system/ad", "/system/diagnostics", "/system/tokens",
 ]);
 const r = (path: string, key: string): NavRoute => ({ path, labelKey: `nav.sub.${key}`, shellTitle: LEGACY.has(path) });
 
@@ -35,6 +35,7 @@ export const NAV_SECTIONS: NavSection[] = [
     r("/system/backup", "systemBackup"),
     r("/system/ad", "systemAd"),
     r("/system/diagnostics", "systemDiagnostics"),
+    r("/system/tokens", "systemTokens"),
   ] },
 ];
 

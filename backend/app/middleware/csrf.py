@@ -4,9 +4,24 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from app.services import api_token_service
+
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 CSRF_COOKIE_NAME = "csrf_token"
 CSRF_HEADER_NAME = "x-csrf-token"
+# Cookies that carry a dashboard session: while any is present, the request is cookie-authenticated.
+SESSION_COOKIES = ("netloom_token", "netloom_refresh")
+
+
+def is_api_token_request(request: Request) -> bool:
+    """Authenticated only by a personal API token: no session cookie, so nothing a browser sends by itself.
+
+    CSRF exists because browsers attach cookies automatically; an Authorization header is never
+    attached cross-site, so such requests need no double-submit token.
+    """
+    if any(request.cookies.get(name) for name in SESSION_COOKIES):
+        return False
+    return api_token_service.bearer_from_header(request.headers.get("authorization")) is not None
 
 
 class CSRFMiddleware(BaseHTTPMiddleware):
@@ -16,7 +31,11 @@ class CSRFMiddleware(BaseHTTPMiddleware):
             # Skip CSRF check on login (no session cookie yet), health, and client API
             skip_paths = {"/api/auth/login", "/api/system/health"}
             skip_prefixes = ("/api/v1/client",)
-            if request.url.path not in skip_paths and not request.url.path.startswith(skip_prefixes):
+            if (
+                request.url.path not in skip_paths
+                and not request.url.path.startswith(skip_prefixes)
+                and not is_api_token_request(request)
+            ):
                 cookie_token = request.cookies.get(CSRF_COOKIE_NAME)
                 header_token = request.headers.get(CSRF_HEADER_NAME)
 

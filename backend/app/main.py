@@ -19,6 +19,7 @@ from app.routers.topology import router as topology_router
 from app.routers.access import router as access_router
 from app.routers.enrollment import router as enrollment_router
 from app.routers.gateways import router as gateways_router
+from app.routers.api_tokens import router as api_tokens_router
 from app.routers import audit, auth, connection_logs, dashboard, groups, networks, onboarding, peers, policies, speedtest, system, users, version
 from app.routers.devices import router as devices_router
 from app.routers.client import router as client_router
@@ -155,6 +156,7 @@ app.include_router(gateways_router)
 app.include_router(alerts_router)
 app.include_router(setup_router)
 app.include_router(metrics_router)
+app.include_router(api_tokens_router)
 
 # Serve built React SPA (production)
 _static_dir = Path(__file__).parent.parent / "static"

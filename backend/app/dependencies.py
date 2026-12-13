@@ -1,27 +1,44 @@
-from fastapi import Cookie, Depends, HTTPException, status
+from fastapi import Cookie, Depends, Header, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.user import User
+from app.services import api_token_service
 from app.services.auth_service import DASHBOARD, verify_token
 
 
 def get_current_user(
     db: Session = Depends(get_db),
     netloom_token: str | None = Cookie(default=None),
+    authorization: str | None = Header(default=None),
 ) -> User:
+    """The dashboard user: session cookie, or a personal API token (``Authorization: Bearer nlt_...``).
+
+    A bearer token is only honoured when it is a personal API token; CSRFMiddleware exempts such
+    requests from the double-submit check only when they carry no session cookie.
+    """
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Not authenticated",
     )
-    if not netloom_token:
-        raise credentials_exception
+    api_token = api_token_service.bearer_from_header(authorization)
+    if api_token:
+        user = api_token_service.authenticate(db, api_token)
+        if user is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid, expired or revoked API token",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+    else:
+        if not netloom_token:
+            raise credentials_exception
 
-    user_id = verify_token(netloom_token, DASHBOARD)
-    if user_id is None:
-        raise credentials_exception
+        user_id = verify_token(netloom_token, DASHBOARD)
+        if user_id is None:
+            raise credentials_exception
 
-    user = db.query(User).filter(User.id == user_id).first()
+        user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise credentials_exception
     
