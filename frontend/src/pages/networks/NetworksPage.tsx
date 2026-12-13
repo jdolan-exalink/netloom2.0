@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { QueryState } from "@/components/ui/page-state";
 import { isAxiosError } from "axios";
 import { CheckCircle2, Plus, Search, Shield } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -62,10 +63,11 @@ export function NetworksPage() {
   const [natBusyId, setNatBusyId] = useState<number | null>(null);
   const [rowError, setRowError] = useState("");
 
-  const { data: networks = [] } = useQuery({
+  const networksQuery = useQuery({
     queryKey: ["networks"],
     queryFn: () => networksApi.list().then((r) => r.data),
   });
+  const networks = networksQuery.data ?? [];
 
   const { data: allPeers = [] } = useQuery({
     queryKey: ["peers"],
@@ -234,6 +236,7 @@ export function NetworksPage() {
 
       {/* ── List ───────────────────────────────────────────────────────────── */}
       <section className="min-w-0 overflow-hidden rounded-m3-xl border border-outline-variant bg-surface-1">
+        <QueryState query={networksQuery}>
         {shown.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
             <p className="text-sm text-on-surface-variant">
@@ -256,6 +259,7 @@ export function NetworksPage() {
             natBusyId={natBusyId}
           />
         )}
+        </QueryState>
       </section>
 
       {/* ── Detail popup ───────────────────────────────────────────────────── */}

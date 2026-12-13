@@ -31,6 +31,10 @@
   --color-success: var(--md-success);
   --color-warning: var(--md-warning);
   --color-danger: var(--md-danger);
+  /* Text on solid success/warning/danger fills (WCAG AA 4.5:1 in both themes). */
+  --color-on-success: var(--md-on-success);
+  --color-on-warning: var(--md-on-warning);
+  --color-on-danger: var(--md-on-danger);
   --color-scrim: var(--md-scrim);
 
   --color-success-container: color-mix(in oklab, var(--md-success) 18%, var(--md-surface));
@@ -75,6 +79,9 @@
   --md-success: #50fa7b;
   --md-warning: #f1fa8c;
   --md-danger: #ff5555;
+  --md-on-success: #1e1f29;
+  --md-on-warning: #1e1f29;
+  --md-on-danger: #1e1f29;
   --md-scrim: rgba(14, 14, 20, 0.6);
   color-scheme: dark;
 }
@@ -101,6 +108,9 @@
   --md-success: #2e7d32;
   --md-warning: #8a5a00;
   --md-danger: #c0262d;
+  --md-on-success: #ffffff;
+  --md-on-warning: #ffffff;
+  --md-on-danger: #ffffff;
   --md-scrim: rgba(20, 22, 30, 0.4);
   color-scheme: light;
 }

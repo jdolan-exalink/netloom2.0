@@ -61,3 +61,46 @@ describe("design tokens", () => {
     expect(css).toContain('--font-sans: "Manrope Variable"');
   });
 });
+
+// WCAG 2.x contrast, computed from the hex values each theme block defines.
+function themeBlock(selector: string): Record<string, string> {
+  const start = css.indexOf(selector);
+  const block = css.slice(start, css.indexOf("}", start));
+  return Object.fromEntries([...block.matchAll(/--md-([\w-]+):\s*(#[0-9a-fA-F]{6})/g)].map((m) => [m[1], m[2]]));
+}
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+describe("contrast (WCAG AA, 4.5:1)", () => {
+  const themes = { dracula: themeBlock(':root[data-theme="dracula"] {'), light: themeBlock(':root[data-theme="light"] {') };
+  const pairs: [string, string][] = [
+    ["on-success", "success"], ["on-warning", "warning"], ["on-danger", "danger"],
+    ["on-surface", "surface-1"], ["on-surface-variant", "surface-1"], ["muted", "surface-1"], ["muted", "surface"],
+    ["on-primary", "primary"],
+  ];
+  it.each(Object.keys(themes))("%s theme text roles pass", (name) => {
+    const t = themes[name as keyof typeof themes];
+    const failing = pairs.filter(([fg, bg]) => contrast(t[fg], t[bg]) < 4.5).map(([fg, bg]) => `${fg}/${bg}`);
+    expect(failing).toEqual([]);
+  });
+
+  it("solid status fills never use white text (1.37:1 on Dracula success)", () => {
+    const re = /bg-(success|danger|warning)\b[^"'`]*\btext-white\b/g;
+    const hits = sources(resolve(root, "src")).flatMap((f) => [...readFileSync(f, "utf8").matchAll(re)].map((m) => `${f.replace(root, "")}: ${m[0]}`));
+    expect(hits).toEqual([]);
+  });
+
+  it("outline (a border color, 3.25:1) is never used for text", () => {
+    const hits = sources(resolve(root, "src")).filter((f) => /\btext-outline\b(?!-)/.test(readFileSync(f, "utf8")));
+    expect(hits.map((f) => f.replace(root, ""))).toEqual([]);
+  });
+});

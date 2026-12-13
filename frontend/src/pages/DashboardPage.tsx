@@ -150,7 +150,7 @@ function StatCard({
   return (
     <div className="bg-surface-1 p-5 rounded-xl flex flex-col gap-3 hover:bg-surface-2 transition-colors border border-outline-variant/10">
       <div className="flex justify-between items-start">
-        <span className="font-sans text-[11px] uppercase tracking-widest text-outline">{label}</span>
+        <span className="font-sans text-[11px] uppercase tracking-widest text-muted-fg">{label}</span>
         <div className={`p-1.5 rounded-lg ${iconBg}`}>{icon}</div>
       </div>
       <span className={`text-3xl font-bold font-sans leading-none ${valueColor}`}>{value}</span>
@@ -163,7 +163,7 @@ function BwTooltip({ active, payload, label }: any) {
   if (!active || !payload?.length) return null;
   return (
     <div className="bg-surface-3 border border-outline-variant/20 rounded-lg px-3 py-2 text-xs font-sans shadow-xl">
-      <p className="text-outline mb-1">{label}</p>
+      <p className="text-muted-fg mb-1">{label}</p>
       {payload.map((p: any) => (
         <p key={p.dataKey} style={{ color: p.color }}>
           {p.name}: {formatBytes(p.value)}/s
@@ -264,18 +264,18 @@ export function DashboardPage() {
         <div className="flex items-center justify-between mb-4">
           <div>
             <h4 className="font-sans font-semibold text-sm text-on-surface">Live Bandwidth</h4>
-            <p className="text-[11px] text-outline mt-0.5 font-sans">Aggregate RX / TX · updates every 10 s</p>
+            <p className="text-[11px] text-muted-fg mt-0.5 font-sans">Aggregate RX / TX · updates every 10 s</p>
           </div>
           {latestBw && (
             <div className="flex items-center gap-4 text-xs font-sans">
               <span className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-primary inline-block" />
-                <span className="text-outline">RX</span>
+                <span className="text-muted-fg">RX</span>
                 <span className="text-on-surface font-semibold">{formatBytesMB(latestBw.rx)}/s</span>
               </span>
               <span className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-success inline-block" />
-                <span className="text-outline">TX</span>
+                <span className="text-muted-fg">TX</span>
                 <span className="text-on-surface font-semibold">{formatBytesMB(latestBw.tx)}/s</span>
               </span>
             </div>
@@ -283,7 +283,7 @@ export function DashboardPage() {
         </div>
 
         {bwHistory.length < 2 ? (
-          <div className="h-36 flex items-center justify-center text-outline text-xs font-sans">
+          <div className="h-36 flex items-center justify-center text-muted-fg text-xs font-sans">
             <span className="flex items-center gap-2">
               <Activity className="w-4 h-4 animate-pulse" />
               Collecting data… (requires ≥ 2 poll cycles)
@@ -349,9 +349,9 @@ export function DashboardPage() {
           <h4 className="font-sans font-semibold text-sm text-on-surface mb-1">
             Top Peers by Traffic
           </h4>
-          <p className="text-[11px] text-outline mb-4 font-sans">Bytes acumulados · 8 equipos con más tráfico</p>
+          <p className="text-[11px] text-muted-fg mb-4 font-sans">Bytes acumulados · 8 equipos con más tráfico</p>
           {topTraffic.length === 0 ? (
-            <p className="text-sm text-outline py-8 text-center">No traffic data yet</p>
+            <p className="text-sm text-muted-fg py-8 text-center">No traffic data yet</p>
           ) : (
             <ResponsiveContainer width="100%" height={200}>
               <BarChart data={topTraffic} margin={{ top: 0, right: 0, left: -24, bottom: 0 }}>
@@ -418,7 +418,7 @@ export function DashboardPage() {
             ].map(({ label, value, total, color, textColor }) => (
               <div key={label}>
                 <div className="flex justify-between text-[11px] font-sans mb-1.5">
-                  <span className="text-outline uppercase tracking-wide">{label}</span>
+                  <span className="text-muted-fg uppercase tracking-wide">{label}</span>
                   <span className={textColor}>{value} / {total}</span>
                 </div>
                 <div className="h-1 bg-surface-3 rounded-full overflow-hidden">
@@ -445,7 +445,7 @@ export function DashboardPage() {
                 {["Peer", "Type", "IP Address", "OS", "Status", "Last Handshake", "RX / TX"].map((h) => (
                   <th
                     key={h}
-                    className="text-left px-5 py-3 font-sans text-[10px] uppercase tracking-widest text-outline font-semibold"
+                    className="text-left px-5 py-3 font-sans text-[10px] uppercase tracking-widest text-muted-fg font-semibold"
                   >
                     {h}
                   </th>
@@ -458,10 +458,10 @@ export function DashboardPage() {
                   <td colSpan={7} className="px-5 py-14 text-center">
                     <div className="flex flex-col items-center gap-3">
                       <div className="w-12 h-12 rounded-xl bg-surface-2 flex items-center justify-center">
-                        <Users className="w-6 h-6 text-outline/40" />
+                        <Users className="w-6 h-6 text-muted-fg/40" />
                       </div>
                       <p className="font-sans font-semibold text-on-surface">Todavía no hay equipos</p>
-                      <p className="text-xs text-outline">Agregá tu primer equipo para empezar</p>
+                      <p className="text-xs text-muted-fg">Agregá tu primer equipo para empezar</p>
                     </div>
                   </td>
                 </tr>
@@ -480,7 +480,7 @@ export function DashboardPage() {
                             os={p.os}
                             name={p.name}
                             deviceType={p.device_type}
-                            className="w-4 h-4 text-outline"
+                            className="w-4 h-4 text-muted-fg"
                           />
                         </div>
                         <span className="font-semibold text-[13px] text-on-surface">{p.name}</span>
@@ -489,7 +489,7 @@ export function DashboardPage() {
 
                     {/* Type */}
                     <td className="px-5 py-3.5">
-                      <span className="font-sans text-[11px] text-outline capitalize">
+                      <span className="font-sans text-[11px] text-muted-fg capitalize">
                         {p.peer_type.replace("_", " ")}
                       </span>
                     </td>
@@ -503,7 +503,7 @@ export function DashboardPage() {
 
                     {/* OS */}
                     <td className="px-5 py-3.5">
-                      <span className="font-sans text-[11px] text-outline capitalize">
+                      <span className="font-sans text-[11px] text-muted-fg capitalize">
                         {p.os ?? "—"}
                       </span>
                     </td>
@@ -528,7 +528,7 @@ export function DashboardPage() {
 
                     {/* Handshake */}
                     <td className="px-5 py-3.5">
-                      <span className="font-sans text-[11px] text-outline">
+                      <span className="font-sans text-[11px] text-muted-fg">
                         {formatHandshake(p.last_handshake)}
                       </span>
                     </td>
@@ -537,8 +537,8 @@ export function DashboardPage() {
                     <td className="px-5 py-3.5">
                       <span className="font-sans text-[11px]">
                         <span className="text-primary">{formatBytes(p.rx_bytes)}</span>
-                        <span className="text-outline mx-1">/</span>
-                        <span className="text-outline">{formatBytes(p.tx_bytes)}</span>
+                        <span className="text-muted-fg mx-1">/</span>
+                        <span className="text-muted-fg">{formatBytes(p.tx_bytes)}</span>
                       </span>
                     </td>
                   </tr>

@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ipGroupsApi } from "@/api/ip-groups";
 import { networksApi } from "@/api/networks";
 import { errorText } from "@/pages/sync/errors";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -158,9 +159,9 @@ function EntryRow({ entry, onDelete, deleting }: { entry: IpGroupEntry; onDelete
         onClick={onDelete}
         disabled={deleting}
         aria-label={`Eliminar ${entry.ip_address}`}
-        className="ml-auto text-on-surface-variant hover:text-danger disabled:opacity-50"
+        className="ml-auto grid h-8 w-8 place-items-center rounded-full text-on-surface-variant hover:bg-danger/10 hover:text-danger disabled:opacity-50"
       >
-        <X className="h-3 w-3" />
+        <X className="h-4 w-4" aria-hidden="true" />
       </button>
     </div>
   );
@@ -168,6 +169,7 @@ function EntryRow({ entry, onDelete, deleting }: { entry: IpGroupEntry; onDelete
 
 export function IpGroupsPage() {
   const qc = useQueryClient();
+  const [entryToDelete, setEntryToDelete] = useState<{ groupId: number; entry: IpGroupEntry } | null>(null);
 
   const { data: ipGroups = [], isLoading } = useQuery({
     queryKey: ["ip-groups"],
@@ -484,13 +486,30 @@ export function IpGroupsPage() {
                   key={e.id}
                   entry={e}
                   deleting={deleteEntryMutation.isPending}
-                  onDelete={() => deleteEntryMutation.mutate({ groupId: viewingGroup.id, entryId: e.id })}
+                  onDelete={() => setEntryToDelete({ groupId: viewingGroup.id, entry: e })}
                 />
               ))}
             </div>
           </div>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={entryToDelete !== null}
+        danger
+        busy={deleteEntryMutation.isPending}
+        title={`¿Quitar ${entryToDelete?.entry.ip_address ?? ""}${entryToDelete?.entry.port_label ? ` (${entryToDelete.entry.port_label})` : ""}?`}
+        body="Las reglas que usan este recurso dejan de permitir o bloquear este destino en cuanto se aplique el cambio."
+        action="Quitar destino"
+        onCancel={() => setEntryToDelete(null)}
+        onConfirm={() => {
+          if (!entryToDelete) return;
+          deleteEntryMutation.mutate(
+            { groupId: entryToDelete.groupId, entryId: entryToDelete.entry.id },
+            { onSettled: () => setEntryToDelete(null) },
+          );
+        }}
+      />
 
       {/* ── Delete confirmation ── */}
       <Dialog open={!!deleteConfirm} onOpenChange={(open) => !open && setDeleteConfirm(null)}>

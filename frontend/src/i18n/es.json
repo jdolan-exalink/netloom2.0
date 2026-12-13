@@ -90,7 +90,13 @@
     "hint": "Después de guardar te pedimos ingresar con la contraseña nueva."
   },
   "common": {
-    "skipToContent": "Saltar al contenido"
+    "skipToContent": "Saltar al contenido",
+    "cancel": "Cancelar",
+    "close": "Cerrar",
+    "loading": "Cargando…",
+    "loadError": "No se pudo cargar la información",
+    "retry": "Reintentar",
+    "delete": "Borrar"
   },
   "time": {
     "never": "Nunca",
@@ -371,7 +377,10 @@
       "regenStep2": "Descargá de nuevo la configuración (archivo, QR o comando) e instalala en el equipo.",
       "regenStep3": "Hasta que no apliques la nueva, este equipo queda sin acceso a la VPN.",
       "regenAction": "Regenerar claves",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "disableTitle": "¿Deshabilitar {{name}}?",
+      "disableBody": "El túnel se corta al instante y el equipo pierde el acceso a la VPN hasta que lo vuelvas a habilitar. No se borra nada.",
+      "disableAction": "Deshabilitar"
     }
   },
   "map": {

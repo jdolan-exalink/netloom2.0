@@ -9,6 +9,7 @@ import { ThemePicker } from "@/components/ui/theme-picker";
 import { LegacyHttpSwitch } from "@/pages/settings/LegacyHttpSwitch";
 import { MeshSwitch } from "@/pages/settings/MeshSwitch";
 import { cn } from "@/lib/utils";
+import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -130,6 +131,7 @@ function ADConfigurationTab() {
   const [adGroupSearch, setAdGroupSearch] = useState("");
   const [showNewGroupDialog, setShowNewGroupDialog] = useState(false);
   const [newGroupName, setNewGroupName] = useState("");
+  const [mappingToDelete, setMappingToDelete] = useState<ADGroupMapping | null>(null);
 
   const handleCreateMapping = () => {
     if (newMapping) {
@@ -436,7 +438,8 @@ function ADConfigurationTab() {
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8 text-danger hover:bg-danger/10"
-                          onClick={() => deleteMapping.mutate(m.id)}
+                          aria-label={`Borrar mapeo de ${m.ad_group_name}`}
+                          onClick={() => setMappingToDelete(m)}
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>
@@ -591,6 +594,22 @@ function ADConfigurationTab() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={mappingToDelete !== null}
+        onOpenChange={(v) => !v && setMappingToDelete(null)}
+        title="¿Borrar este mapeo de AD?"
+        description={
+          <>
+            Los usuarios de <strong>{mappingToDelete?.ad_group_name}</strong> dejan de recibir el grupo{" "}
+            <strong>{mappingToDelete?.netloom_group_name ?? "de NetLoom"}</strong> en su próximo inicio de sesión, y con él
+            sus accesos.
+          </>
+        }
+        confirmLabel="Borrar mapeo"
+        danger
+        onConfirm={() => mappingToDelete && deleteMapping.mutate(mappingToDelete.id)}
+      />
     </div>
   );
 }
@@ -617,7 +636,7 @@ function CopyButton({ value }: { value: string }) {
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
       }}
-      className="p-1 rounded hover:bg-surface-1 text-outline transition-colors"
+      className="p-1 rounded hover:bg-surface-1 text-muted-fg transition-colors"
       title="Copiar"
     >
       {copied ? <Check className="h-4 w-4 text-on-surface-variant" /> : <Copy className="h-4 w-4" />}
@@ -1126,7 +1145,7 @@ function SpeedTestTab() {
         <button
           onClick={runTest}
           disabled={isRunning}
-          className="px-6 py-2 bg-success text-white text-sm font-bold rounded-lg hover:opacity-90 transition-opacity flex items-center gap-2 disabled:opacity-50"
+          className="px-6 py-2 bg-success text-on-success text-sm font-bold rounded-lg hover:opacity-90 transition-opacity flex items-center gap-2 disabled:opacity-50"
         >
           {isRunning ? (
             <>
@@ -1146,7 +1165,7 @@ function SpeedTestTab() {
       {(phase === "done" || phase === "error") && (
         <button
           onClick={runTest}
-          className="px-6 py-2 bg-success text-white text-sm font-bold rounded-lg hover:opacity-90 transition-opacity flex items-center gap-2"
+          className="px-6 py-2 bg-success text-on-success text-sm font-bold rounded-lg hover:opacity-90 transition-opacity flex items-center gap-2"
         >
           <RefreshCw className="w-4 h-4" />
           Repetir prueba
@@ -1173,6 +1192,8 @@ function SpeedTestTab() {
 
 export function SystemPage() {
   const qc = useQueryClient();
+  const toast = useToast();
+  const [resetOnboardingOpen, setResetOnboardingOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<"monitor" | "general" | "ad" | "test">("monitor");
 
   const normalizeServerConfigUpdate = (data: ServerConfigUpdate): ServerConfigUpdate => ({
@@ -1291,10 +1312,15 @@ export function SystemPage() {
     onSuccess: () => {
       setRestoreDialog(false);
       setRestoreFile(null);
-      alert("Copia restaurada. Reiniciá el servicio.");
+      toast({
+        tone: "success",
+        title: "Copia restaurada",
+        description: "Reiniciá NetLoom para aplicar la configuración. Las variables de entorno (.env) se copian a mano.",
+      });
     },
-    onError: (err) => {
-      alert(`Error al restaurar: ${err}`);
+    onError: (err: unknown) => {
+      const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+      toast({ tone: "error", title: "No se pudo restaurar la copia", description: detail ?? String(err) });
     },
   });
 
@@ -1477,7 +1503,7 @@ export function SystemPage() {
                   <button
                     type="button"
                     onClick={() => setRegenKeyDialog(true)}
-                    className="flex items-center gap-1.5 text-xs font-semibold text-outline hover:text-danger transition-colors ml-1 whitespace-nowrap"
+                    className="flex items-center gap-1.5 text-xs font-semibold text-muted-fg hover:text-danger transition-colors ml-1 whitespace-nowrap"
                   >
                     <KeyRound className="h-3.5 w-3.5" />Regenerar</button>
                 </div>
@@ -1677,7 +1703,7 @@ export function SystemPage() {
                 </div>
                 <h4 className="font-bold text-on-surface mb-2">Restaurar copia</h4>
                 <p className="text-sm text-on-surface-variant mb-4">Subí un archivo de copia</p>
-                <label className="inline-flex items-center gap-2 px-4 py-2 bg-success text-white text-sm font-bold rounded-full cursor-pointer hover:opacity-90 transition-opacity">
+                <label className="inline-flex items-center gap-2 px-4 py-2 bg-success text-on-success text-sm font-bold rounded-full cursor-pointer hover:opacity-90 transition-opacity">
                   <span>Elegir archivo</span>
                   <input
                     id="restore-file"
@@ -1716,7 +1742,7 @@ export function SystemPage() {
                 <button
                   onClick={() => setRebootDialog(true)}
                   disabled={wgRestart.isPending}
-                  className="px-4 py-2 bg-success text-white text-xs font-bold rounded-full hover:opacity-90 transition-opacity disabled:opacity-60"
+                  className="px-4 py-2 bg-success text-on-success text-xs font-bold rounded-full hover:opacity-90 transition-opacity disabled:opacity-60"
                 >
                   {wgRestart.isPending ? "…" : "Reiniciar WG"}
                 </button>
@@ -1740,16 +1766,24 @@ export function SystemPage() {
             </p>
             <Button
               variant="outline"
-              onClick={() => {
-                if (confirm("¿Seguro que querés reiniciar el asistente de configuración?")) {
-                  systemApi.resetOnboarding().then(() => {
-                    window.location.reload();
-                  });
-                }
-              }}
+              onClick={() => setResetOnboardingOpen(true)}
             >
               Reiniciar bienvenida
             </Button>
+            <ConfirmDialog
+              open={resetOnboardingOpen}
+              onOpenChange={setResetOnboardingOpen}
+              title="¿Reiniciar el asistente de configuración?"
+              description="La próxima vez que entres vas a tener que completar la configuración inicial de nuevo."
+              confirmLabel="Reiniciar asistente"
+              danger
+              onConfirm={() => {
+                systemApi
+                  .resetOnboarding()
+                  .then(() => window.location.reload())
+                  .catch(() => toast({ tone: "error", title: "No se pudo reiniciar el asistente" }));
+              }}
+            />
           </section>
         </div>
       )}

@@ -20,6 +20,8 @@ import { PoliciesPage } from "@/pages/PoliciesPage";
 import { SystemPage } from "@/pages/SystemPage";
 import { LogsPage } from "@/pages/LogsPage";
 import { systemApi } from "@/api/system";
+import { ToastProvider } from "@/components/ui/toast";
+import { LoadingRows } from "@/components/ui/page-state";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -37,7 +39,7 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
     enabled: isAuthenticated,
   });
 
-  if (isLoading) return <div className="flex h-screen items-center justify-center text-on-surface-variant">Cargando…</div>;
+  if (isLoading) return <div className="mx-auto mt-24 max-w-md"><LoadingRows rows={3} /></div>;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   if (user?.must_change_password) return <Navigate to="/change-password" replace />;
   
@@ -53,6 +55,7 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
+      <ToastProvider>
         <AuthProvider>
           <BrowserRouter>
           <Routes>
@@ -83,6 +86,7 @@ export default function App() {
           </Routes>
         </BrowserRouter>
       </AuthProvider>
+      </ToastProvider>
       </ThemeProvider>
     </QueryClientProvider>
   );

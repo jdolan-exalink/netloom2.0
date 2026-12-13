@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { QueryState } from "@/components/ui/page-state";
 import { Loader2, Plus, Search } from "lucide-react";
 import { groupsApi, networksApi } from "@/api/networks";
 import { peersApi } from "@/api/peers";
@@ -56,10 +57,11 @@ export function GroupsPage() {
   const [assignNetworkAction, setAssignNetworkAction] = useState<"allow" | "deny">("allow");
   const [assignNetworkError, setAssignNetworkError] = useState("");
 
-  const { data: groups = [] } = useQuery({
+  const groupsQuery = useQuery({
     queryKey: ["groups"],
     queryFn: () => groupsApi.list().then((r) => r.data),
   });
+  const groups = groupsQuery.data ?? [];
 
   const { data: peers = [] } = useQuery({
     queryKey: ["peers"],
@@ -255,6 +257,7 @@ export function GroupsPage() {
 
       {/* ── List ───────────────────────────────────────────────────────────── */}
       <section className="min-w-0 overflow-hidden rounded-m3-xl border border-outline-variant bg-surface-1">
+        <QueryState query={groupsQuery}>
         {shown.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
             <p className="text-sm text-on-surface-variant">
@@ -267,6 +270,7 @@ export function GroupsPage() {
         ) : (
           <GroupsTable groups={shown} selectedId={liveSelected?.id ?? null} onSelect={(g) => { setSelected(g); setDetailTab("members"); }} onAction={handleRowAction} />
         )}
+        </QueryState>
       </section>
 
       {/* ── Detail popup ───────────────────────────────────────────────────── */}
