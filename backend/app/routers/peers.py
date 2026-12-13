@@ -220,8 +220,17 @@ def regenerate_keys(
     if not peer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
     _protect_system_peer(peer)
-    peer = peer_service.regenerate_keys(db, peer)
+    try:
+        peer = peer_service.regenerate_keys(db, peer)
+    except peer_service.ClientManagedKey as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
     return PeerResponse.from_orm_peer(peer, db=db)
+
+
+def _require_server_key(peer) -> None:
+    """A full config needs the private key; client-managed devices never gave it to us."""
+    if peer.key_source == "client":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=peer_service.CLIENT_KEY_MESSAGE)
 
 
 @router.get("/{peer_id}/config")
@@ -233,6 +242,7 @@ def download_config(
     peer = peer_service.get_peer(db, peer_id)
     if not peer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
+    _require_server_key(peer)
     _protect_system_peer(peer)
     server_cfg = _get_server_config(db)
     allowed_cidrs = compile_client_allowed_ips(db, peer_id)
@@ -261,6 +271,7 @@ def download_mikrotik_config(
     peer = peer_service.get_peer(db, peer_id)
     if not peer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
+    _require_server_key(peer)
     _protect_system_peer(peer)
     server_cfg = _get_server_config(db)
     allowed_cidrs = compile_client_allowed_ips(db, peer_id)
@@ -288,6 +299,7 @@ def download_opnsense_config(
     peer = peer_service.get_peer(db, peer_id)
     if not peer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
+    _require_server_key(peer)
     _protect_system_peer(peer)
 
     from app.models.router_target import RouterTarget
@@ -331,6 +343,7 @@ def get_qrcode(
     peer = peer_service.get_peer(db, peer_id)
     if not peer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
+    _require_server_key(peer)
     _protect_system_peer(peer)
     server_cfg = _get_server_config(db)
     allowed_cidrs = compile_client_allowed_ips(db, peer_id)

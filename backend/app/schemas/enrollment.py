@@ -53,3 +53,4 @@ class ClientEnrollRequest(BaseModel):
     key: str = Field(..., min_length=10, max_length=200)
     hostname: str = Field(..., min_length=1, max_length=63)
     os: str | None = Field(None, max_length=20)
+    public_key: str | None = Field(None, max_length=64)  # device-generated key pair (recommended)

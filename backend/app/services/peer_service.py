@@ -386,10 +386,48 @@ def toggle_peer(db: Session, peer: Peer) -> Peer:
     return peer
 
 
+class ClientManagedKey(ValueError):
+    """The device keeps its own private key: the server cannot produce or replace it."""
+
+
+CLIENT_KEY_MESSAGE = (
+    "Este equipo genera y guarda su propia clave privada: el servidor no la tiene. "
+    "La clave se rota desde el agente del equipo."
+)
+
+
+def adopt_client_key(db: Session, peer: Peer, public_key: str) -> Peer:
+    """Switch the peer to a key pair generated on the device. Only the public key reaches us."""
+    from datetime import datetime, timezone
+
+    from app.utils.wg_keygen import is_valid_public_key
+
+    public_key = public_key.strip()
+    if not is_valid_public_key(public_key):
+        raise ValueError("Clave pública de WireGuard inválida")
+    if peer.key_source == "client" and peer.public_key == public_key:
+        return peer
+    clash = db.query(Peer.id).filter(Peer.public_key == public_key, Peer.id != peer.id).first()
+    if clash:
+        raise ValueError("Esa clave pública ya la usa otro equipo")
+    peer.public_key = public_key
+    peer.private_key = ""
+    peer.key_source = "client"
+    peer.key_rotated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    db.commit()
+    db.refresh(peer)
+    wg_service.apply_config(db)
+    return peer
+
+
 def regenerate_keys(db: Session, peer: Peer) -> Peer:
+    if peer.key_source == "client":
+        raise ClientManagedKey(CLIENT_KEY_MESSAGE)
     private_key, public_key = safe_generate_keypair()
     peer.private_key = private_key
     peer.public_key = public_key
+    from datetime import datetime, timezone
+    peer.key_rotated_at = datetime.now(timezone.utc).replace(tzinfo=None)
     db.commit()
     db.refresh(peer)
     wg_service.apply_config(db)

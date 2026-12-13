@@ -94,6 +94,25 @@ The reference Linux agent is served at `GET /api/v1/client/agent/linux` (public,
 no secrets). With `NETLOOM_ENROLL_KEY` it enrolls once and keeps the rotating
 refresh token in `NETLOOM_STATE` (default `/var/lib/netloom/agent.json`, 0600).
 
+### Device-generated Keys (recommended)
+
+Send `"public_key": "<base64 WireGuard public key>"` in `/login` or `/enroll` and
+the device keeps its private key: the server stores only the public half
+(`key_source = "client"`), `/config` returns `peer.private_key: null`, and the
+dashboard cannot download a `.conf`/QR or regenerate the key for that device.
+Without `public_key` nothing changes (the server generates the pair).
+
+Rotate from the device: generate a new pair, then
+
+```
+POST /api/v1/client/rotate-key        (Bearer)
+{"public_key": "<new public key>"}
+```
+
+The hub switches at once; rebuild the tunnel with the new private key. The
+reference agent does this every `NETLOOM_KEY_ROTATE_DAYS` (default 30).
+`400` = invalid key or already used by another device.
+
 ### Using the Token
 
 Include the `access_token` in all subsequent requests:

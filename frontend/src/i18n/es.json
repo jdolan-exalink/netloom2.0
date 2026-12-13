@@ -365,7 +365,12 @@
       "router": "Router por SSH",
       "routerHint": "Estado del MikroTik u OPNsense que NetLoom gestiona por SSH para este sitio.",
       "routerMissing": "Este sitio todavía no tiene un router gestionado por SSH.",
-      "routerOpen": "Ver en Sincronización"
+      "routerOpen": "Ver en Sincronización",
+      "keyTitle": "Clave de WireGuard",
+      "keyClient": "Generada en el equipo",
+      "keyServer": "Generada por el servidor",
+      "keyRotated": "Última rotación: {{ago}}",
+      "keyClientHint": "La clave privada está solo en el equipo: no hay archivo .conf ni QR para descargar, y la rota el agente."
     },
     "confirm": {
       "deleteTitle": "¿Eliminar {{name}}?",

@@ -344,6 +344,15 @@ describe("Resumen y acciones rápidas", () => {
     expect(api.toggle).toHaveBeenCalledWith(2);
   });
 
+  it("a device that keeps its own key has nothing to download or regenerate", async () => {
+    api.list.mockResolvedValue({ data: PEERS.map((p) => (p.id === 2 ? { ...p, key_source: "client" } : p)) });
+    renderPage();
+    await screen.findByText("lucia-laptop");
+    expect(screen.queryByRole("button", { name: "Descargar configuración lucia-laptop" })).not.toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Generada en el equipo: lucia-laptop" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Descargar configuración pedro-movil" })).toBeInTheDocument();
+  });
+
   it("shows placeholders while loading, never the empty message", async () => {
     api.list.mockReturnValue(new Promise(() => {}));
     renderPage();

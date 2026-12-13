@@ -12,6 +12,10 @@ Environment:
   NETLOOM_ENROLL_KEY  enrollment key (nlek_...) for unattended machines: used once to join,
                       then the session lives in NETLOOM_STATE and renews itself.
   NETLOOM_STATE       session file (default /var/lib/netloom/agent.json, mode 0600)
+  NETLOOM_KEY_FILE    WireGuard private key generated here (default: private.key next to NETLOOM_STATE,
+                      mode 0600). Only the public key is sent; the server never sees the private one.
+  NETLOOM_KEY_ROTATE_DAYS  rotate that key every N days (default 30, 0 = never)
+  NETLOOM_SERVER_KEYS=1    legacy: let the server generate the key pair instead
   NETLOOM_CERT_SHA256 optional SHA-256 fingerprint of the server certificate (pinning).
                       Checked right after the TLS handshake, before anything is sent.
   NETLOOM_INSECURE=1  skip TLS verification (lab only)
@@ -37,6 +41,8 @@ IFACE = os.environ.get("NETLOOM_IFACE", "wg-netloom")
 PORT = int(os.environ.get("NETLOOM_LISTEN_PORT", "51821"))
 TICK = 10
 STATE_PATH = os.environ.get("NETLOOM_STATE", "/var/lib/netloom/agent.json")
+KEY_PATH = os.environ.get("NETLOOM_KEY_FILE", os.path.join(os.path.dirname(STATE_PATH) or ".", "private.key"))
+ROTATE_DAYS = float(os.environ.get("NETLOOM_KEY_ROTATE_DAYS", "30"))
 DIRECT_TIMEOUT = 20      # seconds without handshake before trying the next endpoint
 BACKOFF = 60             # seconds before retrying a peer that fell back to the hub
 HANDSHAKE_FRESH = 180
@@ -77,6 +83,7 @@ class Api:
         self.token = ""
         self.refresh_token = ""
         self.state_path = STATE_PATH
+        self.public_key = ""  # set by the Agent when the device manages its own key
         self._load_state()
         self.pin = os.environ.get("NETLOOM_CERT_SHA256", "").replace(":", "").lower()
         self.ctx = ssl.create_default_context()
@@ -152,15 +159,20 @@ class Api:
                     raise
                 self.refresh_token = ""
         if "NETLOOM_USER" in os.environ:
-            self._take(self.call("POST", "/login", {
+            self._take(self.call("POST", "/login", self._with_key({
                 "username": os.environ["NETLOOM_USER"], "password": os.environ["NETLOOM_PASSWORD"], "os": "linux",
-            }, auth=False))
+            }), auth=False))
             return
         key = os.environ.get("NETLOOM_ENROLL_KEY", "")
         if not key:
             raise ApiError(401, "session expired and no NETLOOM_USER or NETLOOM_ENROLL_KEY to start a new one")
-        self._take(self.call("POST", "/enroll", {"key": key, "hostname": os.uname().nodename, "os": "linux"},
-                             auth=False))
+        self._take(self.call("POST", "/enroll", self._with_key(
+            {"key": key, "hostname": os.uname().nodename, "os": "linux"}), auth=False))
+
+    def _with_key(self, body: dict) -> dict:
+        if self.public_key:
+            body["public_key"] = self.public_key
+        return body
 
     def renew(self) -> None:
         """Refresh the session; log in again only if the refresh token is gone."""
@@ -380,9 +392,66 @@ class Mesh:
         return direct, relayed
 
 
+class KeyStore:
+    """The device's WireGuard key pair. The private half never leaves this file."""
+
+    def __init__(self, path: str = KEY_PATH) -> None:
+        self.path = path
+        self.private = ""
+        self.public = ""
+
+    def _write(self, path: str, private: str) -> None:
+        os.makedirs(os.path.dirname(path) or ".", mode=0o700, exist_ok=True)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(private + "\n")
+
+    @staticmethod
+    def generate() -> tuple[str, str]:
+        private = sh("wg", "genkey").strip()
+        return private, sh("wg", "pubkey", input=private).strip()
+
+    def load_or_create(self) -> None:
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                self.private = f.read().strip()
+        except OSError:
+            self.private = ""
+        if self.private:
+            self.public = sh("wg", "pubkey", input=self.private).strip()
+            return
+        self.private, self.public = self.generate()
+        self._write(self.path, self.private)
+        log(f"generated a new WireGuard key in {self.path}")
+
+    def age_days(self, now: float | None = None) -> float:
+        try:
+            return ((now or time.time()) - os.stat(self.path).st_mtime) / 86400
+        except OSError:
+            return 0.0
+
+    def rotate(self, api: "Api") -> bool:
+        """New pair → tell the server → only then replace the file. On failure the old key stays."""
+        private, public = self.generate()
+        tmp = self.path + ".new"
+        self._write(tmp, private)
+        try:
+            api.authed("POST", "/rotate-key", {"public_key": public})
+        except (ApiError, OSError) as e:
+            os.unlink(tmp)
+            log(f"key rotation refused ({e}); keeping the current key")
+            return False
+        os.replace(tmp, self.path)
+        self.private, self.public = private, public
+        api.public_key = public
+        log("WireGuard key rotated")
+        return True
+
+
 class Agent:
-    def __init__(self, api: Api) -> None:
+    def __init__(self, api: Api, keys: "KeyStore | None" = None) -> None:
         self.api = api
+        self.keys = keys
         self.cfg: dict | None = None
         self.mesh = Mesh()
         self.stopping = False
@@ -394,13 +463,25 @@ class Agent:
             if version["current_revision"] == self.cfg["revision"]:
                 return
         new = self.api.authed("GET", "/config")
+        if not new["peer"].get("private_key"):
+            if not self.keys or not self.keys.private:
+                raise ApiError(409, "the server expects this device to hold its own key, but there is none")
+            new["peer"]["private_key"] = self.keys.private
         if self.cfg is not None and hub_signature(self.cfg) != hub_signature(new):
             self.mesh.clear()  # a new key or hub: mesh peers are set up again on the new interface
         apply_config(self.cfg, new)
         self.cfg = new
         log(f"config revision {new['revision']} applied")
 
+    def maybe_rotate(self, now: float | None = None) -> None:
+        if not self.keys or ROTATE_DAYS <= 0 or self.keys.age_days(now) < ROTATE_DAYS:
+            return
+        if self.keys.rotate(self.api):
+            self.mesh.clear()
+            self.cfg = None  # rebuild the tunnel with the new key on the next sync
+
     def tick(self) -> None:
+        self.maybe_rotate()
         self.sync_config()
         assert self.cfg is not None
         peer_id = self.cfg["metadata"]["peer_id"]
@@ -448,7 +529,13 @@ def main() -> int:
     if not BASE.startswith("http") or not has_identity:
         print(__doc__)
         return 2
-    agent = Agent(Api())
+    api = Api()
+    keys = None
+    if os.environ.get("NETLOOM_SERVER_KEYS") != "1":
+        keys = KeyStore()
+        keys.load_or_create()
+        api.public_key = keys.public
+    agent = Agent(api, keys)
     signal.signal(signal.SIGTERM, agent.stop)
     signal.signal(signal.SIGINT, agent.stop)
     try:

@@ -1,3 +1,4 @@
+from datetime import datetime
 import json
 from typing import Literal
 
@@ -89,6 +90,8 @@ class PeerResponse(BaseModel):
     os: str | None = None
     description: str | None = None
     public_key: str
+    key_source: str = "server"
+    key_rotated_at: datetime | None = None
     assigned_ip: str
     network_id: int | None
     tunnel_mode: str
@@ -140,6 +143,8 @@ class PeerResponse(BaseModel):
             os=getattr(peer, 'os', None),
             description=getattr(peer, 'description', None),
             public_key=peer.public_key,
+            key_source=getattr(peer, "key_source", "server") or "server",
+            key_rotated_at=getattr(peer, "key_rotated_at", None),
             assigned_ip=peer.assigned_ip,
             network_id=peer.network_id,
             tunnel_mode=peer.tunnel_mode,

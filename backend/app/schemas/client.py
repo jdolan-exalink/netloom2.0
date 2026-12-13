@@ -13,6 +13,12 @@ class ClientLoginRequest(BaseModel):
     device_fingerprint: Optional[str] = None
     os: Optional[str] = None  # Client-reported OS: windows, macos, linux, android, ios
     auth_method: str = "auto"  # "auto", "local", "ad"
+    # Optional: the device generated its own key pair and sends only the public half.
+    public_key: Optional[str] = Field(None, max_length=64)
+
+
+class ClientRotateKeyRequest(BaseModel):
+    public_key: str = Field(..., min_length=44, max_length=44)
 
 
 class ClientRefreshRequest(BaseModel):
@@ -37,7 +43,7 @@ class WireGuardServerConfig(BaseModel):
 
 
 class WireGuardPeerConfig(BaseModel):
-    private_key: str
+    private_key: Optional[str] = None  # None: the device keeps its own (key_source="client")
     address: str
     dns: Optional[str] = None
     persistent_keepalive: int = 25
