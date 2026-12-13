@@ -18,6 +18,7 @@ def _pub() -> str:
 def no_wireguard(monkeypatch):
     from app.services import sync_service, wg_service
     monkeypatch.setattr(wg_service, "apply_config", lambda *a, **k: None)
+    monkeypatch.setattr(wg_service, "get_peer_statuses", lambda *a, **k: {})  # CI has no `wg` binary
     monkeypatch.setattr(sync_service, "apply_permission_changes", lambda *a, **k: None)
 
 
