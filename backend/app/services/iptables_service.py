@@ -89,35 +89,66 @@ def revoked_ranges(before, after):
     return sorted({str(n) for n in remaining})
 
 
+def _isolation_rules(overlays) -> list[str]:
+    """Drop traffic the hub must not forward between overlay interfaces.
+
+    Extra overlays never reach each other; an isolated one cannot reach the default one
+    either. Runs before every ACCEPT (also ESTABLISHED) so nothing crosses.
+    """
+    rules = []
+    default = settings.wg_interface
+    for i, overlay in enumerate(overlays):
+        iface = overlay.interface_name
+        others = [o.interface_name for o in overlays[i + 1:]]
+        if overlay.isolated:
+            others.insert(0, default)
+        for other in others:
+            rules.append(f"-A {FORWARD_CHAIN} -i {iface} -o {other} -j DROP")
+            rules.append(f"-A {FORWARD_CHAIN} -i {other} -o {iface} -j DROP")
+    return rules
+
+
 def build_rules(db, outbound_iface, server_ip):
+    from app.models.overlay import Overlay
+
     cfg = db.query(ServerConfig).first()
     firewall_on = bool(cfg and cfg.firewall_enabled)
     peers = db.query(Peer).filter(Peer.is_enabled == True, Peer.peer_type != "server").all()
     sources = sorted({s for p in peers for s in _sources(p)})
     permissions = {}
-    forward = [f"-A {FORWARD_CHAIN} -i {settings.wg_interface} -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT"]
+    # Multi-network: with no extra overlays this is exactly the single-interface rule set.
+    overlays = db.query(Overlay).order_by(Overlay.id).all()
+    ifaces = {o.id: o.interface_name for o in overlays}
+    all_ifaces = [settings.wg_interface] + [o.interface_name for o in overlays]
+    forward = _isolation_rules(overlays)
+    for iface in all_ifaces:
+        forward.append(f"-A {FORWARD_CHAIN} -i {iface} -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT")
     # Return packets only; this does not grant initiation from local LANs.
-    forward += [f"-A {FORWARD_CHAIN} -o {settings.wg_interface} -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT"]
+    for iface in all_ifaces:
+        forward.append(f"-A {FORWARD_CHAIN} -o {iface} -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT")
     if firewall_on:
         for peer in peers:
             access = compile_access(db, peer.id)
             allowed = sorted(access.full)
             port_rules = sorted(access.port_allow, key=lambda r: r.label)
+            iface = ifaces.get(peer.overlay_id, settings.wg_interface)
             for src in _sources(peer):
                 src = str(ipaddress.ip_network(src, strict=False))
                 # Ports count as reachable for session revocation bookkeeping.
                 permissions[src] = set(access.reachable)
                 for dst in allowed:
-                    forward.append(f"-A {FORWARD_CHAIN} -i {settings.wg_interface} -s {src} -d {dst} -j ACCEPT")
+                    forward.append(f"-A {FORWARD_CHAIN} -i {iface} -s {src} -d {dst} -j ACCEPT")
                 for rule in port_rules:
                     forward.append(
-                        f"-A {FORWARD_CHAIN} -i {settings.wg_interface} -s {src} -d {rule.destination} "
+                        f"-A {FORWARD_CHAIN} -i {iface} -s {src} -d {rule.destination} "
                         f"-p {rule.protocol} {_dport(rule)} -j ACCEPT"
                     )
-                forward.append(f"-A {FORWARD_CHAIN} -i {settings.wg_interface} -s {src} -j DROP")
-        forward.append(f"-A {FORWARD_CHAIN} -i {settings.wg_interface} -j DROP")
+                forward.append(f"-A {FORWARD_CHAIN} -i {iface} -s {src} -j DROP")
+        for iface in all_ifaces:
+            forward.append(f"-A {FORWARD_CHAIN} -i {iface} -j DROP")
     else:
-        forward.append(f"-A {FORWARD_CHAIN} -i {settings.wg_interface} -j ACCEPT")
+        for iface in all_ifaces:
+            forward.append(f"-A {FORWARD_CHAIN} -i {iface} -j ACCEPT")
     nat = []
     networks = db.query(Network).order_by(Network.id).all()
     # Limit every NAT rule to known VPN sources, including branch LANs.

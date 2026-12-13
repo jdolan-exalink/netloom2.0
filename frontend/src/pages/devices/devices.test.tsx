@@ -83,6 +83,8 @@ vi.mock("@/api/dashboard", () => ({
       }),
   },
 }));
+const overlays = vi.hoisted(() => ({ list: vi.fn() }));
+vi.mock("@/api/overlays", () => ({ overlaysApi: overlays }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { username: "admin", is_admin: true } }) }));
 
 function renderPage(url = "/peers") {
@@ -104,6 +106,7 @@ const rows = () => screen.getAllByRole("row").slice(1); // minus header
 beforeEach(() => {
   Object.values(api).forEach((f) => f.mockReset());
   api.list.mockResolvedValue({ data: PEERS });
+  overlays.list.mockResolvedValue({ data: { default: null, overlays: [], suggested_interface: "wg1", suggested_port: 51821 } });
   api.getPermissions.mockResolvedValue({
     data: { group_policies: [{ source_group_id: 1, dest_group_id: 2, action: "allow", direction: "both" }], overrides: [], final_cidrs: ["10.10.10.0/24"] },
   });
@@ -220,6 +223,37 @@ describe("Alta de usuario remoto", () => {
 
     await userEvent.click(screen.getByRole("button", { name: /Crear usuario y equipo/ }));
     expect(api.createRoadWarrior).toHaveBeenCalledWith(expect.objectContaining({ group_ids: [] }));
+  });
+});
+
+describe("Alta en otra red VPN", () => {
+  it("lets a new device join an extra overlay and shows its badge", async () => {
+    overlays.list.mockResolvedValue({ data: {
+      default: { name: "default", interface_name: "wg0", subnet: "100.169.0.0/16", address: "100.169.0.1/16", listen_port: 51820, endpoint: "vpn", peer_count: 3 },
+      overlays: [{ id: 7, name: "Clientes", interface_name: "wg1", subnet: "10.60.0.0/24", enabled: true }],
+      suggested_interface: "wg2", suggested_port: 51822,
+    } });
+    api.createRoadWarrior.mockResolvedValue({
+      data: peer({ id: 9, name: "cli", owner: "cli", assigned_ip: "10.60.0.2/32", overlay_id: 7, overlay_name: "Clientes" }),
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Agregar equipo" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Usuario remoto/ }));
+    await userEvent.type(screen.getByLabelText("Nombre del equipo"), "cli");
+    await userEvent.type(screen.getByLabelText("Usuario de acceso"), "cli");
+    await userEvent.type(screen.getByLabelText("Contraseña"), "secret123");
+    await userEvent.type(screen.getByLabelText("Confirmar contraseña"), "secret123");
+    await userEvent.click(screen.getByRole("button", { name: /Siguiente/ }));
+    await userEvent.selectOptions(await screen.findByLabelText("Red VPN"), "7");
+    await userEvent.click(screen.getByRole("button", { name: /Siguiente/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Crear usuario y equipo/ }));
+    expect(api.createRoadWarrior).toHaveBeenCalledWith(expect.objectContaining({ name: "cli", overlay_id: 7 }));
+  });
+
+  it("tags devices of an extra overlay in the table", async () => {
+    api.list.mockResolvedValue({ data: [...PEERS, peer({ id: 8, name: "cli-pc", assigned_ip: "10.60.0.5/32", overlay_id: 7, overlay_name: "Clientes" })] });
+    renderPage();
+    expect(await screen.findByTitle("Red VPN: Clientes")).toHaveTextContent("Clientes");
   });
 });
 

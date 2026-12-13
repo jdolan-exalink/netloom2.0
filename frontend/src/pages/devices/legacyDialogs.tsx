@@ -27,6 +27,7 @@ import { formatHandshake, formatBytes } from "@/lib/utils";
 import { copyText } from "@/lib/clipboard";
 import { Apple, Building2, Check, ChevronLeft, ChevronRight, Download, Laptop, Monitor, Pencil, Plus, QrCode, RotateCcw, Router, Server, Smartphone, Trash2, User, Users } from "lucide-react";
 import type { Peer } from "@/types/peer";
+import { OverlaySelect } from "@/pages/overlays/OverlaySelect";
 
 type PeerConfigFormat = "standard" | "mikrotik" | "opnsense";
 
@@ -282,6 +283,7 @@ const rwSchema = z.object({
   device_type: z.enum(["laptop", "ios", "android", "server"]),
   tunnel_mode: z.enum(["full", "split"]),
   network_id: z.coerce.number().optional().nullable(),
+  overlay_id: z.coerce.number().optional().nullable(),
   dns: z.string().optional(),
   group_ids: z.array(z.coerce.number()),
   persistent_keepalive: z.coerce.number().default(25),
@@ -295,6 +297,7 @@ const boSchema = z.object({
   device_type: z.enum(["router", "server"]),
   network_id: z.coerce.number().optional().nullable(),
   remote_subnets: z.array(z.object({ cidr: z.string().regex(/^\d+\.\d+\.\d+\.\d+\/\d+$/, "wizards.validation.invalidCidr") })).min(1),
+  overlay_id: z.coerce.number().optional().nullable(),
   dns: z.string().optional(),
   group_ids: z.array(z.coerce.number()),
   persistent_keepalive: z.coerce.number().default(25),
@@ -363,7 +366,7 @@ export function RoadWarriorWizard({ onDone, onCancel }: { onDone: () => void; on
 
   const stepFields: Array<Array<keyof RWForm>> = [
     ["name", "username", "password", "password_confirm", "device_type", "tunnel_mode"],
-    ["network_id", "dns"],
+    ["network_id", "overlay_id", "dns"],
     ["group_ids"],
   ];
 
@@ -383,6 +386,7 @@ export function RoadWarriorWizard({ onDone, onCancel }: { onDone: () => void; on
       const { password_confirm, ...payload } = data;
       const res = await peersApi.createRoadWarrior({
         ...payload,
+        overlay_id: payload.overlay_id || null,
         password: payload.password || undefined,
       });
       setCreatedPeer(res.data);
@@ -462,6 +466,7 @@ export function RoadWarriorWizard({ onDone, onCancel }: { onDone: () => void; on
             )}
             {step === 1 && (
               <div className="space-y-3">
+                <OverlaySelect id="rw-overlay" field={register("overlay_id")} />
                 <div className="space-y-1">
                   <Label>{t("wizards.lan")}</Label>
                   <p className="text-xs text-on-surface-variant">{t("wizards.lanHint")}</p>
@@ -622,6 +627,7 @@ export function BranchOfficeWizard({ onDone, onCancel }: { onDone: () => void; o
   const onSubmit = async (data: BOForm) => {
     const res = await peersApi.createBranchOffice({
       ...data,
+      overlay_id: data.overlay_id || null,
       remote_subnets: data.remote_subnets.map((s) => s.cidr),
     });
     setCreatedPeer(res.data);
@@ -653,6 +659,7 @@ export function BranchOfficeWizard({ onDone, onCancel }: { onDone: () => void; o
                     <option value="server">{t("wizards.server")}</option>
                   </select>
                 </div>
+                <OverlaySelect id="bo-overlay" field={register("overlay_id")} />
                 <div className="space-y-1">
                   <Label>{t("wizards.lan")}</Label>
                   <p className="text-xs text-on-surface-variant">{t("wizards.lanHint")}</p>

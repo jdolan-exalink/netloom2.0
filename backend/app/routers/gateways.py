@@ -62,7 +62,7 @@ def gateways(db: Session = Depends(get_db), _: User = Depends(require_admin)):
             networks=[GatewayNetwork(id=n.id, name=n.name, subnet=n.subnet) for n in owned],
         ))
     candidates = [ExitCandidate(peer_id=p.id, name=p.name, peer_type=p.peer_type, online=p.public_key in online)
-                  for p in peers if p.is_enabled]
+                  for p in peers if p.is_enabled and p.overlay_id is None]
     return GatewaysResponse(sites=sites, exit_peer_id=cfg.exit_peer_id, exit_candidates=candidates)
 
 
@@ -75,6 +75,8 @@ def set_exit(body: ExitUpdate, db: Session = Depends(get_db), admin: User = Depe
             raise HTTPException(404, "Equipo no encontrado")
         if not peer.is_enabled:
             raise HTTPException(409, "El equipo está deshabilitado")
+        if peer.overlay_id is not None:
+            raise HTTPException(409, "La salida a internet sólo puede ser un equipo de la red VPN principal")
     before = cfg.exit_peer_id
     cfg.exit_peer_id = body.peer_id
     db.commit()

@@ -221,6 +221,7 @@ def generate_server_peer_block(peer: Peer, server_allowed_ips: list[str]) -> str
 def generate_full_server_config(
     server_config: ServerConfig,
     enabled_peers: list[tuple[Peer, list[str]]],  # (peer, server_allowed_ips)
+    hooks: bool = True,
 ) -> str:
     """
     Build the complete wg0.conf for the server side.
@@ -234,7 +235,8 @@ def generate_full_server_config(
     ]
     if server_config.mtu:
         lines.append(f"MTU = {server_config.mtu}")
-    for directive, command in (("PostUp", settings.wg_post_up), ("PostDown", settings.wg_post_down)):
+    # Host PostUp/PostDown belong to the default interface only (extra overlays pass hooks=False).
+    for directive, command in (("PostUp", settings.wg_post_up), ("PostDown", settings.wg_post_down)) if hooks else ():
         command = command.strip()
         if command and "\n" not in command and "\r" not in command:
             lines.append(f"{directive} = {command}")

@@ -429,12 +429,35 @@ def compile_client_allowed_ips(db: Session, peer_id: int, force_split: bool = Fa
     owned = {n.subnet for n in db.query(Network).filter(Network.peer_id == peer_id).all()}
     if peer.remote_subnets:
         owned.update(json.loads(peer.remote_subnets))
-    allowed_cidrs = sorted({n.subnet for n in db.query(Network).all()} - owned)
+    networks = db.query(Network).all()
+    from app.models.overlay import Overlay
+    overlays = {o.id: o for o in db.query(Overlay).all()}
+    if overlays:
+        # Multi-network: LANs behind a site of another overlay are only routed when that
+        # overlay is reachable from this one (never between two extra overlays).
+        from app.services.overlay_service import can_reach
+        owners = {p.id: p.overlay_id for p in db.query(Peer).filter(Peer.id.in_(
+            {n.peer_id for n in networks if n.peer_id is not None})).all()}
+        networks = [n for n in networks if n.peer_id is None
+                    or can_reach(peer.overlay_id, owners.get(n.peer_id), overlays)]
+    allowed_cidrs = sorted({n.subnet for n in networks} - owned)
     
     # Always include VPN subnet
     from app.config import settings
     cfg = db.query(ServerConfig).first()
     vpn_subnet = str(ipaddress.ip_network(cfg.address, strict=False)) if cfg else settings.subnet
+    if peer.overlay_id is not None and peer.overlay_id in overlays:
+        overlay = overlays[peer.overlay_id]
+        default_subnet = vpn_subnet
+        vpn_subnet = str(ipaddress.ip_network(overlay.subnet, strict=False))
+        if not overlay.isolated and default_subnet not in allowed_cidrs:
+            allowed_cidrs.append(default_subnet)
+    elif overlays:
+        # Default-overlay peers reach the tunnel subnets of non-isolated overlays.
+        for overlay in overlays.values():
+            subnet = str(ipaddress.ip_network(overlay.subnet, strict=False))
+            if not overlay.isolated and subnet not in allowed_cidrs:
+                allowed_cidrs.append(subnet)
     if vpn_subnet not in allowed_cidrs:
         allowed_cidrs.append(vpn_subnet)
     

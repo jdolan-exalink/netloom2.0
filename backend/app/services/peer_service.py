@@ -143,6 +143,9 @@ def _validate_remote_subnets(db, subnets, peer_id=None):
     for i, target in enumerate(targets):
         if cfg and target.overlaps(ipaddress.ip_network(cfg.address, strict=False)):
             raise ValueError("La LAN se solapa con la red de túneles")
+        from app.services.overlay_service import overlapping_overlay
+        if overlay := overlapping_overlay(db, str(target)):
+            raise ValueError(f"La LAN se solapa con la red VPN {overlay.name}")
         if any(target.overlaps(other) for other in targets[:i]):
             raise ValueError("Las subredes de la sucursal se solapan")
         for network in db.query(Network).all():
@@ -152,6 +155,24 @@ def _validate_remote_subnets(db, subnets, peer_id=None):
                 continue  # A previously registered, unassigned LAN can be claimed by its router.
             if target.overlaps(ipaddress.ip_network(network.subnet)):
                 raise ValueError(f"La subred se solapa con {network.name}")
+
+
+def _resolve_overlay(db: Session, overlay_id: int | None):
+    """The extra overlay a new peer joins (None: the default overlay, wg0)."""
+    if not overlay_id:
+        return None
+    from app.models.overlay import Overlay
+    overlay = db.get(Overlay, overlay_id)
+    if overlay is None:
+        raise ValueError(f"Red VPN {overlay_id} no encontrada")
+    return overlay
+
+
+def _allocate_ip(db: Session, overlay) -> str:
+    if overlay is None:
+        return get_next_available_ip(settings.subnet, _get_used_ips(db))
+    from app.services.overlay_service import allocate_ip
+    return allocate_ip(db, overlay)
 
 
 def _resolve_login_user(db: Session, username: str, password: str | None) -> tuple[User, bool]:
@@ -195,8 +216,8 @@ def create_roadwarrior(db: Session, data: RoadWarriorCreate, created_by: int, ow
         if not network:
             raise ValueError(f"Network {network_id} not found")
 
-    used_ips = _get_used_ips(db)
-    assigned_ip = get_next_available_ip(settings.subnet, used_ips)
+    overlay = _resolve_overlay(db, getattr(data, "overlay_id", None))
+    assigned_ip = _allocate_ip(db, overlay)
     private_key, public_key = safe_generate_keypair()
 
     peer = Peer(
@@ -207,6 +228,7 @@ def create_roadwarrior(db: Session, data: RoadWarriorCreate, created_by: int, ow
         private_key=private_key,
         public_key=public_key,
         assigned_ip=assigned_ip,
+        overlay_id=overlay.id if overlay else None,
         network_id=network_id,
         tunnel_mode=data.tunnel_mode,
         dns=data.dns,
@@ -249,8 +271,8 @@ def create_branch_office(db: Session, data: BranchOfficeCreate, created_by: int)
         if not network:
             raise ValueError(f"Network {network_id} not found")
 
-    used_ips = _get_used_ips(db)
-    assigned_ip = get_next_available_ip(settings.subnet, used_ips)
+    overlay = _resolve_overlay(db, getattr(data, "overlay_id", None))
+    assigned_ip = _allocate_ip(db, overlay)
     private_key, public_key = safe_generate_keypair()
 
     peer = Peer(
@@ -260,6 +282,7 @@ def create_branch_office(db: Session, data: BranchOfficeCreate, created_by: int)
         private_key=private_key,
         public_key=public_key,
         assigned_ip=assigned_ip,
+        overlay_id=overlay.id if overlay else None,
         network_id=network_id,
         tunnel_mode="split",
         remote_subnets=json.dumps(data.remote_subnets),
@@ -351,6 +374,10 @@ def update_peer(db: Session, peer: Peer, data: PeerUpdate) -> Peer:
                     peer_id=peer.id,
                 ))
     
+    if "overlay_id" in data.model_fields_set:
+        update_data.pop("overlay_id", None)
+        _move_to_overlay(db, peer, data.overlay_id)
+
     for key, value in update_data.items():
         setattr(peer, key, value)
     if "remote_subnets" in data.model_fields_set:
@@ -362,6 +389,30 @@ def update_peer(db: Session, peer: Peer, data: PeerUpdate) -> Peer:
     db.commit()
     wg_service.apply_config(db)
     return peer
+
+
+def _move_to_overlay(db: Session, peer: Peer, overlay_id: int | None) -> None:
+    """Moving a device to another VPN network re-addresses it in that network's subnet.
+
+    Its tunnel IP, server key, endpoint and port change, so the device must fetch its
+    configuration again (managed agents do it on their own: the revision changes).
+    """
+    overlay_id = overlay_id or None
+    if overlay_id == peer.overlay_id:
+        return
+    if peer.is_system or peer.peer_type == "server":
+        raise ValueError("El servidor VPN no cambia de red")
+    from app.models.server_config import ServerConfig
+    cfg = db.query(ServerConfig).first()
+    if overlay_id is not None and cfg and cfg.exit_peer_id == peer.id:
+        raise ValueError("Este equipo es la salida a internet: quitalo de ahí antes de moverlo de red")
+    overlay = _resolve_overlay(db, overlay_id)
+    from app.services.overlay_service import allocate_ip
+    peer.assigned_ip = allocate_ip(db, overlay, exclude_peer_id=peer.id) if overlay else get_next_available_ip(
+        settings.subnet, _get_used_ips(db, exclude_peer_id=peer.id))
+    peer.overlay_id = overlay_id
+    # Mesh candidates were learned on the old interface.
+    peer.mesh_reported_at = None
 
 
 def revoke_peer(db: Session, peer: Peer) -> None:

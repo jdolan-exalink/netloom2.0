@@ -37,6 +37,8 @@ def exit_peer(db: Session, cfg: ServerConfig | None = None) -> Peer | None:
     peer = db.get(Peer, cfg.exit_peer_id)
     if not peer or not peer.is_enabled or peer.revoked_at is not None or peer.peer_type == "server":
         return None
+    if getattr(peer, "overlay_id", None) is not None:
+        return None  # the exit gateway only serves the default overlay (wg0)
     return peer
 
 

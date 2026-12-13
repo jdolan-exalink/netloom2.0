@@ -27,7 +27,8 @@
       "systemDiagnostics": "Diagnostics",
       "access": "Matrix",
       "gateways": "Gateways and DNS",
-      "systemTokens": "API tokens"
+      "systemTokens": "API tokens",
+      "overlays": "VPN networks"
     },
     "context": "{{section}} sections",
     "collapse": "Hide panel",
@@ -51,7 +52,8 @@
       "dashboard": "",
       "peers": "",
       "access": "",
-      "gateways": ""
+      "gateways": "",
+      "overlays": ""
     }
   },
   "user": {

@@ -21,6 +21,7 @@ import type { PeerGroup } from "@/types/network";
 import type { Peer, PeerStatus } from "@/types/peer";
 import type { SyncItem } from "@/api/sync";
 import { DeviceIcon } from "./DeviceIcon";
+import { OverlayBadge } from "@/pages/overlays/OverlaySelect";
 
 export const PRESENCE_DOT: Record<Presence, string> = {
   yes: "bg-success",
@@ -378,6 +379,7 @@ export function DeviceTable({ peers, groups, statuses, syncItems, selectedId, on
                 {/* ── IP ── */}
                 <td className="px-3">
                   <span className="block font-mono text-[13px] text-on-surface">{p.assigned_ip.split("/")[0]}</span>
+                  <OverlayBadge name={p.overlay_name} />
                   {status?.endpoint && (
                     <span
                       className="mt-0.5 block max-w-[150px] truncate font-mono text-[11px] text-muted-fg"

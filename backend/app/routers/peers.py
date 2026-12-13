@@ -28,18 +28,20 @@ from app.utils.qr import generate_qr_png
 router = APIRouter(prefix="/api/peers", tags=["peers"])
 
 PEER_AUDIT_FIELDS = ("name", "description", "device_type", "network_id", "dns", "persistent_keepalive",
-                     "tunnel_mode", "remote_subnets", "user_id", "is_enabled")
+                     "tunnel_mode", "remote_subnets", "user_id", "is_enabled", "overlay_id", "assigned_ip")
 
 
-def _get_server_config(db):
+def _get_server_config(db, peer=None):
+    """server_config, or the hub side of the peer's overlay (its own key, endpoint and port)."""
     from app.models.server_config import ServerConfig
+    from app.services.overlay_service import server_view
     cfg = db.query(ServerConfig).first()
     if not cfg:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Server config not initialised yet",
         )
-    return cfg
+    return server_view(db, peer, cfg) if peer is not None else cfg
 
 
 @router.get("", response_model=list[PeerResponse])
@@ -252,7 +254,7 @@ def download_config(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
     _require_server_key(peer)
     _protect_system_peer(peer)
-    server_cfg = _get_server_config(db)
+    server_cfg = _get_server_config(db, peer)
     allowed_cidrs = compile_client_allowed_ips(db, peer_id)
     config_str = generate_client_config(peer, server_cfg, allowed_cidrs)
     
@@ -281,7 +283,7 @@ def download_mikrotik_config(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
     _require_server_key(peer)
     _protect_system_peer(peer)
-    server_cfg = _get_server_config(db)
+    server_cfg = _get_server_config(db, peer)
     allowed_cidrs = compile_client_allowed_ips(db, peer_id)
     
     config_str = generate_mikrotik_manual_commands(peer, server_cfg, allowed_cidrs)
@@ -353,7 +355,7 @@ def get_qrcode(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
     _require_server_key(peer)
     _protect_system_peer(peer)
-    server_cfg = _get_server_config(db)
+    server_cfg = _get_server_config(db, peer)
     allowed_cidrs = compile_client_allowed_ips(db, peer_id)
     config_str = generate_client_config(peer, server_cfg, allowed_cidrs)
     from datetime import datetime, timezone
@@ -468,7 +470,7 @@ def mikrotik_update(peer_id: int, interface: str, db: Session = Depends(get_db),
     peer = peer_service.get_peer(db, peer_id)
     if not peer or peer.peer_type != "branch_office":
         raise HTTPException(404, "Sucursal no encontrada")
-    cfg = _get_server_config(db)
+    cfg = _get_server_config(db, peer)
     routes = compile_client_allowed_ips(db, peer_id)
     marker = f"netloom-{peer_id}"
     lines = [f'/interface wireguard peers set [find interface={interface} public-key="{cfg.public_key}"] allowed-address={",".join(routes)}',

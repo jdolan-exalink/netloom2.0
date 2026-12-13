@@ -132,6 +132,8 @@ def peers_for(db: Session, me: Peer, statuses: dict[str, PeerStatus], now: datet
     for other in others:
         if getattr(other, "is_system", False) or other.peer_type == "branch_office":
             continue
+        if other.overlay_id != me.overlay_id:
+            continue  # multi-network: direct links only inside one overlay
         reported = _utc(other.mesh_reported_at)
         if reported is None or now - reported > CANDIDATE_TTL:
             continue
