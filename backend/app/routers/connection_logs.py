@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.dependencies import require_password_changed
+from app.dependencies import require_admin
 from app.models.user import User
 from app.schemas.connection_log import ConnectionLogResponse, ConnectionStats
 from app.services import connection_log_service
@@ -18,7 +18,7 @@ def list_connection_logs(
     severity: str | None = Query(None),
     peer_id: int | None = Query(None),
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     return connection_log_service.list_logs(
         db, limit=limit, offset=offset,
@@ -29,7 +29,7 @@ def list_connection_logs(
 @router.get("/stats", response_model=ConnectionStats)
 def get_connection_stats(
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     return connection_log_service.get_stats(db)
 
@@ -37,7 +37,7 @@ def get_connection_stats(
 @router.post("/sync")
 def sync_peer_status(
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Manually trigger peer status sync to detect connection issues."""
     connection_log_service.sync_peer_status_logs(db)

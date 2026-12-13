@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.dependencies import require_password_changed
+from app.dependencies import require_admin
 from app.models.ip_group import IpGroup, IpGroupEntry
 from app.models.network import Network
 from app.models.user import User
@@ -80,7 +80,7 @@ def _entry_payload(data: IpGroupEntryCreate, ip_group_id: int) -> IpGroupEntry:
 def list_ip_groups(
     network_id: int | None = None,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     query = db.query(IpGroup)
     if network_id is not None:
@@ -92,7 +92,7 @@ def list_ip_groups(
 def get_ip_group(
     ip_group_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     g = db.query(IpGroup).filter(IpGroup.id == ip_group_id).first()
     if not g:
@@ -104,7 +104,7 @@ def get_ip_group(
 def create_ip_group(
     body: IpGroupCreate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     network = db.query(Network).filter(Network.id == body.network_id).first()
     if not network:
@@ -141,7 +141,7 @@ def update_ip_group(
     ip_group_id: int,
     body: IpGroupUpdate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     g = db.query(IpGroup).filter(IpGroup.id == ip_group_id).first()
     if not g:
@@ -160,7 +160,7 @@ def update_ip_group(
 def delete_ip_group(
     ip_group_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     g = db.query(IpGroup).filter(IpGroup.id == ip_group_id).first()
     if not g:
@@ -181,7 +181,7 @@ def add_entry(
     ip_group_id: int,
     body: IpGroupEntryCreate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     g = db.query(IpGroup).filter(IpGroup.id == ip_group_id).first()
     if not g:
@@ -205,7 +205,7 @@ def update_entry(
     entry_id: int,
     body: IpGroupEntryUpdate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     entry = db.query(IpGroupEntry).filter(
         IpGroupEntry.id == entry_id,
@@ -240,7 +240,7 @@ def delete_entry(
     ip_group_id: int,
     entry_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     entry = db.query(IpGroupEntry).filter(
         IpGroupEntry.id == entry_id,

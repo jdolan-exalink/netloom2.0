@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.dependencies import require_admin, require_password_changed
+from app.dependencies import require_admin
 from app.models.peer import Peer
 from app.models.router_target import RouterTarget
 from app.models.user import User
@@ -25,7 +25,7 @@ def _get(db: Session, router_id: int) -> RouterTarget:
 
 
 @router.get("")
-def list_routers(db: Session = Depends(get_db), _: User = Depends(require_password_changed)):
+def list_routers(db: Session = Depends(get_db), _: User = Depends(require_admin)):
     return [sync_overview.router_dict(t) for t in db.query(RouterTarget).all()]
 
 
@@ -114,7 +114,7 @@ def sync_router_now(router_id: int, db: Session = Depends(get_db), user: User = 
 
 
 @sync_router.get("/overview")
-def overview(db: Session = Depends(get_db), _: User = Depends(require_password_changed)):
+def overview(db: Session = Depends(get_db), _: User = Depends(require_admin)):
     return sync_overview.build(db)
 
 

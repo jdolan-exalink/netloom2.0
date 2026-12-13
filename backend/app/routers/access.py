@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.dependencies import require_password_changed
+from app.dependencies import require_admin
 from app.models.user import User
 from app.schemas.access import AccessChanges, AccessCheckRequest, AccessCheckResult, AccessMatrix
 from app.services import access_service
@@ -13,12 +13,12 @@ router = APIRouter(prefix="/api/access", tags=["access"])
 
 
 @router.get("/matrix", response_model=AccessMatrix)
-def get_matrix(db: Session = Depends(get_db), _: User = Depends(require_password_changed)):
+def get_matrix(db: Session = Depends(get_db), _: User = Depends(require_admin)):
     return access_service.get_matrix(db)
 
 
 @router.post("/changes", response_model=AccessMatrix)
-def apply_changes(body: AccessChanges, db: Session = Depends(get_db), user: User = Depends(require_password_changed)):
+def apply_changes(body: AccessChanges, db: Session = Depends(get_db), user: User = Depends(require_admin)):
     try:
         return access_service.apply_changes(db, body.changes, user_id=user.id)
     except access_service.AccessError as e:
@@ -26,7 +26,7 @@ def apply_changes(body: AccessChanges, db: Session = Depends(get_db), user: User
 
 
 @router.post("/check", response_model=AccessCheckResult)
-def check_access(body: AccessCheckRequest, db: Session = Depends(get_db), _: User = Depends(require_password_changed)):
+def check_access(body: AccessCheckRequest, db: Session = Depends(get_db), _: User = Depends(require_admin)):
     try:
         ipaddress.ip_address(body.ip)
     except ValueError as e:

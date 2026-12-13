@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
-from app.dependencies import require_password_changed
+from app.dependencies import require_admin
 from app.models.server_config import ServerConfig
 from app.models.user import User
 from app.models.group import PeerGroup, ADGroupMapping
@@ -83,7 +83,7 @@ def health(db: Session = Depends(get_db)):
 @router.get("/server-config", response_model=ServerConfigResponse)
 def get_server_config(
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     cfg = db.query(ServerConfig).first()
     if not cfg:
@@ -95,7 +95,7 @@ def get_server_config(
 def update_server_config(
     body: ServerConfigUpdate,
     db: Session = Depends(get_db),
-    user: User = Depends(require_password_changed),
+    user: User = Depends(require_admin),
 ):
     cfg = db.query(ServerConfig).first()
     if not cfg:
@@ -139,7 +139,7 @@ def update_server_config(
 @router.post("/server-config/regenerate-key", response_model=RegenerateKeyResponse)
 def regenerate_keypair(
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Regenerate server keypair. This will disconnect all clients."""
     cfg = db.query(ServerConfig).first()
@@ -163,7 +163,7 @@ def regenerate_keypair(
 @router.post("/apply-config")
 def apply_config(
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Apply config to WireGuard. Auto-restarts WG if needed."""
     try:
@@ -181,7 +181,7 @@ def apply_config(
 
 @router.post("/backup", response_model=BackupResponse)
 def backup(
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
     backup_dir = Path("./data/backups")
@@ -199,7 +199,7 @@ def backup(
 @router.post("/wg/up")
 def wg_up(
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Bring WireGuard interface up. Creates it if needed."""
     if wg_service.is_interface_up():
@@ -221,7 +221,7 @@ def wg_up(
 
 @router.post("/wg/down")
 def wg_down(
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Bring WireGuard interface down."""
     if not wg_service.is_interface_up():
@@ -244,7 +244,7 @@ def wg_down(
 @router.post("/wg/restart")
 def wg_restart(
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Restart WireGuard: apply config, bring down, bring up."""
     try:
@@ -270,7 +270,7 @@ def wg_restart(
 @router.get("/firewall", response_model=FirewallStatusResponse)
 def get_firewall_status(
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Get the firewall enabled/disabled state. When disabled, all traffic is allowed."""
     cfg = db.query(ServerConfig).first()
@@ -283,7 +283,7 @@ def get_firewall_status(
 def set_firewall_status(
     body: FirewallStatusUpdate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Enable or disable the firewall. When disabled, all peers can reach all networks."""
     cfg = db.query(ServerConfig).first()
@@ -298,7 +298,7 @@ def set_firewall_status(
 
 
 @router.get("/metrics", response_model=SystemMetricsResponse)
-def get_metrics(_: User = Depends(require_password_changed)):
+def get_metrics(_: User = Depends(require_admin)):
     """Return current host CPU, RAM and disk usage."""
     ram = psutil.virtual_memory()
     cpu_percent = psutil.cpu_percent(interval=0.2)
@@ -316,7 +316,7 @@ def get_metrics(_: User = Depends(require_password_changed)):
 
 
 @router.get("/backup/export")
-def export_backup(_: User = Depends(require_password_changed)):
+def export_backup(_: User = Depends(require_admin)):
     """Download database and .env as a zip backup file."""
     db_path = Path(settings.db_path)
     if not db_path.exists():
@@ -352,7 +352,7 @@ def export_backup(_: User = Depends(require_password_changed)):
 @router.post("/backup/import")
 def import_backup(
     file: UploadFile,
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Restore backup from uploaded zip file."""
     import tempfile
@@ -402,7 +402,7 @@ def import_backup(
 
 @router.get("/tls", response_model=TLSConfigResponse)
 def get_tls_config(
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Get current TLS/HTTPS configuration."""
     from pathlib import Path as PathLib
@@ -432,7 +432,7 @@ def get_tls_config(
 @router.put("/tls", response_model=TLSConfigResponse)
 def update_tls_config(
     body: TLSConfigUpdate,
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """
     Update TLS/HTTPS configuration.
@@ -471,7 +471,7 @@ def update_tls_config(
 
 @router.post("/tls/regenerate-cert", response_model=TLSRegenerateCertResponse)
 def regenerate_tls_cert(
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """
     Regenerate self-signed TLS certificate.
@@ -513,7 +513,7 @@ def regenerate_tls_cert(
 @router.get("/ad", response_model=ADConfigResponse)
 def get_ad_config(
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Get current Active Directory configuration."""
     cfg = db.query(ServerConfig).first()
@@ -537,7 +537,7 @@ def get_ad_config(
 def update_ad_config(
     body: ADConfigUpdate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Update Active Directory configuration."""
     cfg = db.query(ServerConfig).first()
@@ -581,7 +581,7 @@ def update_ad_config(
 @router.post("/ad/test-connection")
 def test_ad_connection(
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Test connection to Active Directory server."""
     result = ad_service.test_ad_connection(db)
@@ -591,7 +591,7 @@ def test_ad_connection(
 @router.get("/ad/groups", response_model=ADGroupsFromADResponse)
 def get_ad_groups_from_server(
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Get list of groups from Active Directory server."""
     groups = ad_service.get_ad_groups(db)
@@ -601,7 +601,7 @@ def get_ad_groups_from_server(
 @router.get("/ad/group-mappings", response_model=list[ADGroupMappingResponse])
 def get_ad_group_mappings(
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Get all AD to NetLoom group mappings."""
     mappings = ad_mapping_service.get_ad_group_mappings(db)
@@ -627,7 +627,7 @@ def get_ad_group_mappings(
 def create_ad_group_mapping(
     body: ADGroupMappingCreate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Create a new AD to NetLoom group mapping."""
     group = db.query(PeerGroup).filter(PeerGroup.id == body.netloom_group_id).first()
@@ -658,7 +658,7 @@ def create_ad_group_mapping(
 def bulk_create_ad_group_mappings(
     body: ADGroupMappingBulkCreate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Create multiple AD to NetLoom group mappings at once."""
     mappings_data = [m.model_dump() for m in body.mappings]
@@ -687,7 +687,7 @@ def update_ad_group_mapping(
     mapping_id: int,
     body: ADGroupMappingUpdate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Update an existing AD to NetLoom group mapping."""
     if body.netloom_group_id:
@@ -727,7 +727,7 @@ def update_ad_group_mapping(
 def delete_ad_group_mapping(
     mapping_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Delete an AD to NetLoom group mapping."""
     success = ad_mapping_service.delete_ad_group_mapping(db, mapping_id)

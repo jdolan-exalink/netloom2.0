@@ -107,6 +107,12 @@ def login(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid username or password",
         )
+    if not user.is_admin:
+        # The dashboard is for administrators; device owners use the client API.
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only administrators can sign in to the dashboard",
+        )
 
     access_token = create_access_token(user.id)
     refresh_token = create_refresh_token(
@@ -182,7 +188,7 @@ def refresh_token(
 
     # Check if user is still active
     user = db.query(User).filter(User.id == refresh_record.user_id).first()
-    if not user or not user.is_active:
+    if not user or not user.is_active or not user.is_admin:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User account is inactive",
