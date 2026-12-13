@@ -38,7 +38,9 @@ def _refresh_revisions(db: Session) -> list[int]:
     for peer in db.query(Peer).filter(Peer.peer_type != "server").all():
         routes = compile_client_allowed_ips(db, peer.id)
         config = generate_client_config(peer, cfg, routes)
-        digest = hashlib.sha256((config + str(peer.is_enabled)).encode()).hexdigest()
+        # Being the exit node is not in the .conf text but the agent must hear about it.
+        exit_flag = "exit" if cfg.exit_peer_id == peer.id else ""
+        digest = hashlib.sha256((config + str(peer.is_enabled) + exit_flag).encode()).hexdigest()
         if digest == peer.desired_config_hash:
             continue
         revision += 1

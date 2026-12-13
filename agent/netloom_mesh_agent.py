@@ -544,6 +544,65 @@ class LocalFirewall:
             self.applied = ""
 
 
+EXIT_TABLE = "netloom_exit"
+
+
+def exit_script(iface: str = None) -> str:
+    """nftables: masquerade what arrives from the tunnel and leaves by any other interface."""
+    iface = iface or IFACE
+    return "\n".join([
+        f"table ip {EXIT_TABLE} {{",
+        "  chain post {",
+        "    type nat hook postrouting priority srcnat; policy accept;",
+        f'    iifname "{iface}" oifname != "{iface}" masquerade',
+        "  }",
+        "}",
+    ]) + "\n"
+
+
+class ExitNode:
+    """This device is the internet gateway: forward and masquerade full-tunnel traffic."""
+
+    def __init__(self) -> None:
+        self.on = False
+
+    def set(self, wanted: bool) -> None:
+        if wanted == self.on:
+            return
+        if wanted:
+            sh("sysctl", "-qw", "net.ipv4.ip_forward=1", check=False)
+            sh("nft", "delete", "table", "ip", EXIT_TABLE, check=False)
+            try:
+                sh("nft", "-f", "-", input=exit_script())
+            except Exception as e:  # noqa: BLE001
+                log(f"exit node: nft failed ({e}); traffic through this device will not reach the internet")
+                return
+            log("exit node on: forwarding VPN traffic to the internet")
+        else:
+            sh("nft", "delete", "table", "ip", EXIT_TABLE, check=False)
+            log("exit node off")
+        self.on = wanted
+
+
+def set_dns(cfg: dict) -> None:
+    """Split DNS with systemd-resolved: only names in the VPN domain go to the hub."""
+    domain = (cfg.get("metadata") or {}).get("dns_domain")
+    servers = [d.strip() for d in ((cfg.get("interface") or {}).get("dns") or "").split(",")]
+    servers = [d for d in servers if d and _is_ip(d)]
+    if not domain or not servers or not shutil.which("resolvectl"):
+        return
+    sh("resolvectl", "dns", IFACE, *servers, check=False)
+    sh("resolvectl", "domain", IFACE, f"~{domain}", check=False)
+
+
+def _is_ip(value: str) -> bool:
+    try:
+        ipaddress.ip_address(value)
+        return True
+    except ValueError:
+        return False
+
+
 class Mesh:
     """Per-peer state machine: trying endpoint i -> direct, or fallen back to the hub."""
 
@@ -682,6 +741,7 @@ class Agent:
         self.nat = "unknown"
         self.nat_checked = 0.0
         self.relay: Relay | None = None
+        self.exit = ExitNode()
         self.hub_since = time.time()  # when we last saw (or started waiting for) a hub handshake
 
     def sync_config(self) -> None:
@@ -702,6 +762,8 @@ class Agent:
             self.hub_since = time.time()
         apply_config(self.cfg, new)
         self.cfg = new
+        self.exit.set(bool((new.get("metadata") or {}).get("exit_node")))
+        set_dns(new)
         log(f"config revision {new['revision']} applied")
 
     def maybe_rotate(self, now: float | None = None) -> None:
@@ -795,6 +857,7 @@ class Agent:
         self.mesh.clear()
         self.firewall.teardown()
         self.close_relay()
+        self.exit.set(False)
         teardown()
 
     def run(self, sleep=time.sleep) -> None:

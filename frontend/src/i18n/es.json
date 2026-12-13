@@ -24,7 +24,8 @@
       "systemBackup": "Copias y mantenimiento",
       "systemAd": "Active Directory",
       "systemDiagnostics": "Diagnóstico",
-      "access": "Matriz"
+      "access": "Matriz",
+      "gateways": "Gateways y DNS"
     },
     "context": "Secciones de {{section}}",
     "collapse": "Ocultar panel",
@@ -45,7 +46,8 @@
       "systemDiagnostics": "Prueba de velocidad y latencia hacia el servidor.",
       "dashboard": "",
       "peers": "",
-      "access": ""
+      "access": "",
+      "gateways": ""
     }
   },
   "user": {

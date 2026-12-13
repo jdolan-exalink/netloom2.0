@@ -6,6 +6,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.services.dns_service import dns_for, domain_of
 from app.database import get_db
 from app.models.user import User
 from app.models.device import Device
@@ -491,18 +492,21 @@ def get_full_config(
         interface=WireGuardInterfaceConfig(
             tunnel_address=peer.assigned_ip,
             allowed_ips=allowed_ips,
-            dns=peer.dns or server_cfg.dns,
+            dns=dns_for(peer, server_cfg),
         ),
         peer=WireGuardPeerConfig(
             private_key=peer.private_key if peer.key_source != "client" else None,
             address=peer.assigned_ip,
-            dns=peer.dns or server_cfg.dns,
+            dns=dns_for(peer, server_cfg),
             persistent_keepalive=peer.persistent_keepalive,
         ),
         metadata={
             "peer_id": peer.id,
             "peer_name": peer.name,
             "peer_type": peer.peer_type,
+            # Internet gateway: this device forwards and masquerades full-tunnel traffic.
+            "exit_node": server_cfg.exit_peer_id == peer.id,
+            "dns_domain": domain_of(server_cfg) if server_cfg.dns_enabled else None,
             "generated_at": datetime.now(timezone.utc).isoformat(),
         },
     )

@@ -1,0 +1,51 @@
+{
+  "title": "Gateways y DNS",
+  "online": "En línea",
+  "offline": "Sin conexión",
+  "sites": {
+    "title": "Sitios que publican redes",
+    "desc": "Cada sitio enruta sus redes locales hacia la VPN. Las redes se editan desde Redes.",
+    "empty": "Todavía no hay sitios.",
+    "goNetworks": "Ir a Redes",
+    "noLan": "Sin redes locales"
+  },
+  "exit": {
+    "title": "Salida a internet",
+    "desc": "Los equipos en túnel completo salen a internet por el servidor. Podés elegir un sitio o equipo para que salgan por ahí (por ejemplo, para usar la IP pública de la oficina). Ese equipo tiene que reenviar y hacer NAT: el agente lo hace solo; en un router, configuralo a mano.",
+    "label": "Salen por",
+    "hub": "El servidor (por defecto)",
+    "offlineWarn": "{{name}} está sin conexión: los equipos en túnel completo se quedan sin internet hasta que vuelva o elijas otra salida.",
+    "confirmTitle": "¿Sacar internet por {{name}}?",
+    "confirmBody": "Todo el tráfico a internet de los equipos en túnel completo va a pasar por ese equipo. Si se desconecta, se quedan sin internet.",
+    "confirmHubTitle": "¿Volver a salir por el servidor?",
+    "confirmHubBody": "El tráfico a internet de los equipos en túnel completo vuelve a salir por el servidor.",
+    "apply": "Aplicar"
+  },
+  "dns": {
+    "title": "DNS interno",
+    "desc": "El servidor responde en {{ip}} los nombres <equipo>.{{domain}} y los registros de abajo; lo demás lo reenvía. Los equipos reciben ese DNS en su configuración.",
+    "enable": "Activar DNS interno",
+    "restartNote": "Mientras está apagado, los equipos usan el DNS de Ajustes o el suyo propio.",
+    "domain": "Dominio",
+    "upstream": "DNS de reenvío",
+    "upstreamHint": "Vacío: el del servidor. Ej.: 1.1.1.1, 9.9.9.9",
+    "save": "Guardar",
+    "records": "Nombres",
+    "name": "Nombre",
+    "address": "Dirección",
+    "source": "Origen",
+    "actions": "Acciones",
+    "src": {
+      "device": "Equipo",
+      "custom": "Propio",
+      "hub": "Servidor"
+    },
+    "newName": "Nombre nuevo",
+    "add": "Agregar",
+    "delete": "Eliminar {{name}}",
+    "deleteTitle": "¿Eliminar {{name}}?",
+    "deleteBody": "Los equipos dejan de poder resolver ese nombre.",
+    "deleteAction": "Eliminar"
+  },
+  "intro": "Por dónde entran las redes de cada sitio, por dónde salen a internet los equipos y qué nombres resuelve la VPN."
+}

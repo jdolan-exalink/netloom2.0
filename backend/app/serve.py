@@ -128,6 +128,10 @@ def start_nat_services(cfg: Settings) -> None:
     """STUN (UDP) and the WireGuard-over-TLS relay. Failures only disable that helper."""
     from app import nat
 
+    from app import dns
+
+    dns.AUTOSTART = True
+    dns.start_from_db()
     if cfg.stun_enabled:
         nat.start_stun(cfg.stun_port)
     if cfg.relay_enabled and cfg.tls_enabled:

@@ -42,10 +42,10 @@ def generate_client_config(
         f"PrivateKey = {peer.private_key}",
         f"Address = {peer.assigned_ip}",
     ]
-    if peer.dns:
-        lines.append(f"DNS = {peer.dns}")
-    elif server_config.dns:
-        lines.append(f"DNS = {server_config.dns}")
+    from app.services.dns_service import dns_for
+
+    if dns := dns_for(peer, server_config):
+        lines.append(f"DNS = {dns}")
 
     lines += [
         "",
@@ -99,10 +99,13 @@ def generate_mikrotik_config(
         f"client-endpoint: {server_config.endpoint}:{server_config.listen_port}",
     ]
     
-    if peer.dns:
-        lines.append(f"client-dns: {peer.dns}")
-    elif server_config.dns:
-        lines.append(f"client-dns: {server_config.dns}")
+    from app.services.dns_service import dns_for
+
+    if dns := dns_for(peer, server_config):
+        # MikroTik takes addresses only: drop the search domain.
+        servers = [d.strip() for d in dns.split(",") if _is_ip(d.strip())]
+        if servers:
+            lines.append(f"client-dns: {','.join(servers)}")
     
     if peer.persistent_keepalive and peer.persistent_keepalive > 0:
         lines.append(f"client-keepalive: {peer.persistent_keepalive}")
@@ -271,3 +274,13 @@ def warn_about_database_hooks(db) -> bool:
         cfg.post_down,
     )
     return True
+
+
+def _is_ip(value: str) -> bool:
+    import ipaddress
+
+    try:
+        ipaddress.ip_address(value)
+        return True
+    except ValueError:
+        return False
