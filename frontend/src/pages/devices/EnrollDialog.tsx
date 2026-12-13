@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, KeyRound } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { enrollmentApi, installScript, type EnrollmentKey } from "@/api/enrollment";
+import { enrollmentApi, installCommand, type AgentPlatform, type EnrollmentKey, type InstallInfo } from "@/api/enrollment";
 import { groupsApi } from "@/api/networks";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -40,6 +40,71 @@ function CopyBlock({ label, value, multiline = false }: { label: string; value: 
       >
         {value}
       </pre>
+    </div>
+  );
+}
+
+type PlatformTab = AgentPlatform | "phone";
+const PLATFORMS: PlatformTab[] = ["linux", "windows", "macos", "phone"];
+const NO_INFO: InstallInfo = { client_api_url: null, cert_sha256: null, spki_pin: null };
+const LABEL: Record<AgentPlatform, string> = {
+  linux: "devices.enroll.scriptLabel",
+  windows: "devices.enroll.scriptLabelWindows",
+  macos: "devices.enroll.scriptLabelMacos",
+};
+const HINT: Record<AgentPlatform, string> = {
+  linux: "devices.enroll.scriptHint",
+  windows: "devices.enroll.scriptHintWindows",
+  macos: "devices.enroll.scriptHintMacos",
+};
+
+/** Install command per operating system; phones get the QR route (there is no mobile agent). */
+function InstallTabs({ info, enrollKey }: { info: InstallInfo; enrollKey: string }) {
+  const { t } = useTranslation();
+  const [tab, setTab] = useState<PlatformTab>("linux");
+  let command: string | null = null;
+  let unsafe = false;
+  if (tab !== "phone") {
+    try {
+      command = installCommand(tab, info, enrollKey, window.location.hostname);
+    } catch {
+      unsafe = true;
+    }
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      <div role="tablist" aria-label={t("devices.enroll.platformsLabel")} className="flex flex-wrap gap-2">
+        {PLATFORMS.map((p) => (
+          <button
+            key={p}
+            type="button"
+            role="tab"
+            id={`enroll-tab-${p}`}
+            aria-selected={tab === p}
+            aria-controls="enroll-tabpanel"
+            onClick={() => setTab(p)}
+            className={cn(
+              "min-h-9 rounded-full border px-4 text-xs font-semibold",
+              tab === p ? "border-primary bg-primary/15 text-primary" : "border-outline text-on-surface hover:bg-surface-2",
+            )}
+          >
+            {t(`devices.enroll.platforms.${p}`)}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id="enroll-tabpanel" aria-labelledby={`enroll-tab-${tab}`} className="flex flex-col gap-2">
+        {tab === "phone" ? (
+          <p className="rounded-m3-md border border-outline-variant px-4 py-3 text-sm text-on-surface">{t("devices.enroll.phoneHint")}</p>
+        ) : unsafe || command === null ? (
+          <p role="alert" className="text-sm text-danger">{t("devices.enroll.unsafeValues")}</p>
+        ) : (
+          <>
+            <CopyBlock label={t(LABEL[tab])} value={command} multiline />
+            <p className="text-xs text-on-surface-variant">{t(HINT[tab])}</p>
+            {tab !== "linux" && <p className="text-xs text-on-surface-variant">{t("devices.enroll.hubOnlyNote")}</p>}
+          </>
+        )}
+      </div>
     </div>
   );
 }
@@ -118,12 +183,7 @@ export function EnrollDialog({ open, onClose }: { open: boolean; onClose: () => 
               {t("devices.enroll.onceWarning")}
             </p>
             <CopyBlock label={t("devices.enroll.keyLabel")} value={created.key} />
-            <CopyBlock
-              label={t("devices.enroll.scriptLabel")}
-              value={installScript(info.data ?? { client_api_url: null, cert_sha256: null, spki_pin: null }, created.key, window.location.hostname)}
-              multiline
-            />
-            <p className="text-xs text-on-surface-variant">{t("devices.enroll.scriptHint")}</p>
+            <InstallTabs info={info.data ?? NO_INFO} enrollKey={created.key} />
             {info.data && !info.data.client_api_url && (
               <p className="text-xs text-danger">{t("devices.enroll.noEndpoint")}</p>
             )}

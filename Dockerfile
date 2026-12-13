@@ -27,7 +27,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy backend source
 COPY backend/ .
-# Reference mesh agent, served to machines by GET /api/v1/client/agent/linux
+# Reference agent (+ Windows/macOS installers), served by GET /api/v1/client/agent/{platform}
 COPY agent/ ./agent/
 # netloomctl CLI, served to admins by GET /api/tokens/cli
 COPY cli/ ./cli/

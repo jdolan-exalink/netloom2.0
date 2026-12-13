@@ -92,9 +92,13 @@ From then on the machine renews with `/refresh` and never needs the key again.
 Errors: `401` with `detail` = invalid, expired, already used or revoked key.
 Rate-limited like `/login`.
 
-The reference Linux agent is served at `GET /api/v1/client/agent/linux` (public,
-no secrets). With `NETLOOM_ENROLL_KEY` it enrolls once and keeps the rotating
-refresh token in `NETLOOM_STATE` (default `/var/lib/netloom/agent.json`, 0600).
+The reference agent is served at `GET /api/v1/client/agent/{linux|windows|macos}`
+(public, no secrets; the same Python file for every platform — full features on Linux,
+hub only on Windows/macOS). Installers: `GET /api/v1/client/agent/install/{windows|macos}`
+(PowerShell / bash, parameterised by URL, enrollment key and certificate pin; see
+[docs/AGENTS.md](docs/AGENTS.md)). With `NETLOOM_ENROLL_KEY` the agent enrolls once and keeps the rotating
+refresh token in `NETLOOM_STATE` (default `/var/lib/netloom/agent.json`, 0600;
+`%ProgramData%\NetLoom\agent.json` on Windows, `/Library/Application Support/NetLoom/agent.json` on macOS).
 
 ### Device-generated Keys (recommended)
 

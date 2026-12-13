@@ -1,3 +1,5 @@
+import re
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -10,6 +12,9 @@ from app.services import enrollment_service
 from app.services.audit_service import log as audit_log
 
 router = APIRouter(prefix="/api/enrollment-keys", tags=["enrollment"])
+
+# Host part of the client API URL: DNS name, IPv4 or bracketed IPv6 (same rule as the installers).
+SAFE_HOST = re.compile(r"^([A-Za-z0-9.-]{1,253}|\[[0-9A-Fa-f:.]+\])$")
 
 
 @router.get("/install-info")
@@ -25,11 +30,17 @@ def install_info(db: Session = Depends(get_db), _: User = Depends(require_admin)
         host = host[: host.index("]") + 1]
     elif host.count(":") == 1:
         host = host.split(":", 1)[0]
+    if host.count(":") > 1 and not host.startswith("["):
+        host = f"[{host}]"  # bare IPv6 endpoint
+    if not SAFE_HOST.match(host):
+        host = ""  # the install commands paste this into shells: never anything but a host name or IP
     cert_sha256, spki_pin = certificate_pins(settings.tls_cert_path)
     return {
         "client_api_url": f"https://{host}:{settings.client_api_tls_port}" if host else None,
         "cert_sha256": cert_sha256,
         "spki_pin": spki_pin,
+        # GET {client_api_url}/api/v1/client/agent/{platform} and .../agent/install/{platform}
+        "platforms": ["linux", "windows", "macos"],
     }
 
 
