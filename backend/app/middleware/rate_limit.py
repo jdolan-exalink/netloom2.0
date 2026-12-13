@@ -18,8 +18,49 @@ BLOCK_DURATION_SECONDS = 600  # 10 minutes
 _RATE_LIMITED_PATHS = {"/api/auth/login", "/api/v1/client/login", "/api/v1/client/enroll"}
 
 
+def _is_api_token_request(request: Request) -> bool:
+    auth = request.headers.get("authorization") or ""
+    scheme, _, value = auth.partition(" ")
+    return scheme.lower() == "bearer" and value.strip().startswith("nlt_")
+
+
+async def _limit_api_token_failures(request: Request, call_next):
+    """Requests with a personal API token: too many rejected tokens from one IP block that IP.
+
+    Tokens are high-entropy, but this keeps the bearer check from being a free guessing oracle.
+    Only failures (401) count; a script making many valid calls is never throttled.
+    """
+    key = "api-token:" + (request.client.host if request.client else "unknown")
+    now = time.time()
+    with _lock:
+        blocked_until = _blocked.get(key)
+        if blocked_until:
+            if now < blocked_until:
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": "Too many invalid API tokens. Try again in 10 minutes."},
+                )
+            del _blocked[key]
+            _attempts[key] = []
+
+    response = await call_next(request)
+    if response.status_code == 401:
+        with _lock:
+            _attempts[key] = [t for t in _attempts[key] if now - t < WINDOW_SECONDS]
+            _attempts[key].append(now)
+            if len(_attempts[key]) >= MAX_ATTEMPTS:
+                _blocked[key] = now + BLOCK_DURATION_SECONDS
+    return response
+
+
 class RateLimitMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
+        if (
+            request.url.path.startswith("/api/")
+            and request.url.path not in _RATE_LIMITED_PATHS
+            and _is_api_token_request(request)
+        ):
+            return await _limit_api_token_failures(request, call_next)
         if request.url.path in _RATE_LIMITED_PATHS and request.method == "POST":
             client_ip = request.client.host if request.client else "unknown"
             now = time.time()

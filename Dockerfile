@@ -29,6 +29,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ .
 # Reference mesh agent, served to machines by GET /api/v1/client/agent/linux
 COPY agent/ ./agent/
+# netloomctl CLI, served to admins by GET /api/tokens/cli
+COPY cli/ ./cli/
 
 # Copy built frontend (placed in backend/static by vite build)
 COPY --from=frontend-build /app/backend/static ./static

@@ -11,6 +11,7 @@ import { BackupPage } from "./BackupPage";
 import { DiagnosticsPage } from "./DiagnosticsPage";
 import { ServerPage } from "./ServerPage";
 import { StatusPage } from "./StatusPage";
+import { TokensPage } from "./TokensPage";
 
 const systemApi = vi.hoisted(() => ({
   health: vi.fn(),
@@ -33,7 +34,10 @@ const systemApi = vi.hoisted(() => ({
 const groupsApi = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn() }));
 const speedTestApi = vi.hoisted(() => ({ ping: vi.fn(), download: vi.fn(), upload: vi.fn() }));
 
+const tokensApi = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), revoke: vi.fn() }));
+
 vi.mock("@/api/system", () => ({ systemApi }));
+vi.mock("@/api/tokens", async (orig) => ({ ...(await orig<typeof import("@/api/tokens")>()), tokensApi }));
 vi.mock("@/api/networks", () => ({ groupsApi }));
 vi.mock("@/api/speedtest", () => ({ speedTestApi }));
 vi.mock("@/api/alerts", async (orig) => ({
@@ -73,6 +77,7 @@ function renderAt(path: string) {
                 <Route path="/system/backup" element={<BackupPage />} />
                 <Route path="/system/ad" element={<AdPage />} />
                 <Route path="/system/diagnostics" element={<DiagnosticsPage />} />
+                <Route path="/system/tokens" element={<TokensPage />} />
               </Route>
             </Routes>
           </MemoryRouter>
@@ -100,19 +105,20 @@ beforeEach(() => {
   systemApi.getADConfig.mockResolvedValue({ data: { ad_enabled: false, ad_use_ssl: true, ad_require_membership: false } });
   systemApi.getADGroupMappings.mockResolvedValue({ data: [] });
   groupsApi.list.mockResolvedValue({ data: [] });
+  tokensApi.list.mockResolvedValue({ data: [] });
 });
 afterEach(() => vi.unstubAllGlobals());
 
 describe("settings sub-pages", () => {
-  it("lists the five sub-pages in the settings context panel", () => {
+  it("lists the six sub-pages in the settings context panel", () => {
     renderAt("/system");
     const ctx = screen.getByRole("navigation", { name: "Secciones de Ajustes" });
     const links = within(ctx).getAllByRole("link");
     expect(links.map((a) => a.textContent)).toEqual([
-      "Estado", "Servidor y red", "Copias y mantenimiento", "Active Directory", "Diagnóstico",
+      "Estado", "Servidor y red", "Copias y mantenimiento", "Active Directory", "Diagnóstico", "Tokens de API",
     ]);
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
-      "/system", "/system/server", "/system/backup", "/system/ad", "/system/diagnostics",
+      "/system", "/system/server", "/system/backup", "/system/ad", "/system/diagnostics", "/system/tokens",
     ]);
     expect(within(ctx).getByRole("link", { name: "Estado" })).toHaveAttribute("aria-current", "page");
   });
@@ -155,5 +161,12 @@ describe("settings sub-pages", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Diagnóstico" })).toBeInTheDocument();
     expect(screen.getByText("Endpoints de la API")).toBeInTheDocument();
     expect(screen.queryByText("Estado del servidor")).toBeNull();
+  });
+
+  it("/system/tokens shows the API tokens and the CLI snippet", async () => {
+    renderAt("/system/tokens");
+    expect(screen.getByRole("heading", { level: 1, name: "Tokens de API" })).toBeInTheDocument();
+    expect(await screen.findByText("Todavía no creaste ningún token.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Cómo usarlo")).toHaveTextContent("python3 netloomctl.py peers list");
   });
 });

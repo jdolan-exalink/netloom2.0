@@ -27,7 +27,7 @@ function stubViewport() {
 }
 
 const PATHS = ["/", "/peers", "/networks", "/routes", "/users", "/groups", "/policies", "/ip-groups", "/logs", "/system",
-  "/system/server", "/system/backup", "/system/ad", "/system/diagnostics"];
+  "/system/server", "/system/backup", "/system/ad", "/system/diagnostics", "/system/tokens"];
 
 function renderAt(path: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });

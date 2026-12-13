@@ -15,6 +15,7 @@ from app.models.router_target import RouterTarget
 from app.models.enrollment_key import EnrollmentKey
 from app.models.dns_record import DnsRecord
 from app.models.alert import Alert
+from app.models.api_token import ApiToken
 
 __all__ = [
     "User",
@@ -40,4 +41,5 @@ __all__ = [
     "EnrollmentKey",
     "DnsRecord",
     "Alert",
+    "ApiToken",
 ]

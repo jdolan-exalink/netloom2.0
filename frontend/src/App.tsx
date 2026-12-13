@@ -23,6 +23,7 @@ import { ServerPage } from "@/pages/settings/ServerPage";
 import { BackupPage } from "@/pages/settings/BackupPage";
 import { AdPage } from "@/pages/settings/AdPage";
 import { DiagnosticsPage } from "@/pages/settings/DiagnosticsPage";
+import { TokensPage } from "@/pages/settings/TokensPage";
 import { LogsPage } from "@/pages/LogsPage";
 import { systemApi } from "@/api/system";
 import { ToastProvider } from "@/components/ui/toast";
@@ -91,6 +92,7 @@ export default function App() {
               <Route path="/system/backup" element={<BackupPage />} />
               <Route path="/system/ad" element={<AdPage />} />
               <Route path="/system/diagnostics" element={<DiagnosticsPage />} />
+              <Route path="/system/tokens" element={<TokensPage />} />
               <Route path="/logs" element={<LogsPage />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />

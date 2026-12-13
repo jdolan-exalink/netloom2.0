@@ -25,7 +25,8 @@
       "systemAd": "Active Directory",
       "systemDiagnostics": "Diagnostics",
       "access": "Matrix",
-      "gateways": "Gateways and DNS"
+      "gateways": "Gateways and DNS",
+      "systemTokens": "API tokens"
     },
     "context": "{{section}} sections",
     "collapse": "Hide panel",
@@ -44,6 +45,7 @@
       "systemBackup": "Backups, WireGuard restart and the welcome wizard.",
       "systemAd": "Active Directory sign-in and group mapping.",
       "systemDiagnostics": "Speed and latency test to the server.",
+      "systemTokens": "Personal tokens for scripts and the netloomctl command line.",
       "dashboard": "",
       "peers": "",
       "access": "",

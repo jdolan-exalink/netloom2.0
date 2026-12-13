@@ -4,6 +4,8 @@ Documentation for connecting managed WireGuard peers to the NetLoom Client API.
 
 ---
 
+> Para automatizar el **dashboard** (no la API de clientes) con tokens personales y `netloomctl`, ver [docs/CLI.md](docs/CLI.md).
+
 ## Endpoints
 
 | Protocol | Port | Base URL |
