@@ -182,10 +182,27 @@ def apply_config(
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
 
 
+def _require_backup_support() -> None:
+    if not backup_service.supported():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=backup_service.UNSUPPORTED_MESSAGE)
+
+
+@router.get("/backup/info")
+def backup_info(_: User = Depends(require_admin)):
+    """Whether the panel can export/restore backups (SQLite) or they are done with pg_dump (PostgreSQL)."""
+    supported = backup_service.supported()
+    return {
+        "supported": supported,
+        "engine": "sqlite" if settings.is_sqlite else "postgresql",
+        "message": None if supported else backup_service.UNSUPPORTED_MESSAGE,
+    }
+
+
 @router.post("/backup", response_model=BackupResponse)
 def backup(
     _: User = Depends(require_admin),
 ):
+    _require_backup_support()
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
     backup_dir = Path(settings.db_path).parent / "backups"
     backup_dir.mkdir(parents=True, exist_ok=True)
@@ -318,6 +335,7 @@ def get_metrics(_: User = Depends(require_admin)):
 @router.get("/backup/export")
 def export_backup(_: User = Depends(require_admin)):
     """Download a consistent database snapshot (and .env, if present) as a zip."""
+    _require_backup_support()
     try:
         content = backup_service.build_export()
     except FileNotFoundError:
@@ -340,6 +358,7 @@ def import_backup(
     import os
     import tempfile
 
+    _require_backup_support()
     if not (file.filename or "").endswith(".zip"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Only .zip files are supported")
     with tempfile.NamedTemporaryFile(delete=False, suffix=".zip") as tmp:

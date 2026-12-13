@@ -1,0 +1,32 @@
+# NetLoom on PostgreSQL instead of SQLite.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d --build
+#
+# Set NETLOOM_PG_PASSWORD in .env. NetLoom runs with network_mode: host, so it reaches
+# PostgreSQL on 127.0.0.1; the database is published on the loopback only, never on the LAN.
+# Migrating an existing SQLite install and HA: docs/POSTGRES-HA.md
+services:
+  postgres:
+    image: postgres:16
+    container_name: netloom-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: netloom
+      POSTGRES_USER: netloom
+      POSTGRES_PASSWORD: ${NETLOOM_PG_PASSWORD:?set NETLOOM_PG_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${NETLOOM_PG_PORT:-5432}:5432"
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U netloom -d netloom"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  netloom:
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      - NETLOOM_DATABASE_URL=postgresql+psycopg://netloom:${NETLOOM_PG_PASSWORD}@127.0.0.1:${NETLOOM_PG_PORT:-5432}/netloom

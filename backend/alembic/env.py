@@ -29,10 +29,15 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
+    connect_args = {}
+    if not settings.is_sqlite:
+        # Same session time zone as the app engine: CURRENT_TIMESTAMP backfills land in UTC.
+        connect_args["options"] = "-c timezone=UTC"
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        connect_args=connect_args,
     )
     with connectable.connect() as connection:
         context.configure(

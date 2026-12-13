@@ -22,9 +22,12 @@ def upgrade() -> None:
             sa.Column("disabled_with_owner", sa.Boolean(), nullable=False, server_default=sa.false())
         )
     # Devices of users that are disabled today were switched off with the account.
+    # Booleans are bound parameters: 1/0 on SQLite, TRUE/FALSE on PostgreSQL.
     op.execute(
-        "UPDATE peers SET disabled_with_owner = 1 "
-        "WHERE is_enabled = 0 AND revoked_at IS NULL AND user_id IN (SELECT id FROM users WHERE is_active = 0)"
+        sa.text(
+            "UPDATE peers SET disabled_with_owner = :yes "
+            "WHERE is_enabled = :no AND revoked_at IS NULL AND user_id IN (SELECT id FROM users WHERE is_active = :no)"
+        ).bindparams(yes=True, no=False)
     )
 
 

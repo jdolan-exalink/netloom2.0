@@ -41,7 +41,9 @@ def build_checklist(db: Session) -> list[ChecklistItem]:
         ChecklistItem(id="policy", link="/policies", done=db.query(Policy).count() > 0),
         ChecklistItem(id="tls", link="/system/server",
                       done=bool(settings.tls_enabled and Path(settings.tls_cert_path).exists())),
-        ChecklistItem(id="backup", link="/system/backup", done=recent_backup),
+        # On PostgreSQL backups are pg_dump (outside NetLoom), so the item is optional there.
+        ChecklistItem(id="backup", link="/system/backup", done=recent_backup,
+                      optional=not backup_service.supported()),
         ChecklistItem(id="mesh", link="/system/server", done=bool(cfg and cfg.mesh_enabled), optional=True),
     ]
 

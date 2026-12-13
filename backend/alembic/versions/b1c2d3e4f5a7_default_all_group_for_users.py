@@ -26,8 +26,9 @@ def upgrade() -> None:
         bind.execute(
             sa.text(
                 "INSERT INTO peer_groups (name, description, is_active) "
-                "VALUES ('All', 'All peers — default access', 1)"
-            )
+                "VALUES ('All', 'All peers — default access', :active)"
+            ),
+            {"active": True},
         )
         all_group_id = bind.execute(
             sa.text("SELECT id FROM peer_groups WHERE name = 'All'")

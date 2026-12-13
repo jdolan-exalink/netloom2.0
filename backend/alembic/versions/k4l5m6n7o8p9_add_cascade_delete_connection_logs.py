@@ -13,7 +13,21 @@ branch_labels = None
 depends_on = None
 
 
+def _recreate_fk_postgres(ondelete) -> None:
+    """PostgreSQL can swap the foreign key in place (the table rebuild below is SQLite-only)."""
+    insp = sa.inspect(op.get_bind())
+    for fk in insp.get_foreign_keys("connection_logs"):
+        if fk["constrained_columns"] == ["peer_id"]:
+            op.drop_constraint(fk["name"], "connection_logs", type_="foreignkey")
+    op.create_foreign_key(
+        "connection_logs_peer_id_fkey", "connection_logs", "peers", ["peer_id"], ["id"], ondelete=ondelete
+    )
+
+
 def upgrade() -> None:
+    if op.get_bind().dialect.name != "sqlite":
+        _recreate_fk_postgres("CASCADE")
+        return
     op.execute("PRAGMA foreign_keys = OFF")
     op.execute("ALTER TABLE connection_logs RENAME TO connection_logs_old")
     op.execute("""
@@ -37,6 +51,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    if op.get_bind().dialect.name != "sqlite":
+        _recreate_fk_postgres(None)
+        return
     op.execute("PRAGMA foreign_keys = OFF")
     op.execute("ALTER TABLE connection_logs RENAME TO connection_logs_old")
     op.execute("""

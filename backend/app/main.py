@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
 from app.database import Base, SessionLocal, engine
+from app.leader import LeaderElection
 from app.services import ad_service, config_service
 from app.services.auth_service import insecure_secret_reason, lock_blank_ad_passwords
 from app.middleware.csrf import CSRFMiddleware
@@ -33,6 +34,15 @@ from app.routers.setup import router as setup_router
 from app.services.auth_service import create_admin_user, create_server_config
 
 
+# Active/passive HA on PostgreSQL: only the node holding the advisory lock runs the loops below
+# (they apply WireGuard/iptables/router changes). On SQLite this is always True.
+leader = LeaderElection(engine)
+
+
+async def is_leader() -> bool:
+    return await asyncio.to_thread(leader.is_leader)
+
+
 async def watch_routes():
     from app.services.route_service import reconcile_routes
     from app.services.connection_log_service import log_connection
@@ -46,7 +56,8 @@ async def watch_routes():
                 logging.getLogger(__name__).exception("Automatic route reconciliation failed")
     while True:
         await asyncio.sleep(max(15, settings.config_sync_interval))
-        await asyncio.to_thread(check)
+        if await is_leader():
+            await asyncio.to_thread(check)
 
 
 async def watch_routers():
@@ -54,7 +65,8 @@ async def watch_routers():
     from app.services.routers.service import auto_sync_tick
     while True:
         await asyncio.sleep(max(30, settings.config_sync_interval))
-        await asyncio.to_thread(auto_sync_tick, SessionLocal)
+        if await is_leader():
+            await asyncio.to_thread(auto_sync_tick, SessionLocal)
 
 
 async def watch_alerts():
@@ -69,7 +81,8 @@ async def watch_alerts():
                 logging.getLogger(__name__).exception("Alert evaluation failed")
     while True:
         await asyncio.sleep(max(15, settings.alert_interval))
-        await asyncio.to_thread(tick)
+        if await is_leader():
+            await asyncio.to_thread(tick)
 
 
 @asynccontextmanager
@@ -100,6 +113,7 @@ async def lifespan(app: FastAPI):
                 await watcher
             except asyncio.CancelledError:
                 pass
+        await asyncio.to_thread(leader.release)
 
 
 app = FastAPI(

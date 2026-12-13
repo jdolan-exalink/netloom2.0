@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { systemApi } from "@/api/system";
 import { useToast } from "@/components/ui/toast";
@@ -14,6 +14,12 @@ export function BackupPage() {
   const qc = useQueryClient();
   const toast = useToast();
   const [resetOnboardingOpen, setResetOnboardingOpen] = useState(false);
+  // On PostgreSQL the panel cannot snapshot the database: backups are done with pg_dump.
+  const backupInfo = useQuery({
+    queryKey: ["backup-info"],
+    queryFn: () => systemApi.backupInfo().then((r) => r.data),
+  });
+  const backupsUnsupported = backupInfo.data?.supported === false;
 
   const wgRestart = useMutation({
     mutationFn: () => systemApi.wgRestart(),
@@ -59,6 +65,15 @@ export function BackupPage() {
             </h3>
           </header>
 
+          {backupsUnsupported ? (
+            <div className="flex items-start gap-3 p-4 bg-surface-2 rounded-xl" role="note">
+              <TriangleAlert className="size-5 text-warning shrink-0 mt-0.5" aria-hidden />
+              <div>
+                <h4 className="font-bold text-on-surface mb-1">{t("settings.backup.postgresTitle")}</h4>
+                <p className="text-sm text-on-surface-variant">{t("settings.backup.postgresDesc")}</p>
+              </div>
+            </div>
+          ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
             {/* Descargar respaldo */}
             <div className="text-center">
@@ -104,6 +119,7 @@ export function BackupPage() {
               </p>
             </div>
           </div>
+          )}
 
           {/* Reiniciar WG */}
           <div className="mt-8 pt-6 border-t border-outline-variant/20">
