@@ -18,12 +18,46 @@ pwd_context = CryptContext(schemes=["argon2"], deprecated="auto")
 ALGORITHM = "HS256"
 
 
+# Stored as password_hash for accounts that sign in only through AD. It is not
+# a valid hash, so no password ever matches it.
+NO_LOCAL_PASSWORD = "!no-local-password"
+
+
 def hash_password(plain: str) -> str:
     return pwd_context.hash(plain)
 
 
 def verify_password(plain: str, hashed: str) -> bool:
-    return pwd_context.verify(plain, hashed)
+    if not plain or not hashed or hashed.startswith("!"):
+        return False
+    try:
+        return pwd_context.verify(plain, hashed)
+    except (ValueError, TypeError):
+        return False
+
+
+def lock_blank_ad_passwords(db: Session) -> int:
+    """Older versions gave AD-provisioned users the hash of an empty password.
+
+    Replace it with NO_LOCAL_PASSWORD so the local fallback can never accept an
+    empty password for them. Users that set a real local password keep it.
+    """
+    from app.models.user import User
+
+    changed = 0
+    for user in db.query(User).filter(User.auth_source == "ad").all():
+        if user.password_hash.startswith("!"):
+            continue
+        try:
+            blank = pwd_context.verify("", user.password_hash)
+        except (ValueError, TypeError):
+            blank = False
+        if blank:
+            user.password_hash = NO_LOCAL_PASSWORD
+            changed += 1
+    if changed:
+        db.commit()
+    return changed
 
 
 def create_access_token(user_id: int) -> str:
