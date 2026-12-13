@@ -109,6 +109,34 @@ def ensure_tls_material(cfg: Settings) -> None:
     )
 
 
+def _wg_listen_port() -> int:
+    try:
+        from app.database import SessionLocal
+        from app.models.server_config import ServerConfig
+
+        db = SessionLocal()
+        try:
+            row = db.query(ServerConfig).first()
+            return int(row.listen_port) if row and row.listen_port else 51820
+        finally:
+            db.close()
+    except Exception:  # noqa: BLE001
+        return 51820
+
+
+def start_nat_services(cfg: Settings) -> None:
+    """STUN (UDP) and the WireGuard-over-TLS relay. Failures only disable that helper."""
+    from app import nat
+
+    if cfg.stun_enabled:
+        nat.start_stun(cfg.stun_port)
+    if cfg.relay_enabled and cfg.tls_enabled:
+        try:
+            nat.start_relay(cfg.relay_port, _wg_listen_port(), cfg.tls_cert_path, cfg.tls_key_path)
+        except Exception as e:  # noqa: BLE001
+            print(f"==> WireGuard relay unavailable: {e}")
+
+
 def main() -> None:
     import uvicorn
 
@@ -141,6 +169,8 @@ def main() -> None:
         listener.set_enabled(True)
     else:
         print(f"==> Legacy client API HTTP port {http_port} is disabled")
+
+    start_nat_services(settings)
 
     # Run all but the last server in background threads; the last one owns the main thread.
     for server in servers[:-1]:

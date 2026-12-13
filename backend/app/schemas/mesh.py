@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -7,6 +9,8 @@ class MeshCandidatesRequest(BaseModel):
     local_endpoints: list[str] = Field(default_factory=list, max_length=8)
     # The agent enforces `inbound` with a local firewall (nftables). Older agents omit it.
     firewall: bool = False
+    # From the agent's STUN check: cone (direct links can work), symmetric, blocked (no UDP), unknown.
+    nat_type: Literal["cone", "symmetric", "blocked", "unknown"] = "unknown"
 
 
 class InboundRule(BaseModel):

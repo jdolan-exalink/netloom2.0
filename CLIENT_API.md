@@ -523,3 +523,17 @@ func main() {
 3. **Store tokens securely** — access tokens expire after 1 hour
 4. **Use refresh tokens** to obtain new access tokens without re-authenticating
 5. **Restrict API access** to trusted networks using firewall rules
+
+## NAT traversal (mesh agent)
+
+`GET /api/v1/client/settings` also returns `stun_port` and `relay_port` (null when off).
+
+- **STUN** (UDP `stun_port` and `stun_port + 1`, IPv4 and IPv6): RFC 5389 Binding only. The agent
+  asks both ports from one socket: same public port → `cone`, different → `symmetric`, no answer →
+  `blocked`. It reports this as `nat_type` in `POST /mesh/candidates`. The server offers no direct link
+  between two `symmetric` peers or with a `blocked` one; those keep going through the hub.
+- **Relay** (TCP `relay_port`, TLS with the client API certificate): for networks where UDP to the hub
+  is blocked. The agent sends `NLRELAY1 <access token>\n`, gets `OK\n`, then each WireGuard datagram as a
+  2-byte big-endian length plus payload, both ways. Traffic only goes to the hub's own WireGuard port.
+  The agent switches after 60 s without a hub handshake and retries UDP every minute. Set
+  `NETLOOM_RELAY=0` on the agent to never use it.
