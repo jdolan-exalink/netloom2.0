@@ -22,7 +22,10 @@ class Peer(Base):
     device_type: Mapped[str | None] = mapped_column(String, nullable=True)  # laptop, ios, android, router, server
     user_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     device_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("devices.id", ondelete="SET NULL"), nullable=True)
-    private_key: Mapped[str] = mapped_column(String, nullable=False)
+    private_key: Mapped[str] = mapped_column(String, nullable=False)  # "" when the device keeps it (key_source="client")
+    # "server": NetLoom generated the pair; "client": the device generated it and only sent its public key.
+    key_source: Mapped[str] = mapped_column(String, nullable=False, default="server", server_default="server")
+    key_rotated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     public_key: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     preshared_key: Mapped[str | None] = mapped_column(String, nullable=True)
     assigned_ip: Mapped[str] = mapped_column(String, unique=True, nullable=False)  # e.g., 100.169.0.2/32

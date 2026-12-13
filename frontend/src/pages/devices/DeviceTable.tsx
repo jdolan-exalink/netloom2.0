@@ -112,7 +112,7 @@ function RowMenu({ peer, sync, onAction }: { peer: Peer; sync: SyncItem | undefi
       hidden: !canResetPassword,
     },
     { action: pendingAction, label: pendingLabel, icon: RefreshCw, hidden: !pendingConfig },
-    { action: "regen", label: `${t("devices.detail.regenerate")} ${name}`, icon: RotateCcw },
+    { action: "regen", label: `${t("devices.detail.regenerate")} ${name}`, icon: RotateCcw, hidden: peer.key_source === "client" },
     { action: "delete", label: `${t("devices.detail.delete")} ${name}`, icon: Trash2, danger: true },
   ];
 
@@ -360,9 +360,20 @@ export function DeviceTable({ peers, groups, statuses, syncItems, selectedId, on
                 {/* ── Configuración: un solo acceso, el popup reparte QR / .conf / comandos ── */}
                 <td className="py-2.5 pr-5 pl-3">
                   <div className="flex items-center justify-end gap-0.5">
-                    <IconButton label={`${t("devices.detail.download")} ${p.name}`} onClick={() => onAction(p, "config")}>
-                      <Download className="size-4" aria-hidden />
-                    </IconButton>
+                    {p.key_source === "client" ? (
+                      <span
+                        role="img"
+                        aria-label={`${t("devices.detail.keyClient")}: ${p.name}`}
+                        title={t("devices.detail.keyClientHint")}
+                        className="grid size-9 place-items-center text-on-surface-variant"
+                      >
+                        <KeyRound className="size-4" aria-hidden />
+                      </span>
+                    ) : (
+                      <IconButton label={`${t("devices.detail.download")} ${p.name}`} onClick={() => onAction(p, "config")}>
+                        <Download className="size-4" aria-hidden />
+                      </IconButton>
+                    )}
                     <span className="mx-1 h-6 w-px bg-outline-variant/60" aria-hidden />
                     <Switch
                       checked={p.is_enabled}

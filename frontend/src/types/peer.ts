@@ -11,6 +11,9 @@ export interface Peer {
   device_type: DeviceType | null;
   os: string | null;
   public_key: string;
+  /** "client": the device generated its key pair; the server has no private key. */
+  key_source?: "server" | "client";
+  key_rotated_at?: string | null;
   assigned_ip: string;
   network_id: number | null;
   tunnel_mode: TunnelMode;

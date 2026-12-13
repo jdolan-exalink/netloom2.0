@@ -63,3 +63,16 @@ def safe_generate_keypair() -> tuple[str, str]:
         return generate_keypair()
     except (FileNotFoundError, RuntimeError):
         return generate_keypair_python()
+
+
+def is_valid_public_key(value: str | None) -> bool:
+    """A WireGuard key: standard base64 of exactly 32 bytes."""
+    import base64
+    import binascii
+
+    if not value or len(value) != 44 or not value.endswith("="):
+        return False
+    try:
+        return len(base64.b64decode(value, validate=True)) == 32
+    except (binascii.Error, ValueError):
+        return False

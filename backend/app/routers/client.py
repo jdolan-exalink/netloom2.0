@@ -43,6 +43,7 @@ from app.models.server_config import ServerConfig
 
 from app.schemas.mesh import MeshCandidatesRequest, MeshStatusRequest
 from app.schemas.enrollment import ClientEnrollRequest
+from app.schemas.client import ClientRotateKeyRequest
 
 router = APIRouter(prefix="/api/v1/client", tags=["client-sync"])
 
@@ -331,6 +332,8 @@ def client_login(
 
     # Auto-provision peer if needed (uses username only, no OS)
     peer = _get_or_create_peer(db, user, request)
+    if body.public_key:
+        _adopt_or_400(db, peer, body.public_key)
 
     access_token = create_access_token(user.id, CLIENT)
     refresh_token_str = create_refresh_token(
@@ -366,6 +369,30 @@ def client_login(
     )
 
 
+def _adopt_or_400(db: Session, peer: Peer, public_key: str) -> None:
+    from app.services.peer_service import adopt_client_key
+
+    try:
+        adopt_client_key(db, peer, public_key)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.post("/rotate-key")
+def rotate_key(body: ClientRotateKeyRequest, user: User = Depends(_get_current_client_user), db: Session = Depends(get_db)):
+    """The device made a new key pair: swap its public key on the hub. The old key stops working at once."""
+    peer = (
+        db.query(Peer)
+        .filter(Peer.user_id == user.id, Peer.is_enabled == True, Peer.peer_type == "roadwarrior")  # noqa: E712
+        .first()
+    )
+    if not peer:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No active device for this session")
+    _adopt_or_400(db, peer, body.public_key)
+    audit_log(db, "client.rotate_key", user_id=user.id, target_type="peer", target_id=peer.id)
+    return {"peer_id": peer.id, "public_key": peer.public_key, "key_rotated_at": peer.key_rotated_at}
+
+
 @router.post("/enroll", response_model=ClientLoginResponse, status_code=status.HTTP_201_CREATED)
 def client_enroll(body: ClientEnrollRequest, request: Request, db: Session = Depends(get_db)):
     """Join with an enrollment key: creates a machine identity and its device, returns a session.
@@ -382,6 +409,8 @@ def client_enroll(body: ClientEnrollRequest, request: Request, db: Session = Dep
         log_connection(db, event_type="enroll_failed", message=f"Enrollment rejected for '{body.hostname}': {e}",
                        severity="warning")
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+    if body.public_key:
+        _adopt_or_400(db, peer, body.public_key)
     audit_log(db, "client.enroll", user_id=user.id, target_type="peer", target_id=peer.id,
               details={"hostname": body.hostname, "peer_name": peer.name})
     return ClientLoginResponse(
@@ -465,7 +494,7 @@ def get_full_config(
             dns=peer.dns or server_cfg.dns,
         ),
         peer=WireGuardPeerConfig(
-            private_key=peer.private_key,
+            private_key=peer.private_key if peer.key_source != "client" else None,
             address=peer.assigned_ip,
             dns=peer.dns or server_cfg.dns,
             persistent_keepalive=peer.persistent_keepalive,

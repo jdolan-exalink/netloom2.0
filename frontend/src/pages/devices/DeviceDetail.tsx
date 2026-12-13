@@ -55,18 +55,22 @@ function ActionButton({
   onClick,
   danger,
   primary,
+  disabled,
 }: {
   icon: typeof Download;
   label: string;
   onClick: () => void;
   danger?: boolean;
   primary?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
+      disabled={disabled}
       className={cn(
+        "disabled:cursor-not-allowed disabled:opacity-50",
         "flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none",
         primary && "border-transparent bg-primary text-on-primary hover:opacity-90",
         danger && !primary && "border-danger/50 text-danger hover:bg-danger/10",
@@ -276,8 +280,29 @@ export function DeviceDetail({ peer, groups, now, onAction, embedded }: Props) {
             </div>
           </Section>
 
-          <Section title={t("devices.detail.files")} hint={t("devices.detail.filesHint")}>
-            <ActionButton icon={Download} label={t("devices.detail.download")} onClick={() => act("config")} />
+          <Section
+            title={t("devices.detail.files")}
+            hint={peer.key_source === "client" ? t("devices.detail.keyClientHint") : t("devices.detail.filesHint")}
+          >
+            <ActionButton
+              icon={Download}
+              label={t("devices.detail.download")}
+              onClick={() => act("config")}
+              disabled={peer.key_source === "client"}
+            />
+          </Section>
+
+          <Section title={t("devices.detail.keyTitle")}>
+            <p className="text-sm text-on-surface">
+              {peer.key_source === "client" ? t("devices.detail.keyClient") : t("devices.detail.keyServer")}
+            </p>
+            {peer.key_rotated_at && (
+              <p className="mt-1 text-xs text-on-surface-variant">
+                {t("devices.detail.keyRotated", {
+                  ago: formatAgo(Math.max(0, Math.round((now - Date.parse(peer.key_rotated_at)) / 1000)), t),
+                })}
+              </p>
+            )}
           </Section>
 
           <Section title={t("devices.detail.applySection")} hint={t("devices.detail.applyHint")}>
@@ -342,7 +367,12 @@ export function DeviceDetail({ peer, groups, now, onAction, embedded }: Props) {
 
           <Section title={t("devices.detail.maintenance")} hint={t("devices.detail.maintenanceHint")}>
             <div className="flex flex-wrap gap-2">
-              <ActionButton icon={RefreshCw} label={t("devices.detail.regenerate")} onClick={() => act("regen")} />
+              <ActionButton
+                icon={RefreshCw}
+                label={t("devices.detail.regenerate")}
+                onClick={() => act("regen")}
+                disabled={peer.key_source === "client"}
+              />
               <ActionButton
                 icon={Power}
                 label={peer.is_enabled ? t("devices.detail.disable") : t("devices.detail.enable")}

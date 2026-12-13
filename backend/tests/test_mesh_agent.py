@@ -218,6 +218,99 @@ def test_password_agents_do_not_write_a_session_file(monkeypatch, tmp_path):
     agent.Api("https://vpn.test:7772/api/v1/client").login()
     assert not state.exists()
 
+
+@pytest.fixture
+def fake_wg(monkeypatch):
+    """wg genkey / pubkey without the binary: pubkey = "pub-" + private."""
+    n = [0]
+
+    def sh(*args, input=None, check=True):
+        if args[:2] == ("wg", "genkey"):
+            n[0] += 1
+            return f"priv{n[0]}\n"
+        if args[:2] == ("wg", "pubkey"):
+            return f"pub-{input.strip()}\n"
+        return ""
+    monkeypatch.setattr(agent, "sh", sh)
+
+
+def test_keystore_creates_a_private_key_file_once(tmp_path, fake_wg):
+    path = tmp_path / "k" / "private.key"
+    ks = agent.KeyStore(str(path))
+    ks.load_or_create()
+    assert (ks.private, ks.public) == ("priv1", "pub-priv1")
+    assert path.read_text().strip() == "priv1" and path.stat().st_mode & 0o777 == 0o600
+    again = agent.KeyStore(str(path))
+    again.load_or_create()
+    assert again.private == "priv1"  # reused, not regenerated
+
+
+def test_login_sends_only_the_public_key(monkeypatch, tmp_path):
+    monkeypatch.setattr(agent, "STATE_PATH", str(tmp_path / "agent.json"))
+    monkeypatch.delenv("NETLOOM_ENROLL_KEY", raising=False)
+    monkeypatch.setenv("NETLOOM_USER", "ana")
+    monkeypatch.setenv("NETLOOM_PASSWORD", "secreta")
+    sent = _fake_https(monkeypatch, b"", [(200, {"access_token": "t", "refresh_token": "r"})])
+    api = agent.Api("https://vpn.test:7772/api/v1/client")
+    api.public_key = "pub-xyz"
+    api.login()
+    body = agent.json.loads(sent[0][2])
+    assert body["public_key"] == "pub-xyz" and "private_key" not in body
+
+
+def test_config_without_private_key_uses_the_local_one(fake_wg, tmp_path, monkeypatch):
+    ks = agent.KeyStore(str(tmp_path / "private.key"))
+    ks.load_or_create()
+    applied = []
+    monkeypatch.setattr(agent, "apply_config", lambda old, new: applied.append(new))
+
+    class Api:
+        def authed(self, method, path, body=None):
+            return {**CFG, "peer": {**CFG["peer"], "private_key": None}}
+    a = agent.Agent(Api(), ks)
+    a.sync_config()
+    assert applied[0]["peer"]["private_key"] == "priv1"
+
+
+def test_rotation_swaps_the_key_only_after_the_server_accepts(fake_wg, tmp_path):
+    path = tmp_path / "private.key"
+    ks = agent.KeyStore(str(path))
+    ks.load_or_create()
+
+    class Api:
+        public_key = ""
+
+        def __init__(self, ok):
+            self.ok, self.sent = ok, []
+
+        def authed(self, method, path, body=None):
+            self.sent.append((path, body))
+            if not self.ok:
+                raise agent.ApiError(400, "nope")
+
+    refused = Api(ok=False)
+    assert ks.rotate(refused) is False
+    assert path.read_text().strip() == "priv1" and not (tmp_path / "private.key.new").exists()
+
+    accepted = Api(ok=True)
+    assert ks.rotate(accepted) is True
+    assert accepted.sent == [("/rotate-key", {"public_key": "pub-priv3"})]
+    assert path.read_text().strip() == "priv3" and accepted.public_key == "pub-priv3"
+
+
+def test_rotation_happens_when_the_key_is_old(fake_wg, tmp_path, monkeypatch):
+    ks = agent.KeyStore(str(tmp_path / "private.key"))
+    ks.load_or_create()
+    monkeypatch.setattr(agent, "ROTATE_DAYS", 30)
+    calls = []
+    monkeypatch.setattr(ks, "rotate", lambda api: calls.append(api) or True)
+    a = agent.Agent(object(), ks)
+    a.cfg = {"x": 1}
+    a.maybe_rotate(now=agent.time.time() + 10 * 86400)
+    assert calls == [] and a.cfg == {"x": 1}
+    a.maybe_rotate(now=agent.time.time() + 31 * 86400)
+    assert len(calls) == 1 and a.cfg is None
+
 CFG = {
     "revision": 1,
     "metadata": {"peer_id": 7},
