@@ -20,12 +20,15 @@ from app.schemas.peer import (
 )
 from app.schemas.group import AddMembersRequest
 from app.services import peer_service
-from app.services.audit_service import log as audit_log
+from app.services.audit_service import diff as audit_diff, log as audit_log, snapshot as audit_snapshot
 from app.services.config_service import generate_client_config, generate_mikrotik_config, generate_mikrotik_manual_commands
 from app.services.policy_compiler import compile_allowed_cidrs, compile_client_allowed_ips, compile_override_summary
 from app.utils.qr import generate_qr_png
 
 router = APIRouter(prefix="/api/peers", tags=["peers"])
+
+PEER_AUDIT_FIELDS = ("name", "description", "device_type", "network_id", "dns", "persistent_keepalive",
+                     "tunnel_mode", "remote_subnets", "user_id", "is_enabled")
 
 
 def _get_server_config(db):
@@ -124,10 +127,15 @@ def update_peer(
     peer = peer_service.get_peer(db, peer_id)
     if not peer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
+    before = audit_snapshot(peer, PEER_AUDIT_FIELDS)
     try:
         peer = peer_service.update_peer(db, peer, body)
     except ValueError as exc:
         raise HTTPException(422, str(exc))
+    changes = audit_diff(before, audit_snapshot(peer, PEER_AUDIT_FIELDS))
+    if changes:
+        audit_log(db, "peer.update", user_id=current_user.id, target_type="peer", target_id=peer.id,
+                  details={"name": peer.name}, changes=changes)
     return PeerResponse.from_orm_peer(peer, db=db)
 
 

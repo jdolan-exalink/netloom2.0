@@ -14,6 +14,7 @@ from app.models.ip_group import IpGroup, IpGroupEntry
 from app.models.router_target import RouterTarget
 from app.models.enrollment_key import EnrollmentKey
 from app.models.dns_record import DnsRecord
+from app.models.alert import Alert
 
 __all__ = [
     "User",
@@ -38,4 +39,5 @@ __all__ = [
     "RouterTarget",
     "EnrollmentKey",
     "DnsRecord",
+    "Alert",
 ]

@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -7,6 +8,10 @@ import { setLanguage } from "@/i18n";
 import { AppShell } from "./AppShell";
 import { sectionForPath } from "./nav";
 
+vi.mock("@/api/alerts", async (orig) => ({
+  ...(await orig<typeof import("@/api/alerts")>()),
+  alertsApi: { list: vi.fn().mockResolvedValue({ data: [] }), ack: vi.fn(), checklist: vi.fn() },
+}));
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({ user: { username: "admin", is_admin: true }, logout: vi.fn() }),
 }));
@@ -25,7 +30,9 @@ const PATHS = ["/", "/peers", "/networks", "/routes", "/users", "/groups", "/pol
   "/system/server", "/system/backup", "/system/ad", "/system/diagnostics"];
 
 function renderAt(path: string) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
+    <QueryClientProvider client={qc}>
     <ThemeProvider>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
@@ -36,7 +43,8 @@ function renderAt(path: string) {
           </Route>
         </Routes>
       </MemoryRouter>
-    </ThemeProvider>,
+    </ThemeProvider>
+    </QueryClientProvider>,
   );
 }
 

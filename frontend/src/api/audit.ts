@@ -9,6 +9,8 @@ export interface AuditLog {
   target_id: number | null;
   details: string | null;
   ip_address: string | null;
+  /** JSON {"field": {"old": x, "new": y}} when the entry records an edit. */
+  changes?: string | null;
 }
 
 export const auditApi = {

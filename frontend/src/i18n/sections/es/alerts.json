@@ -1,0 +1,66 @@
+{
+  "bell": {
+    "label": "Notificaciones",
+    "labelCount": "Notificaciones: {{count}} alertas abiertas",
+    "title": "Alertas abiertas",
+    "empty": "Todo en orden: no hay alertas abiertas.",
+    "ack": "Entendido",
+    "acked": "Vista",
+    "error": "No se pudieron cargar las alertas."
+  },
+  "severity": {
+    "info": "Información",
+    "warning": "Aviso",
+    "critical": "Crítica"
+  },
+  "kinds": {
+    "site_offline": "Sitio sin conexión",
+    "config_drift": "Configuración sin aplicar",
+    "tls_expiring": "Certificado TLS por vencer",
+    "disk_low": "Poco espacio en disco",
+    "wg_down": "WireGuard caído",
+    "apply_error": "Error al aplicar la configuración",
+    "backup_stale": "Copia de seguridad vieja"
+  },
+  "time": {
+    "justNow": "recién"
+  },
+  "checklist": {
+    "title": "Primeros pasos",
+    "progress": "{{done}} de {{total}} listos",
+    "dismiss": "Ocultar",
+    "allDone": "¡Listo! Ya configuraste lo básico.",
+    "optional": "Opcional",
+    "go": "Ir",
+    "done": "Hecho",
+    "items": {
+      "server": "Configurá el servidor (dirección pública)",
+      "site": "Agregá una red o un sitio",
+      "person": "Sumá a una persona",
+      "device": "Conectá un equipo",
+      "policy": "Creá una regla de acceso",
+      "tls": "Activá HTTPS (TLS)",
+      "backup": "Hacé una copia de seguridad",
+      "mesh": "Activá la malla entre equipos"
+    }
+  },
+  "audit": {
+    "tab": "Auditoría",
+    "title": "Registro de cambios",
+    "description": "Quién cambió qué. Abrí una fila para ver el antes y el después.",
+    "empty": "Todavía no hay cambios registrados.",
+    "col": {
+      "date": "Fecha",
+      "action": "Acción",
+      "target": "Objeto",
+      "actor": "Usuario",
+      "changes": "Cambios"
+    },
+    "fieldsChanged_one": "{{count}} campo",
+    "fieldsChanged_other": "{{count}} campos",
+    "empty_value": "(vacío)",
+    "diffLabel": "Cambios de {{action}}",
+    "details": "Detalles",
+    "system": "sistema"
+  }
+}

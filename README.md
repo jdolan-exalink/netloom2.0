@@ -228,6 +228,61 @@ NetLoom/
 
 ---
 
+## Monitoring: Prometheus metrics and alerts
+
+### Scraping `/metrics`
+
+The dashboard app serves Prometheus metrics (text format) at `GET /metrics` on the dashboard port. It is protected:
+
+- with `NETLOOM_METRICS_TOKEN` set, send `Authorization: Bearer <token>` (wrong token → 401);
+- otherwise (or without a header) only a logged-in admin session can read it; anyone else gets 404.
+
+```yaml
+# prometheus.yml
+scrape_configs:
+  - job_name: netloom
+    scheme: https            # dashboard HTTPS port (7776); use http + 7777 on a trusted LAN
+    tls_config:
+      insecure_skip_verify: true   # self-signed certificate; prefer ca_file with your CA
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/netloom-token   # same value as NETLOOM_METRICS_TOKEN
+    static_configs:
+      - targets: ["netloom.example.lan:7776"]
+```
+
+| Metric | Type | Labels | Meaning |
+|---|---|---|---|
+| `netloom_build_info` | gauge | `version` | always 1 |
+| `netloom_uptime_seconds` | gauge | | seconds since the process started |
+| `netloom_peers_total` / `_enabled` / `_connected` | gauge | `type` | devices and sites; connected = handshake < 180 s |
+| `netloom_peers_config_behind` | gauge | `type` | enabled peers whose applied revision is behind |
+| `netloom_peer_receive_bytes_total` / `netloom_peer_transmit_bytes_total` | counter | `peer`, `id` | from `wg show` |
+| `netloom_peer_last_handshake_timestamp_seconds` | gauge | `peer`, `id` | Unix time, 0 = never |
+| `netloom_mesh_links` | gauge | `state` (`direct`/`relayed`) | live mesh links reported by agents |
+| `netloom_config_revision` | gauge | | latest configuration revision |
+| `netloom_users_total` | gauge | | user accounts |
+| `netloom_enrollment_keys_active` | gauge | | enrollment keys still usable |
+| `netloom_alerts_open` | gauge | `severity` | open in-app alerts |
+
+### In-app alerts
+
+NetLoom evaluates these rules every `NETLOOM_ALERT_INTERVAL` seconds (default 60). An alert opens when its condition appears and resolves by itself when it goes away; admins see open alerts under the bell in the header and can acknowledge them ("Entendido"). API: `GET /api/alerts?state=open|all`, `POST /api/alerts/{id}/ack`.
+
+| Rule | Severity | Condition |
+|---|---|---|
+| `site_offline` | warning | an enabled site (branch office) that had a handshake has none for more than 5 minutes |
+| `config_drift` | warning | an enabled peer applied an older revision than its current one (or downloaded but never confirmed) for more than 10 minutes; never-downloaded peers are just "pending" |
+| `tls_expiring` | warning / critical | TLS certificate (`NETLOOM_TLS_CERT_PATH`) expires in less than 14 days / is expired |
+| `disk_low` | warning / critical | less than 10% / 5% free disk on the data directory |
+| `wg_down` | critical | the WireGuard interface is down |
+| `apply_error` | critical | the last live application of the WireGuard config failed |
+| `backup_stale` | warning | newest backup (server snapshot or downloaded export) is older than 7 days, or none was ever made on an install older than 7 days |
+
+Set `NETLOOM_ALERT_WEBHOOK_URL` to receive a JSON `POST` (`{"event": "opened"|"resolved", "kind", "severity", "subject", "message", ...}`) on every change. Delivery is best-effort (5 s timeout, in the background, no retries).
+
+---
+
 ## Security Notes
 
 - Peer private keys are stored in the server DB. This enables config regeneration and QR codes but means DB access = key access. Restrict access to the `./data/` volume.

@@ -12,5 +12,6 @@ class AuditLogResponse(BaseModel):
     target_id: int | None
     details: str | None
     ip_address: str | None
+    changes: str | None = None
 
     model_config = {"from_attributes": True}
