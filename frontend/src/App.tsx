@@ -17,7 +17,11 @@ import { NetworksPage } from "@/pages/networks/NetworksPage";
 import { UsersPage } from "@/pages/users/UsersPage";
 import { GroupsPage } from "@/pages/groups/GroupsPage";
 import { PoliciesPage } from "@/pages/PoliciesPage";
-import { SystemPage } from "@/pages/SystemPage";
+import { StatusPage } from "@/pages/settings/StatusPage";
+import { ServerPage } from "@/pages/settings/ServerPage";
+import { BackupPage } from "@/pages/settings/BackupPage";
+import { AdPage } from "@/pages/settings/AdPage";
+import { DiagnosticsPage } from "@/pages/settings/DiagnosticsPage";
 import { LogsPage } from "@/pages/LogsPage";
 import { systemApi } from "@/api/system";
 import { ToastProvider } from "@/components/ui/toast";
@@ -79,7 +83,11 @@ export default function App() {
               <Route path="/groups" element={<GroupsPage />} />
               <Route path="/access" element={<AccessPage />} />
               <Route path="/policies" element={<PoliciesPage />} />
-              <Route path="/system" element={<SystemPage />} />
+              <Route path="/system" element={<StatusPage />} />
+              <Route path="/system/server" element={<ServerPage />} />
+              <Route path="/system/backup" element={<BackupPage />} />
+              <Route path="/system/ad" element={<AdPage />} />
+              <Route path="/system/diagnostics" element={<DiagnosticsPage />} />
               <Route path="/logs" element={<LogsPage />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />

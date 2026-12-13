@@ -17,7 +17,9 @@ export interface NavSection {
   routes: NavRoute[];
 }
 
-const LEGACY = new Set(["/networks", "/routes", "/sync", "/groups", "/policies", "/ip-groups", "/logs", "/system"]);
+const LEGACY = new Set(["/networks", "/routes", "/sync", "/groups", "/policies", "/ip-groups", "/logs",
+  "/system", "/system/server", "/system/backup", "/system/ad", "/system/diagnostics",
+]);
 const r = (path: string, key: string): NavRoute => ({ path, labelKey: `nav.sub.${key}`, shellTitle: LEGACY.has(path) });
 
 export const NAV_SECTIONS: NavSection[] = [
@@ -27,7 +29,13 @@ export const NAV_SECTIONS: NavSection[] = [
   { id: "people", labelKey: "nav.people", icon: Users, routes: [r("/users", "users"), r("/groups", "groups")] },
   { id: "access", labelKey: "nav.access", icon: ShieldCheck, routes: [r("/access", "access"), r("/policies", "policies"), r("/ip-groups", "ipGroups")] },
   { id: "activity", labelKey: "nav.activity", icon: Activity, routes: [r("/logs", "logs")] },
-  { id: "settings", labelKey: "nav.settings", icon: Settings, routes: [r("/system", "system")] },
+  { id: "settings", labelKey: "nav.settings", icon: Settings, routes: [
+    r("/system", "system"),
+    r("/system/server", "systemServer"),
+    r("/system/backup", "systemBackup"),
+    r("/system/ad", "systemAd"),
+    r("/system/diagnostics", "systemDiagnostics"),
+  ] },
 ];
 
 export function normalizePath(pathname: string): string {
