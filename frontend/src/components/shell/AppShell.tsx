@@ -12,7 +12,6 @@ import { NavRail } from "./NavRail";
 import { normalizePath, routeForPath, sectionForPath } from "./nav";
 import { UserMenu } from "./UserMenu";
 import { NotificationBell } from "./NotificationBell";
-import { useAuth } from "@/contexts/AuthContext";
 import { CommandPalette } from "./CommandPalette";
 
 const COLLAPSE_KEY = "netloom.contextCollapsed";
