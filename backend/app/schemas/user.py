@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 from pydantic import BaseModel, EmailStr, Field
 
 
@@ -23,6 +23,7 @@ class UserUpdateRequest(BaseModel):
     email: Optional[str] = None
     is_active: Optional[bool] = None
     is_admin: Optional[bool] = None
+    role: Optional[Literal["admin", "operator", "viewer"]] = None
 
 
 class UserChangePasswordRequest(BaseModel):
@@ -49,6 +50,8 @@ class UserResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     auth_source: str = "local"
+    role: str = "admin"
+    totp_enabled: bool = False
 
     model_config = {"from_attributes": True}
 

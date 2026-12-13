@@ -23,6 +23,7 @@
       "systemServer": "Servidor y red",
       "systemBackup": "Copias y mantenimiento",
       "systemAd": "Active Directory",
+      "systemSso": "Inicio de sesión",
       "systemDiagnostics": "Diagnóstico",
       "access": "Matriz",
       "gateways": "Gateways y DNS",
@@ -44,6 +45,7 @@
       "systemServer": "Configuración del servidor WireGuard, puertos, mesh y tema.",
       "systemBackup": "Copias de seguridad, reinicio de WireGuard y asistente de bienvenida.",
       "systemAd": "Inicio de sesión con Active Directory y mapeo de grupos.",
+      "systemSso": "SSO con OpenID Connect y verificación en dos pasos obligatoria.",
       "systemDiagnostics": "Prueba de velocidad y latencia hacia el servidor.",
       "systemTokens": "Tokens personales para scripts y la línea de comandos netloomctl.",
       "dashboard": "",
@@ -60,6 +62,7 @@
     "theme": "Tema",
     "language": "Idioma",
     "changePassword": "Cambiar contraseña",
+    "security": "Verificación en dos pasos",
     "logout": "Cerrar sesión"
   },
   "theme": {

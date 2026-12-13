@@ -39,6 +39,85 @@ COOKIE_MAX_AGE = 60 * settings.access_token_expire_minutes  # Access token lifet
 REFRESH_COOKIE_MAX_AGE = 60 * 60 * 24 * settings.refresh_token_expire_days  # Refresh token lifetime in seconds
 
 
+def check_second_factor(db: Session, user: User, otp: str | None) -> None:
+    """Accounts with MFA need a valid TOTP or an unused recovery code."""
+    if not user.totp_enabled:
+        return
+    if not otp:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="mfa_required")
+    from app.services import totp
+    from app.utils import secret_box
+
+    try:
+        secret = secret_box.decrypt(user.totp_secret, secret_box.TOTP)
+    except secret_box.SecretUnavailable:
+        secret = ""
+    if secret and totp.verify(secret, otp):
+        return
+    remaining = totp.use_recovery_code(user.recovery_codes, otp)
+    if remaining is not None:
+        user.recovery_codes = remaining
+        db.commit()
+        audit_log(db, "auth.recovery_code_used", user_id=user.id, target_type="user", target_id=user.id)
+        return
+    user.failed_login_count += 1
+    user.last_failed_login_at = datetime.now(timezone.utc)
+    db.commit()
+    raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="mfa_invalid")
+
+
+def start_session(db: Session, user: User, request: Request, response: Response, method: str = "password") -> TokenResponse:
+    """Issue the session cookies (access, refresh, CSRF) after every check has passed."""
+    access_token = create_access_token(user.id)
+    refresh_token = create_refresh_token(
+        db,
+        user.id,
+        user_agent=request.headers.get("user-agent"),
+    )
+
+    response.set_cookie(
+        key=COOKIE_NAME,
+        value=access_token,
+        httponly=True,
+        secure=request.url.scheme == "https",
+        samesite="lax",
+        max_age=COOKIE_MAX_AGE,
+    )
+    response.set_cookie(
+        key=REFRESH_COOKIE_NAME,
+        value=refresh_token,
+        httponly=True,
+        secure=request.url.scheme == "https",
+        samesite="lax",
+        max_age=REFRESH_COOKIE_MAX_AGE,
+    )
+    # CSRF token: readable by JS (not httpOnly)
+    csrf_token = secrets.token_hex(32)
+    response.set_cookie(
+        key=CSRF_COOKIE_NAME,
+        value=csrf_token,
+        httponly=False,
+        secure=request.url.scheme == "https",
+        samesite="lax",
+        max_age=COOKIE_MAX_AGE,
+    )
+
+    audit_log(
+        db,
+        "auth.login",
+        user_id=user.id,
+        target_type="user",
+        target_id=user.id,
+        details={"method": method, "mfa": bool(user.totp_enabled)},
+    )
+    
+    return TokenResponse(
+        access_token=access_token,
+        refresh_token=refresh_token,
+        expires_in=COOKIE_MAX_AGE,
+    )
+
+
 @router.post("/login", response_model=TokenResponse)
 def login(
     body: LoginRequest,
@@ -115,53 +194,8 @@ def login(
             detail="Only administrators can sign in to the dashboard",
         )
 
-    access_token = create_access_token(user.id)
-    refresh_token = create_refresh_token(
-        db,
-        user.id,
-        user_agent=request.headers.get("user-agent"),
-    )
-
-    response.set_cookie(
-        key=COOKIE_NAME,
-        value=access_token,
-        httponly=True,
-        secure=request.url.scheme == "https",
-        samesite="lax",
-        max_age=COOKIE_MAX_AGE,
-    )
-    response.set_cookie(
-        key=REFRESH_COOKIE_NAME,
-        value=refresh_token,
-        httponly=True,
-        secure=request.url.scheme == "https",
-        samesite="lax",
-        max_age=REFRESH_COOKIE_MAX_AGE,
-    )
-    # CSRF token: readable by JS (not httpOnly)
-    csrf_token = secrets.token_hex(32)
-    response.set_cookie(
-        key=CSRF_COOKIE_NAME,
-        value=csrf_token,
-        httponly=False,
-        secure=request.url.scheme == "https",
-        samesite="lax",
-        max_age=COOKIE_MAX_AGE,
-    )
-
-    audit_log(
-        db,
-        "auth.login",
-        user_id=user.id,
-        target_type="user",
-        target_id=user.id,
-    )
-    
-    return TokenResponse(
-        access_token=access_token,
-        refresh_token=refresh_token,
-        expires_in=COOKIE_MAX_AGE,
-    )
+    check_second_factor(db, user, body.otp)
+    return start_session(db, user, request, response)
 
 
 @router.post("/refresh", response_model=TokenResponse)
@@ -284,5 +318,194 @@ def change_password(
 
 
 @router.get("/me")
-def me(current_user: User = Depends(get_current_user)) -> UserResponse:
-    return UserResponse.model_validate(current_user)
+def me(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)) -> UserResponse:
+    from app.dependencies import mfa_setup_pending
+
+    out = UserResponse.model_validate(current_user)
+    out.mfa_setup_required = mfa_setup_pending(db, current_user)
+    return out
+
+
+# ── Second factor (TOTP) ──────────────────────────────────────────────────────
+
+from pydantic import BaseModel  # noqa: E402
+
+from app.dependencies import require_admin, require_admin_account  # noqa: E402
+
+
+class MfaCode(BaseModel):
+    code: str
+
+
+class MfaDisable(BaseModel):
+    password: str
+    code: str
+
+
+@router.post("/mfa/setup")
+def mfa_setup(db: Session = Depends(get_db), current_user: User = Depends(require_admin_account)):
+    """A fresh secret to scan; MFA stays off until /mfa/enable confirms a code."""
+    from app.services import totp
+    from app.utils import secret_box
+
+    if current_user.totp_enabled:
+        raise HTTPException(status_code=409, detail="La verificación en dos pasos ya está activa")
+    secret = totp.new_secret()
+    current_user.totp_secret = secret_box.encrypt(secret, secret_box.TOTP)
+    db.commit()
+    uri = totp.provisioning_uri(secret, current_user.email or current_user.username)
+    return {"secret": secret, "uri": uri, "qr_svg": _qr_svg(uri)}
+
+
+def _qr_svg(data: str) -> str:
+    import io
+
+    import qrcode
+    import qrcode.image.svg
+
+    buf = io.BytesIO()
+    qrcode.make(data, image_factory=qrcode.image.svg.SvgPathImage, box_size=8, border=2).save(buf)
+    return buf.getvalue().decode()
+
+
+@router.post("/mfa/enable")
+def mfa_enable(body: MfaCode, db: Session = Depends(get_db), current_user: User = Depends(require_admin_account)):
+    from app.services import totp
+    from app.utils import secret_box
+
+    if current_user.totp_enabled:
+        raise HTTPException(status_code=409, detail="La verificación en dos pasos ya está activa")
+    try:
+        secret = secret_box.decrypt(current_user.totp_secret, secret_box.TOTP)
+    except secret_box.SecretUnavailable:
+        raise HTTPException(status_code=409, detail="Primero generá el código QR") from None
+    if not totp.verify(secret, body.code):
+        raise HTTPException(status_code=400, detail="El código no es válido. Revisá la hora del teléfono.")
+    codes, hashes = totp.new_recovery_codes()
+    current_user.totp_enabled = True
+    current_user.recovery_codes = hashes
+    db.commit()
+    audit_log(db, "auth.mfa_enabled", user_id=current_user.id, target_type="user", target_id=current_user.id)
+    return {"recovery_codes": codes}
+
+
+@router.post("/mfa/disable")
+def mfa_disable(body: MfaDisable, db: Session = Depends(get_db), current_user: User = Depends(require_admin_account)):
+    if not current_user.totp_enabled:
+        return {"detail": "ok"}
+    if current_user.password_hash == NO_LOCAL_PASSWORD or not verify_password(body.password, current_user.password_hash):
+        raise HTTPException(status_code=400, detail="La contraseña no es correcta")
+    try:
+        check_second_factor(db, current_user, body.code)
+    except HTTPException:
+        raise HTTPException(status_code=400, detail="El código no es válido") from None
+    _clear_mfa(current_user)
+    db.commit()
+    audit_log(db, "auth.mfa_disabled", user_id=current_user.id, target_type="user", target_id=current_user.id)
+    return {"detail": "ok"}
+
+
+def _clear_mfa(user: User) -> None:
+    user.totp_enabled = False
+    user.totp_secret = None
+    user.recovery_codes = None
+
+
+@router.post("/mfa/reset/{user_id}")
+def mfa_reset(user_id: int, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    """An administrator removes someone's second factor (lost phone)."""
+    if admin.role != "admin":
+        raise HTTPException(status_code=403, detail="Tu rol no permite hacer este cambio")
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    _clear_mfa(user)
+    db.commit()
+    audit_log(db, "auth.mfa_reset", user_id=admin.id, target_type="user", target_id=user_id)
+    return {"detail": "ok"}
+
+
+# ── Single sign-on (OpenID Connect) ────────────────────────────────────────────
+
+from fastapi.responses import RedirectResponse  # noqa: E402
+
+OIDC_COOKIE = "netloom_oidc"
+
+
+def _redirect_uri(request: Request) -> str:
+    return str(request.url_for("oidc_callback"))
+
+
+@router.get("/oidc/info")
+def oidc_info(db: Session = Depends(get_db)):
+    """Public: whether the login page shows the SSO button, and its label."""
+    from app.services import oidc_service
+
+    cfg = db.query(ServerConfig).first()
+    on = oidc_service.configured(cfg)
+    return {"enabled": on, "label": (cfg.oidc_button_label if on and cfg.oidc_button_label else "SSO") if on else None}
+
+
+@router.get("/oidc/start")
+def oidc_start(request: Request, db: Session = Depends(get_db)):
+    from app.services import oidc_service
+    from app.services.auth_service import sign_state
+
+    cfg = db.query(ServerConfig).first()
+    if not oidc_service.configured(cfg):
+        raise HTTPException(status_code=404, detail="SSO no configurado")
+    try:
+        flow = oidc_service.begin(cfg, _redirect_uri(request))
+    except oidc_service.OidcError as e:
+        return RedirectResponse(f"/login?sso_error={_q(str(e))}", status_code=303)
+    resp = RedirectResponse(flow.url, status_code=303)
+    resp.set_cookie(OIDC_COOKIE, sign_state({"s": flow.state, "n": flow.nonce, "v": flow.verifier}),
+                    httponly=True, secure=request.url.scheme == "https", samesite="lax", max_age=600)
+    return resp
+
+
+def _q(text: str) -> str:
+    import urllib.parse
+
+    return urllib.parse.quote(text[:200])
+
+
+@router.get("/oidc/callback", name="oidc_callback")
+def oidc_callback(request: Request, code: str = "", state: str = "", error: str = "", db: Session = Depends(get_db)):
+    from app.services import oidc_service
+    from app.services.auth_service import read_state
+
+    def fail(msg: str) -> RedirectResponse:
+        r = RedirectResponse(f"/login?sso_error={_q(msg)}", status_code=303)
+        r.delete_cookie(OIDC_COOKIE)
+        return r
+
+    if error:
+        return fail(error)
+    cfg = db.query(ServerConfig).first()
+    saved = read_state(request.cookies.get(OIDC_COOKIE, ""))
+    if not oidc_service.configured(cfg) or not saved or saved.get("s") != state or not code:
+        return fail("La sesión de inicio expiró. Probá de nuevo.")
+    try:
+        claims = oidc_service.finish(cfg, code, _redirect_uri(request), saved["v"], saved["n"])
+    except oidc_service.OidcError as e:
+        return fail(str(e))
+    sub = oidc_service.subject(cfg, claims)
+    user = db.query(User).filter(User.oidc_subject == sub).first()
+    email = (claims.get("email") or "").lower()
+    if not user and email and claims.get("email_verified", True):
+        user = db.query(User).filter(func.lower(User.email) == email).first()
+        if user:
+            user.oidc_subject = sub  # linked: later sign-ins match by subject
+    if not user or not user.is_active or not user.is_admin:
+        audit_log(db, "auth.sso_refused", details={"subject": sub, "email": email})
+        return fail("Tu cuenta no tiene acceso al panel. Pedile a un administrador que te agregue con este email.")
+    redirect = RedirectResponse("/", status_code=303)
+    user.last_login_at = datetime.now(timezone.utc)
+    db.commit()
+    start_session(db, user, request, redirect, method="oidc")
+    redirect.delete_cookie(OIDC_COOKIE)
+    return redirect
+
+
+from sqlalchemy import func  # noqa: E402

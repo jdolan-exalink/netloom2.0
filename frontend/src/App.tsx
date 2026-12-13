@@ -7,6 +7,7 @@ import { AppShell } from "@/components/shell/AppShell";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { ChangePasswordForm } from "@/components/auth/ChangePasswordForm";
 import { OnboardingWizard } from "@/components/auth/OnboardingWizard";
+import { MfaSetupScreen } from "@/components/auth/MfaSetupScreen";
 import { IpGroupsPage } from "@/pages/IpGroupsPage";
 import { MapPage } from "@/pages/map/MapPage";
 import { AccessPage } from "@/pages/access/AccessPage";
@@ -22,6 +23,7 @@ import { StatusPage } from "@/pages/settings/StatusPage";
 import { ServerPage } from "@/pages/settings/ServerPage";
 import { BackupPage } from "@/pages/settings/BackupPage";
 import { AdPage } from "@/pages/settings/AdPage";
+import { SsoPage } from "@/pages/settings/SsoPage";
 import { DiagnosticsPage } from "@/pages/settings/DiagnosticsPage";
 import { TokensPage } from "@/pages/settings/TokensPage";
 import { LogsPage } from "@/pages/LogsPage";
@@ -35,7 +37,7 @@ const queryClient = new QueryClient({
   },
 });
 
-function RequireAuth({ children }: { children: React.ReactNode }) {
+export function RequireAuth({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading, user } = useAuth();
   const { data: health } = useQuery({
     queryKey: ["health"],
@@ -48,6 +50,8 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   if (isLoading) return <div className="mx-auto mt-24 max-w-md"><LoadingRows rows={3} /></div>;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   if (user?.must_change_password) return <Navigate to="/change-password" replace />;
+  // Same idea for a required second factor the account doesn't have yet.
+  if (user?.mfa_setup_required) return <Navigate to="/mfa-setup" replace />;
   
   const isSystemReady = health?.is_initialized ?? true;
   if (!isSystemReady) {
@@ -68,6 +72,7 @@ export default function App() {
             <Route path="/login" element={<LoginForm />} />
             <Route path="/change-password" element={<ChangePasswordForm />} />
             <Route path="/onboarding" element={<OnboardingWizard />} />
+            <Route path="/mfa-setup" element={<MfaSetupScreen />} />
             <Route
               element={
                 <RequireAuth>
@@ -91,6 +96,7 @@ export default function App() {
               <Route path="/system/server" element={<ServerPage />} />
               <Route path="/system/backup" element={<BackupPage />} />
               <Route path="/system/ad" element={<AdPage />} />
+              <Route path="/system/sso" element={<SsoPage />} />
               <Route path="/system/diagnostics" element={<DiagnosticsPage />} />
               <Route path="/system/tokens" element={<TokensPage />} />
               <Route path="/logs" element={<LogsPage />} />

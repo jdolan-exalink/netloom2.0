@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { Search } from "lucide-react";
+import { Eye, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Outlet, useLocation } from "react-router-dom";
+import { useAuth } from "@/contexts/AuthContext";
+import { roleOf } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { PHONE_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
 import { BottomNav } from "./BottomNav";
@@ -10,7 +12,6 @@ import { NavRail } from "./NavRail";
 import { normalizePath, routeForPath, sectionForPath } from "./nav";
 import { UserMenu } from "./UserMenu";
 import { NotificationBell } from "./NotificationBell";
-import { useAuth } from "@/contexts/AuthContext";
 import { CommandPalette } from "./CommandPalette";
 
 const COLLAPSE_KEY = "netloom.contextCollapsed";
@@ -36,6 +37,7 @@ export function AppShell() {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const { user } = useAuth();
+  const readOnly = roleOf(user) === "viewer";
   const phone = useMediaQuery(PHONE_QUERY);
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const section = sectionForPath(pathname);
@@ -81,6 +83,15 @@ export function AppShell() {
             <Search className="size-4" aria-hidden />
             <span className={cn(phone && "sr-only")}>{t("palette.open")}</span>
           </button>
+          {readOnly && (
+            <span
+              title={t("security.roles.readOnlyHint")}
+              className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-outline-variant bg-surface-2 px-3 text-xs font-bold text-on-surface-variant"
+            >
+              <Eye className="size-3.5" aria-hidden />
+              {t("security.roles.readOnly")}
+            </span>
+          )}
           {user?.is_admin && <NotificationBell />}
           <UserMenu />
         </div>

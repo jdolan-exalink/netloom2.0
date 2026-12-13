@@ -87,6 +87,27 @@ export interface ADConfigUpdate {
   ad_require_membership?: boolean;
 }
 
+export interface SsoSettings {
+  oidc_enabled: boolean;
+  oidc_issuer: string | null;
+  oidc_client_id: string | null;
+  has_client_secret: boolean;
+  oidc_button_label: string | null;
+  mfa_required: boolean;
+  /** Read-only: what to register at the identity provider. */
+  redirect_uri: string;
+}
+
+/** Partial update. `oidc_client_secret`: omit to keep the saved one, "" to clear it. */
+export interface SsoUpdate {
+  oidc_enabled?: boolean;
+  oidc_issuer?: string | null;
+  oidc_client_id?: string | null;
+  oidc_client_secret?: string;
+  oidc_button_label?: string | null;
+  mfa_required?: boolean;
+}
+
 export interface ADGroupMapping {
   id: number;
   ad_group_dn: string;
@@ -153,6 +174,10 @@ export const systemApi = {
   updateADGroupMapping: (id: number, data: Partial<ADGroupMapping>) => 
     client.patch<ADGroupMapping>(`/system/ad/group-mappings/${id}`, data),
   deleteADGroupMapping: (id: number) => client.delete(`/system/ad/group-mappings/${id}`),
+  getSso: () => client.get<SsoSettings>("/system/sso"),
+  updateSso: (data: SsoUpdate) => client.put<SsoSettings>("/system/sso", data),
+  testSso: () =>
+    client.post<{ ok: boolean; authorization_endpoint?: string; token_endpoint?: string }>("/system/sso/test"),
   resetOnboarding: () => client.post<{ message: string }>("/onboarding/reset"),
 };
 

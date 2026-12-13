@@ -12,8 +12,9 @@ vi.mock("@/api/alerts", async (orig) => ({
   ...(await orig<typeof import("@/api/alerts")>()),
   alertsApi: { list: vi.fn().mockResolvedValue({ data: [] }), ack: vi.fn(), checklist: vi.fn() },
 }));
+const me = vi.hoisted(() => ({ user: { username: "admin", is_admin: true } as Record<string, unknown> }));
 vi.mock("@/contexts/AuthContext", () => ({
-  useAuth: () => ({ user: { username: "admin", is_admin: true }, logout: vi.fn() }),
+  useAuth: () => ({ user: me.user, logout: vi.fn(), refresh: vi.fn() }),
 }));
 
 let phone = false;
@@ -53,6 +54,7 @@ describe("AppShell", () => {
     phone = false;
     stubViewport();
     localStorage.clear();
+    me.user = { username: "admin", is_admin: true };
     act(() => setLanguage("es"));
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -98,6 +100,28 @@ describe("AppShell", () => {
     expect(within(panel).getByText("admin")).toBeInTheDocument();
     expect(within(panel).getByText("Administrador")).toBeInTheDocument();
     expect(within(panel).getByRole("link", { name: "Cambiar contraseña" })).toBeInTheDocument();
+  });
+
+  it("shows a read-only badge for viewers, and the role in the menu", async () => {
+    me.user = { username: "vera", is_admin: true, role: "viewer" };
+    renderAt("/peers");
+    expect(screen.getByText("Solo lectura", { selector: "span" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Menú de usuario" }));
+    const panel = screen.getByRole("dialog", { name: "Menú de usuario" });
+    expect(within(panel).getByText("Solo lectura")).toBeInTheDocument();
+  });
+
+  it("has no read-only badge for admins", () => {
+    renderAt("/peers");
+    expect(screen.queryByText("Solo lectura")).toBeNull();
+  });
+
+  it("opens two-step verification from the user menu", async () => {
+    renderAt("/peers");
+    await userEvent.click(screen.getByRole("button", { name: "Menú de usuario" }));
+    await userEvent.click(screen.getByRole("button", { name: "Verificación en dos pasos" }));
+    const dialog = screen.getByRole("dialog", { name: "Verificación en dos pasos" });
+    expect(within(dialog).getByRole("button", { name: "Empezar" })).toBeInTheDocument();
   });
 
   it("returns focus to the user menu button when closed with Escape", async () => {

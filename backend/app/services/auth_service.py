@@ -283,3 +283,19 @@ def create_vpn_server_peer(db: Session) -> None:
     )
     db.add(peer)
     db.commit()
+
+
+OIDC_STATE = "netloom-oidc-state"
+
+
+def sign_state(data: dict, minutes: int = 10) -> str:
+    """Short-lived signed blob for the SSO round trip (state, nonce, PKCE verifier)."""
+    payload = {"d": data, "aud": OIDC_STATE, "exp": datetime.now(timezone.utc) + timedelta(minutes=minutes)}
+    return jwt.encode(payload, settings.secret_key, algorithm=ALGORITHM)
+
+
+def read_state(token: str) -> dict | None:
+    try:
+        return jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM], audience=OIDC_STATE)["d"]
+    except Exception:  # noqa: BLE001
+        return None

@@ -1,4 +1,4 @@
-from fastapi import Cookie, Depends, Header, HTTPException, status
+from fastapi import Cookie, Depends, Header, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -51,7 +51,17 @@ def get_current_user(
     return user
 
 
+def mfa_setup_pending(db: Session, user: User) -> bool:
+    from app.models.server_config import ServerConfig
+
+    if user.totp_enabled or not user.is_admin:
+        return False
+    cfg = db.query(ServerConfig).first()
+    return bool(cfg and cfg.mfa_required)
+
+
 def require_password_changed(
+    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> User:
     if current_user.must_change_password:
@@ -59,10 +69,13 @@ def require_password_changed(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Password change required before continuing",
         )
+    if mfa_setup_pending(db, current_user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="mfa_setup_required")
     return current_user
 
 
 def require_admin_account(
+    request: Request,
     current_user: User = Depends(get_current_user),
 ) -> User:
     """An administrator, even before the forced first password change."""
@@ -71,15 +84,27 @@ def require_admin_account(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Admin privileges required",
         )
+    from app.services.rbac import allowed
+
+    if not allowed(current_user.role, request.method, request.url.path):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tu rol no permite hacer este cambio")
     return current_user
 
 
 def require_admin(
+    request: Request,
     current_user: User = Depends(require_password_changed),
 ) -> User:
     if not current_user.is_admin:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Admin privileges required",
+        )
+    from app.services.rbac import allowed
+
+    if not allowed(current_user.role, request.method, request.url.path):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tu rol no permite hacer este cambio",
         )
     return current_user

@@ -18,6 +18,10 @@ OPEN = {
     ("POST", "/api/auth/logout"),
     ("POST", "/api/auth/change-password"),
     ("GET", "/api/auth/me"),
+    # Single sign-on round trip and the login page's SSO button.
+    ("GET", "/api/auth/oidc/info"),
+    ("GET", "/api/auth/oidc/start"),
+    ("GET", "/api/auth/oidc/callback"),
     ("GET", "/api/version"),
     ("GET", "/api/system/health"),
     # Own password only; checked inside the handler (see test below).

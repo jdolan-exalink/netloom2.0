@@ -6,6 +6,7 @@ import { QueryState } from "@/components/ui/page-state";
 import { Loader2, Plus, Shield, ShieldAlert } from "lucide-react";
 import { usersApi, groupsApi, type UserDetail } from "@/api/users";
 import { networksApi } from "@/api/networks";
+import { authApi } from "@/api/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -63,6 +64,7 @@ export function UsersPage() {
   const [assignNetworkAction, setAssignNetworkAction] = useState<"allow" | "deny">("allow");
   const [assignNetworkError, setAssignNetworkError] = useState("");
   const [confirmToggle, setConfirmToggle] = useState<UserDetail | null>(null);
+  const [confirmResetMfa, setConfirmResetMfa] = useState<UserDetail | null>(null);
   const [actionError, setActionError] = useState("");
 
   // ── Queries ──────────────────────────────────────────────────────────────
@@ -122,6 +124,18 @@ export function UsersPage() {
       setConfirmToggle(null);
     },
     onError: (err: unknown) => setActionError(detailOf(err, t("people.errors.enable"))),
+  });
+
+  const resetMfaMutation = useMutation({
+    mutationFn: (id: number) => authApi.mfaReset(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["users"] });
+      setConfirmResetMfa(null);
+    },
+    onError: (err: unknown) => {
+      setConfirmResetMfa(null);
+      setActionError(detailOf(err, t("security.users.resetError")));
+    },
   });
 
   const resetPasswordMutation = useMutation({
@@ -212,6 +226,7 @@ export function UsersPage() {
     if (action === "toggle") setConfirmToggle(user);
     else if (action === "reset") setResettingUser(user);
     else if (action === "groups") setManagingGroupsUser(user);
+    else if (action === "resetMfa") setConfirmResetMfa(user);
     else if (action === "assignNetwork") {
       setAssignNetworkUserId(user.id);
       setAssignNetworkId("");
@@ -373,6 +388,16 @@ export function UsersPage() {
           else enableUserMutation.mutate(confirmToggle.id);
         }}
         onCancel={closeToggle}
+      />
+      <ConfirmDialog
+        open={!!confirmResetMfa}
+        danger
+        busy={resetMfaMutation.isPending}
+        title={t("security.users.resetTitle", { name: confirmResetMfa?.username ?? "" })}
+        body={t("security.users.resetBody")}
+        action={t("security.users.resetConfirm")}
+        onConfirm={() => confirmResetMfa && resetMfaMutation.mutate(confirmResetMfa.id)}
+        onCancel={() => setConfirmResetMfa(null)}
       />
       {actionError && (
         <div

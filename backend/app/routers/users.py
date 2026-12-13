@@ -220,9 +220,10 @@ def update_user(
             detail="Cannot deactivate your own account",
         )
     
-    # Prevent removing last admin
-    if body.is_admin is False and user.is_admin:
-        admin_count = db.query(User).filter(User.is_admin == True, User.id != user_id).count()
+    # Prevent removing the last full administrator (is_admin with role admin)
+    losing = (body.is_admin is False or (body.role is not None and body.role != "admin"))
+    if losing and user.is_admin and user.role == "admin":
+        admin_count = db.query(User).filter(User.is_admin == True, User.role == "admin", User.id != user_id).count()  # noqa: E712
         if admin_count == 0:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -373,7 +374,7 @@ def change_user_password(
 ):
     """Change password (user can change their own, admin can change any)."""
     # Users can only change their own password unless they're admin
-    if user_id != current_user.id and not current_user.is_admin:
+    if user_id != current_user.id and not (current_user.is_admin and current_user.role == "admin"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
     
     user = db.query(User).filter(User.id == user_id).first()

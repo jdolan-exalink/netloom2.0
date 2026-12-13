@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "@/components/shell/AppShell";
@@ -10,6 +11,7 @@ import { AdPage } from "./AdPage";
 import { BackupPage } from "./BackupPage";
 import { DiagnosticsPage } from "./DiagnosticsPage";
 import { ServerPage } from "./ServerPage";
+import { SsoPage } from "./SsoPage";
 import { StatusPage } from "./StatusPage";
 import { TokensPage } from "./TokensPage";
 
@@ -30,6 +32,9 @@ const systemApi = vi.hoisted(() => ({
   getADGroupMappings: vi.fn(),
   createADGroupMapping: vi.fn(),
   deleteADGroupMapping: vi.fn(),
+  getSso: vi.fn(),
+  updateSso: vi.fn(),
+  testSso: vi.fn(),
 }));
 const groupsApi = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn() }));
 const speedTestApi = vi.hoisted(() => ({ ping: vi.fn(), download: vi.fn(), upload: vi.fn() }));
@@ -63,6 +68,16 @@ const SERVER_CONFIG = {
   mesh_enabled: false,
 };
 
+const SSO = {
+  oidc_enabled: true,
+  oidc_issuer: "https://login.example.com",
+  oidc_client_id: "netloom",
+  has_client_secret: true,
+  oidc_button_label: "Microsoft",
+  mfa_required: false,
+  redirect_uri: "https://vpn.example.com/api/auth/oidc/callback",
+};
+
 function renderAt(path: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -76,6 +91,7 @@ function renderAt(path: string) {
                 <Route path="/system/server" element={<ServerPage />} />
                 <Route path="/system/backup" element={<BackupPage />} />
                 <Route path="/system/ad" element={<AdPage />} />
+                <Route path="/system/sso" element={<SsoPage />} />
                 <Route path="/system/diagnostics" element={<DiagnosticsPage />} />
                 <Route path="/system/tokens" element={<TokensPage />} />
               </Route>
@@ -88,6 +104,8 @@ function renderAt(path: string) {
 }
 
 beforeEach(() => {
+  // Radix Switch measures itself; jsdom has no ResizeObserver.
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   vi.stubGlobal("matchMedia", (q: string) => ({
     matches: false,
     media: q,
@@ -106,6 +124,8 @@ beforeEach(() => {
   systemApi.getADGroupMappings.mockResolvedValue({ data: [] });
   groupsApi.list.mockResolvedValue({ data: [] });
   tokensApi.list.mockResolvedValue({ data: [] });
+  systemApi.getSso.mockResolvedValue({ data: SSO });
+  systemApi.updateSso.mockImplementation((body: object) => Promise.resolve({ data: { ...SSO, ...body } }));
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -115,10 +135,10 @@ describe("settings sub-pages", () => {
     const ctx = screen.getByRole("navigation", { name: "Secciones de Ajustes" });
     const links = within(ctx).getAllByRole("link");
     expect(links.map((a) => a.textContent)).toEqual([
-      "Estado", "Servidor y red", "Copias y mantenimiento", "Active Directory", "Diagnóstico", "Tokens de API",
+      "Estado", "Servidor y red", "Copias y mantenimiento", "Active Directory", "Inicio de sesión", "Diagnóstico", "Tokens de API",
     ]);
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
-      "/system", "/system/server", "/system/backup", "/system/ad", "/system/diagnostics", "/system/tokens",
+      "/system", "/system/server", "/system/backup", "/system/ad", "/system/sso", "/system/diagnostics", "/system/tokens",
     ]);
     expect(within(ctx).getByRole("link", { name: "Estado" })).toHaveAttribute("aria-current", "page");
   });
@@ -168,5 +188,78 @@ describe("settings sub-pages", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Tokens de API" })).toBeInTheDocument();
     expect(await screen.findByText("Todavía no creaste ningún token.")).toBeInTheDocument();
     expect(screen.getByLabelText("Cómo usarlo")).toHaveTextContent("python3 netloomctl.py peers list");
+  });
+
+  it("/system/sso shows the sign-in settings", async () => {
+    renderAt("/system/sso");
+    expect(screen.getByRole("heading", { level: 1, name: "Inicio de sesión" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /OpenID Connect/ })).toBeInTheDocument();
+    expect(screen.getByText(/ya existen como administradores en NetLoom con el mismo email/)).toBeInTheDocument();
+    expect(screen.getByText("https://vpn.example.com/api/auth/oidc/callback")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copiar URI de redirección" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Client secret")).toHaveAttribute("placeholder", "guardado — dejalo vacío para no cambiarlo");
+  });
+});
+
+describe("sign-in settings (SSO)", () => {
+  it("saves without the client secret when it wasn't touched", async () => {
+    renderAt("/system/sso");
+    const label = await screen.findByLabelText("Texto del botón");
+    await userEvent.clear(label);
+    await userEvent.type(label, "Google");
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+
+    expect(systemApi.updateSso).toHaveBeenCalledTimes(1);
+    const body = systemApi.updateSso.mock.calls[0][0];
+    expect(body).toEqual({
+      oidc_enabled: true,
+      oidc_issuer: "https://login.example.com",
+      oidc_client_id: "netloom",
+      oidc_button_label: "Google",
+    });
+    expect(body).not.toHaveProperty("oidc_client_secret");
+  });
+
+  it("sends a new secret, or an empty one to clear it", async () => {
+    renderAt("/system/sso");
+    await userEvent.type(await screen.findByLabelText("Client secret"), "s3cr3t");
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(systemApi.updateSso.mock.calls[0][0]).toMatchObject({ oidc_client_secret: "s3cr3t" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Borrar" }));
+    expect(screen.getByText("El secret se va a borrar al guardar.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(systemApi.updateSso.mock.calls[1][0]).toMatchObject({ oidc_client_secret: "" });
+  });
+
+  it("shows validation errors from the server", async () => {
+    systemApi.updateSso.mockRejectedValue({ response: { status: 409, data: { detail: "Para activar SSO hacen falta el issuer y el client ID" } } });
+    renderAt("/system/sso");
+    await userEvent.click(await screen.findByRole("button", { name: "Guardar" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("hacen falta el issuer");
+  });
+
+  it("tests the connection and shows the result", async () => {
+    systemApi.testSso.mockResolvedValueOnce({ data: { ok: true, authorization_endpoint: "https://login.example.com/authorize" } });
+    renderAt("/system/sso");
+    await userEvent.click(await screen.findByRole("button", { name: "Probar conexión" }));
+    expect(await screen.findByText("El proveedor respondió bien.")).toBeInTheDocument();
+    expect(screen.getByText("https://login.example.com/authorize")).toBeInTheDocument();
+
+    systemApi.testSso.mockRejectedValueOnce({ response: { status: 502, data: { detail: "discovery: timeout" } } });
+    await userEvent.click(screen.getByRole("button", { name: "Probar conexión" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo conectar: discovery: timeout");
+  });
+
+  it("explains the 409 when requiring MFA without your own", async () => {
+    systemApi.updateSso.mockRejectedValue({
+      response: { status: 409, data: { detail: "Activá primero tu propia verificación en dos pasos, o te quedás afuera" } },
+    });
+    renderAt("/system/sso");
+    const sw = await screen.findByRole("switch", { name: "Exigir verificación en dos pasos a todos los administradores" });
+    await userEvent.click(sw);
+    expect(systemApi.updateSso).toHaveBeenCalledWith({ mfa_required: true });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Activá primero tu propia verificación en dos pasos");
+    expect(sw).toHaveAttribute("aria-checked", "false");
   });
 });
