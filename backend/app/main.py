@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
 from app.database import Base, SessionLocal, engine
-from app.services import config_service
+from app.services import ad_service, config_service
 from app.services.auth_service import insecure_secret_reason, lock_blank_ad_passwords
 from app.middleware.csrf import CSRFMiddleware
 from app.middleware.rate_limit import RateLimitMiddleware
@@ -64,6 +64,7 @@ async def lifespan(app: FastAPI):
         create_server_config(db)
         config_service.warn_about_database_hooks(db)
         lock_blank_ad_passwords(db)
+        ad_service.upgrade_stored_bind_password(db)
     finally:
         db.close()
 

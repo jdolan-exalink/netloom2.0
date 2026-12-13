@@ -1,8 +1,6 @@
 import shutil
-import zipfile
 from datetime import datetime
 from pathlib import Path
-from io import BytesIO
 
 import psutil
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
@@ -36,7 +34,7 @@ from app.schemas.system import (
     TLSRegenerateCertResponse,
 )
 from app.services import wg_service
-from app.services import ad_service, ad_mapping_service
+from app.services import ad_service, ad_mapping_service, backup_service
 from app.utils.wg_keygen import safe_generate_keypair
 
 router = APIRouter(prefix="/api/system", tags=["system"])
@@ -184,16 +182,13 @@ def backup(
     _: User = Depends(require_admin),
 ):
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-    backup_dir = Path("./data/backups")
+    backup_dir = Path(settings.db_path).parent / "backups"
     backup_dir.mkdir(parents=True, exist_ok=True)
-
-    db_path = Path(settings.db_path)
-    if db_path.exists():
-        dest = backup_dir / f"netloom_{ts}.db"
-        shutil.copy2(db_path, dest)
-        return BackupResponse(message="Backup created", path=str(dest))
-
-    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Database file not found")
+    try:
+        dest = backup_service.snapshot(backup_dir / f"netloom_{ts}.db")
+    except FileNotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Database file not found")
+    return BackupResponse(message="Backup created", path=str(dest))
 
 
 @router.post("/wg/up")
@@ -317,33 +312,14 @@ def get_metrics(_: User = Depends(require_admin)):
 
 @router.get("/backup/export")
 def export_backup(_: User = Depends(require_admin)):
-    """Download database and .env as a zip backup file."""
-    db_path = Path(settings.db_path)
-    if not db_path.exists():
+    """Download a consistent database snapshot (and .env, if present) as a zip."""
+    try:
+        content = backup_service.build_export()
+    except FileNotFoundError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Database file not found")
-    
-    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-    filename = f"netloom_{ts}.zip"
-    
-    # Create ZIP in memory
-    buffer = BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
-        # Add database file
-        with open(db_path, "rb") as f:
-            zf.writestr("netloom.db", f.read())
-        
-        # Add .env file if it exists
-        env_path = Path("./.env")
-        if env_path.exists():
-            with open(env_path, "r") as f:
-                zf.writestr(".env", f.read())
-        elif env_path.exists():
-            with open(env_path, "r") as f:
-                zf.writestr(".env", f.read())
-    
-    buffer.seek(0)
+    filename = f"netloom_{datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
     return Response(
-        content=buffer.getvalue(),
+        content=content,
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
@@ -354,46 +330,29 @@ def import_backup(
     file: UploadFile,
     _: User = Depends(require_admin),
 ):
-    """Restore backup from uploaded zip file."""
-    import tempfile
+    """Restore a backup zip: validated, with a safety copy of the current database first."""
     import os
-    
-    if not file.filename.endswith(".zip"):
+    import tempfile
+
+    if not (file.filename or "").endswith(".zip"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Only .zip files are supported")
-    
-    # Save uploaded file temporarily
     with tempfile.NamedTemporaryFile(delete=False, suffix=".zip") as tmp:
-        content = file.file.read()
-        tmp.write(content)
+        shutil.copyfileobj(file.file, tmp)
         tmp_path = tmp.name
-    
     try:
-        with zipfile.ZipFile(tmp_path, "r") as zf:
-            # Extract database
-            if "netloom.db" in zf.namelist():
-                db_path = Path(settings.db_path)
-                db_path.parent.mkdir(parents=True, exist_ok=True)
-                with zf.open("netloom.db") as db_file:
-                    with open(db_path, "wb") as out:
-                        out.write(db_file.read())
-            
-            # Extract .env if present
-            if ".env" in zf.namelist():
-                with zf.open(".env") as env_file:
-                    env_content = env_file.read().decode("utf-8")
-                # Write to common locations
-                for env_path in [Path("./.env"), Path("../.env")]:
-                    try:
-                        with open(env_path, "w") as f:
-                            f.write(env_content)
-                    except Exception:
-                        pass
-        
-        return {"message": "Backup restored successfully"}
+        safety = backup_service.restore(Path(tmp_path))
+    except backup_service.BackupError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Restore failed: {str(e)}")
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Restore failed: {e}")
     finally:
         os.unlink(tmp_path)
+    return {
+        "message": "Backup restored successfully",
+        "previous_database": safety,
+        "note": "Las variables de entorno (.env) del backup no se restauran: copialas a mano si cambiaron. "
+                "Reiniciá NetLoom para aplicar la configuración restaurada.",
+    }
 
 
 # ============================================================================
@@ -548,13 +507,7 @@ def update_ad_config(
 
     password_value = update_data.pop("ad_bind_password", None)
     if password_value:
-        from cryptography.fernet import Fernet
-        import base64
-        key_bytes = settings.secret_key.encode()[:32]
-        key_bytes = key_bytes.ljust(32, b'0')
-        key = base64.urlsafe_b64encode(key_bytes).decode()
-        f = Fernet(key)
-        cfg.ad_bind_password = f.encrypt(password_value.encode()).decode()
+        cfg.ad_bind_password = ad_service._encrypt_password(password_value)
 
     for key, value in update_data.items():
         if hasattr(cfg, key):
