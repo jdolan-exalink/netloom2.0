@@ -1,4 +1,5 @@
 from pathlib import Path
+from pydantic import Field
 from pydantic_settings import BaseSettings
 
 
@@ -18,6 +19,8 @@ class Settings(BaseSettings):
 
     # Database
     db_path: str = "./data/netloom.db"
+    # Optional SQLAlchemy URL (e.g. postgresql+psycopg://user:pass@host/db). Empty: SQLite at db_path.
+    database_url_override: str = Field(default="", validation_alias="NETLOOM_DATABASE_URL")
 
     # WireGuard
     server_endpoint: str = "vpn.example.com"
@@ -76,7 +79,13 @@ class Settings(BaseSettings):
 
     @property
     def database_url(self) -> str:
+        if self.database_url_override:
+            return self.database_url_override
         return f"sqlite:///{self.db_path}"
+
+    @property
+    def is_sqlite(self) -> bool:
+        return self.database_url.startswith("sqlite")
 
     @property
     def wg_config_file(self) -> str:

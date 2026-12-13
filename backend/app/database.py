@@ -9,24 +9,36 @@ class Base(DeclarativeBase):
     pass
 
 
-# Ensure data directory exists
+def make_engine(url: str, **kwargs):
+    """Engine for SQLite (default) or PostgreSQL (NETLOOM_DATABASE_URL)."""
+    if url.startswith("sqlite"):
+        eng = create_engine(url, connect_args={"check_same_thread": False}, **kwargs)
+
+        # Enable WAL mode and foreign keys for SQLite
+        @event.listens_for(eng, "connect")
+        def set_sqlite_pragma(dbapi_connection, connection_record):
+            cursor = dbapi_connection.cursor()
+            cursor.execute("PRAGMA journal_mode=WAL")
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.close()
+
+        return eng
+    # Naive datetimes are stored as UTC (like SQLite's CURRENT_TIMESTAMP): pin the session time zone.
+    return create_engine(
+        url,
+        pool_pre_ping=True,
+        pool_size=10,
+        max_overflow=20,
+        pool_recycle=1800,
+        connect_args={"options": "-c timezone=UTC"},
+        **kwargs,
+    )
+
+
+# Ensure data directory exists (also holds backups/markers when running on PostgreSQL)
 Path(settings.db_path).parent.mkdir(parents=True, exist_ok=True)
 
-engine = create_engine(
-    settings.database_url,
-    connect_args={"check_same_thread": False},
-    echo=settings.debug,
-)
-
-
-# Enable WAL mode and foreign keys for SQLite
-@event.listens_for(engine, "connect")
-def set_sqlite_pragma(dbapi_connection, connection_record):
-    cursor = dbapi_connection.cursor()
-    cursor.execute("PRAGMA journal_mode=WAL")
-    cursor.execute("PRAGMA foreign_keys=ON")
-    cursor.close()
-
+engine = make_engine(settings.database_url, echo=settings.debug)
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 

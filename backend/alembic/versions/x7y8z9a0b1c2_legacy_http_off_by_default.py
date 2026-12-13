@@ -20,7 +20,7 @@ depends_on = None
 def upgrade() -> None:
     with op.batch_alter_table("server_config") as batch_op:
         batch_op.alter_column("api_http_enabled", existing_type=sa.Boolean(), existing_nullable=False, server_default=sa.false())
-    op.execute("UPDATE server_config SET api_http_enabled = 0")
+    op.execute(sa.text("UPDATE server_config SET api_http_enabled = :off").bindparams(off=False))
 
 
 def downgrade() -> None:

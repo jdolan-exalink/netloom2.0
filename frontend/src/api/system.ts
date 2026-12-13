@@ -143,6 +143,8 @@ export const systemApi = {
   wgDown: () => client.post<{ message: string }>("/system/wg/down"),
   wgRestart: () => client.post<{ message: string }>("/system/wg/restart"),
   backup: () => client.post<{ message: string; path: string }>("/system/backup"),
+  backupInfo: () =>
+    client.get<{ supported: boolean; engine: "sqlite" | "postgresql"; message: string | null }>("/system/backup/info"),
   getMetrics: () => client.get<SystemMetrics>("/system/metrics"),
   exportBackup: async () => {
     const response = await client.get("/system/backup/export", { responseType: "blob" });

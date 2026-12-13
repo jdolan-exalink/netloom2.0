@@ -27,7 +27,8 @@ def upgrade() -> None:
     sc_cols = [c["name"] for c in inspector.get_columns("server_config")]
     if "last_config_changed_at" not in sc_cols:
         op.add_column("server_config", sa.Column("last_config_changed_at", sa.DateTime(), nullable=True))
-        op.execute("UPDATE server_config SET last_config_changed_at = datetime('now')")
+        now_sql = "datetime('now')" if conn.dialect.name == "sqlite" else "CURRENT_TIMESTAMP"
+        op.execute(f"UPDATE server_config SET last_config_changed_at = {now_sql}")
         # SQLite has no ALTER COLUMN: batch mode recreates the table.
         with op.batch_alter_table("server_config") as batch_op:
             batch_op.alter_column("last_config_changed_at", existing_type=sa.DateTime(), nullable=False)

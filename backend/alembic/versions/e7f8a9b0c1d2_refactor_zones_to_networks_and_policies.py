@@ -34,19 +34,20 @@ def upgrade() -> None:
     # Step 2: Migrate zone_networks to networks
     # For each zone_network, create a network entry with the zone name
     # We'll need to find the peer associated with the zone (if any)
-    op.execute("""
+    # is_default is a bound parameter so it renders as 0 on SQLite and FALSE on PostgreSQL.
+    op.execute(sa.text("""
         INSERT INTO networks (name, subnet, description, network_type, is_default, peer_id)
         SELECT 
             z.name || ' - ' || zn.cidr,
             zn.cidr,
             'Migrated from zone: ' || z.name,
             'lan',
-            0,
+            :is_default,
             NULL
         FROM zone_networks zn
         JOIN zones z ON zn.zone_id = z.id
         WHERE zn.cidr NOT IN (SELECT subnet FROM networks)
-    """)
+    """).bindparams(is_default=False))
 
     # Step 3: Drop old policies table
     op.drop_table('policies')

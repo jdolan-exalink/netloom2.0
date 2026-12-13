@@ -25,6 +25,17 @@ class BackupError(ValueError):
     pass
 
 
+UNSUPPORTED_MESSAGE = (
+    "NetLoom usa PostgreSQL: los respaldos desde el panel solo existen con SQLite. "
+    "Usá pg_dump / pg_restore (ver docs/POSTGRES-HA.md)."
+)
+
+
+def supported() -> bool:
+    """Backups/restores here are SQLite file snapshots; on PostgreSQL use pg_dump instead."""
+    return settings.is_sqlite
+
+
 def db_path() -> Path:
     return Path(settings.db_path)
 

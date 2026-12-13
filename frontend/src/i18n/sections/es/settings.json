@@ -172,7 +172,9 @@
     "chosenFile": "Archivo elegido:",
     "restored": "Copia restaurada",
     "restoredDesc": "Reiniciá NetLoom para aplicar la configuración. Las variables de entorno (.env) se copian a mano.",
-    "restoreError": "No se pudo restaurar la copia"
+    "restoreError": "No se pudo restaurar la copia",
+    "postgresTitle": "Base PostgreSQL: respaldos con pg_dump",
+    "postgresDesc": "Este NetLoom usa PostgreSQL. Las copias desde el panel solo existen con SQLite: respaldá la base con pg_dump y restaurala con pg_restore (ver docs/POSTGRES-HA.md)."
   },
   "wg": {
     "advanced": "Acción avanzada",

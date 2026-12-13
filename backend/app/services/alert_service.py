@@ -63,6 +63,7 @@ class SystemState:
     disk_free_ratio: float | None = None
     last_backup_at: datetime | None = None
     installed_at: datetime | None = None
+    track_backups: bool = True  # False on PostgreSQL: backups are pg_dump, outside NetLoom's view
 
 
 @dataclass(frozen=True)
@@ -150,7 +151,9 @@ def evaluate(state: SystemState) -> list[DesiredAlert]:
             message=f"Queda {pct}% de disco libre en el directorio de datos",
         ))
 
-    if state.last_backup_at is not None:
+    if not state.track_backups:
+        pass
+    elif state.last_backup_at is not None:
         age = now - state.last_backup_at
         if age > BACKUP_MAX_AGE:
             out.append(DesiredAlert(
@@ -235,6 +238,7 @@ def collect_state(db: Session, now: datetime | None = None) -> SystemState:
         disk_free_ratio=free,
         last_backup_at=datetime.fromtimestamp(backup_ts, timezone.utc).replace(tzinfo=None) if backup_ts else None,
         installed_at=cfg.created_at if cfg else None,
+        track_backups=backup_service.supported(),
     )
 
 

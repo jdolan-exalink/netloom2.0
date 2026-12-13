@@ -1,28 +1,73 @@
+import os
+
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 from contextlib import asynccontextmanager
 
-from app.database import Base, get_db
+from app.database import Base, get_db, make_engine
 from app.main import app
+import app.models as _models  # noqa: F401,E402  (registers every table on Base.metadata)
 
-TEST_DB_URL = "sqlite:///:memory:"
+# Set NETLOOM_TEST_DATABASE_URL (e.g. postgresql+psycopg://postgres:pw@127.0.0.1:5432/netloom_test)
+# to run the suite against PostgreSQL. The database is wiped: never point it at real data.
+TEST_DB_URL = os.environ.get("NETLOOM_TEST_DATABASE_URL") or "sqlite:///:memory:"
+IS_POSTGRES = not TEST_DB_URL.startswith("sqlite")
 
-engine = create_engine(TEST_DB_URL, connect_args={"check_same_thread": False}, poolclass=StaticPool)
+if IS_POSTGRES:
+    engine = make_engine(TEST_DB_URL)
+else:
+    engine = create_engine(TEST_DB_URL, connect_args={"check_same_thread": False}, poolclass=StaticPool)
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+sqlite_only = pytest.mark.skipif(IS_POSTGRES, reason="SQLite-specific behaviour")
+postgres_only = pytest.mark.skipif(not IS_POSTGRES, reason="needs NETLOOM_TEST_DATABASE_URL (PostgreSQL)")
+
+_pg_schema_ready = False
+
+
+def _reset_postgres_schema() -> None:
+    """Create the schema once per run; every test then starts from empty tables."""
+    global _pg_schema_ready
+    if not _pg_schema_ready:
+        with engine.begin() as conn:
+            conn.execute(text("DROP SCHEMA public CASCADE"))
+            conn.execute(text("CREATE SCHEMA public"))
+        Base.metadata.create_all(bind=engine)
+        _pg_schema_ready = True
+
+
+def _empty_postgres_tables() -> None:
+    """DELETE (not TRUNCATE: it rewrites files and is ~100x slower on tiny tables) and restart ids at 1."""
+    with engine.begin() as conn:
+        conn.execute(text("SET LOCAL lock_timeout = '10s'"))
+        # Cyclic FKs (networks <-> peers) would make a plain DELETE order fail; skip FK triggers.
+        conn.execute(text("SET LOCAL session_replication_role = replica"))
+        for table in reversed(Base.metadata.sorted_tables):
+            conn.execute(table.delete())
+        conn.execute(text(
+            "SELECT setval(s.oid, 1, false) FROM pg_class s WHERE s.relkind = 'S' "
+            "AND s.relnamespace = 'public'::regnamespace"
+        ))
 
 
 @pytest.fixture(scope="function")
 def db():
-    Base.metadata.create_all(bind=engine)
+    if IS_POSTGRES:
+        _reset_postgres_schema()
+    else:
+        Base.metadata.create_all(bind=engine)
     session = TestingSessionLocal()
     try:
         yield session
     finally:
         session.close()
-        Base.metadata.drop_all(bind=engine)
+        if IS_POSTGRES:
+            _empty_postgres_tables()
+        else:
+            Base.metadata.drop_all(bind=engine)
 
 
 @pytest.fixture(scope="function")
