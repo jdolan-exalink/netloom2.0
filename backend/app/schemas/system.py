@@ -3,6 +3,17 @@ from pydantic import BaseModel, field_validator, model_validator
 from app.utils.ip_utils import is_valid_cidr
 
 
+HOST_ONLY_HOOKS = (
+    "PostUp/PostDown se configuran solo en el servidor, con NETLOOM_WG_POST_UP y NETLOOM_WG_POST_DOWN"
+)
+
+
+def _single_line(value: str) -> str:
+    if any(ch in value for ch in "\r\n\x00"):
+        raise ValueError("No puede tener saltos de línea")
+    return value
+
+
 class ServerConfigResponse(BaseModel):
     id: int
     interface_name: str
@@ -23,6 +34,14 @@ class ServerConfigResponse(BaseModel):
     vpn_domain: str | None = None
 
     model_config = {"from_attributes": True}
+
+    @field_validator("post_up", "post_down", mode="before")
+    @classmethod
+    def hooks_from_host(cls, value, info):
+        # Report what wg-quick really runs: the host settings, not the old DB column.
+        from app.config import settings
+        hook = settings.wg_post_up if info.field_name == "post_up" else settings.wg_post_down
+        return hook.strip() or None
 
 
 class ServerConfigUpdate(BaseModel):
@@ -78,14 +97,21 @@ class ServerConfigUpdate(BaseModel):
         value = value.strip()
         if not value:
             raise ValueError("Endpoint cannot be empty")
-        return value
+        return _single_line(value)
 
-    @field_validator("dns", "post_up", "post_down", "vpn_domain")
+    @field_validator("post_up", "post_down")
+    @classmethod
+    def hooks_are_host_only(cls, value: str | None) -> None:
+        if value is not None and value.strip():
+            raise ValueError(HOST_ONLY_HOOKS)
+        return None
+
+    @field_validator("dns", "vpn_domain")
     @classmethod
     def normalise_optional_strings(cls, value: str | None) -> str | None:
         if value is None:
             return None
-        value = value.strip()
+        value = _single_line(value.strip())
         return value or None
 
 

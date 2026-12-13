@@ -231,10 +231,10 @@ def generate_full_server_config(
     ]
     if server_config.mtu:
         lines.append(f"MTU = {server_config.mtu}")
-    if server_config.post_up:
-        lines.append(f"PostUp = {server_config.post_up}")
-    if server_config.post_down:
-        lines.append(f"PostDown = {server_config.post_down}")
+    for directive, command in (("PostUp", settings.wg_post_up), ("PostDown", settings.wg_post_down)):
+        command = command.strip()
+        if command and "\n" not in command and "\r" not in command:
+            lines.append(f"{directive} = {command}")
 
     for peer, server_allowed_ips in enabled_peers:
         lines += ["", generate_server_peer_block(peer, server_allowed_ips)]
@@ -250,3 +250,24 @@ def build_server_allowed_ips(peer: Peer) -> list[str]:
         remote = json.loads(peer.remote_subnets)
         ips.extend(remote)
     return ips
+
+
+def warn_about_database_hooks(db) -> bool:
+    """Log when an install still has PostUp/PostDown stored from the API.
+
+    Those values are no longer applied; an admin with access to the host has to
+    move them to NETLOOM_WG_POST_UP / NETLOOM_WG_POST_DOWN if they are wanted.
+    """
+    import logging
+
+    cfg = db.query(ServerConfig).first()
+    if not cfg or not (cfg.post_up or cfg.post_down):
+        return False
+    logging.getLogger(__name__).warning(
+        "server_config has PostUp/PostDown stored from the API; they are ignored since 2.0. "
+        "Review them and set NETLOOM_WG_POST_UP / NETLOOM_WG_POST_DOWN on the host if still needed. "
+        "PostUp=%r PostDown=%r",
+        cfg.post_up,
+        cfg.post_down,
+    )
+    return True

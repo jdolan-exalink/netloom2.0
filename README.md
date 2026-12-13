@@ -92,6 +92,7 @@ Key environment variables (see `.env` for the full list):
 | `NETLOOM_CLIENT_API_TLS_PORT` | `7772` | Client sync API port (HTTPS) |
 | `NETLOOM_CLIENT_API_HTTP_ENABLED` | `false` | Also serve the legacy HTTP client API |
 | `NETLOOM_CLIENT_API_PORT` | `7771` | Legacy client API port (HTTP), if enabled |
+| `NETLOOM_WG_POST_UP` / `NETLOOM_WG_POST_DOWN` | _(empty)_ | wg-quick hooks for `wg0`, run as root. Host-only: the API refuses them since 2.0 and values stored by older versions are ignored (logged at startup) |
 
 ### TLS/HTTPS Settings
 
