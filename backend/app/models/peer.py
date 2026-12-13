@@ -53,6 +53,8 @@ class Peer(Base):
     mesh_listen_port: Mapped[int | None] = mapped_column(Integer, nullable=True)
     mesh_local_endpoints: Mapped[str | None] = mapped_column(String, nullable=True)  # JSON list of "ip:port"
     mesh_reported_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # The agent filters inbound tunnel traffic itself (nftables), so port-limited pairs may link directly.
+    mesh_firewall: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
     last_config_downloaded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # When config was last downloaded
     os: Mapped[str | None] = mapped_column(String, nullable=True)  # Detected client OS: windows, macos, linux, android, ios
     description: Mapped[str | None] = mapped_column(String, nullable=True)  # User notes/description

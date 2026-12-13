@@ -1,0 +1,13 @@
+{
+  "tabsLabel": "Firewall sections",
+  "tabs": {
+    "matrix": "Matrix",
+    "rules": "Rules",
+    "resources": "Resources"
+  },
+  "enforcement": {
+    "off": "The firewall is off: none of these rules apply and every device reaches everything. Turn it on in Settings.",
+    "hubOnly": "Rules are enforced on the hub: all traffic between devices and sites goes through it.",
+    "hubAndMesh": "Rules are enforced on the hub and on {{n}} of {{total}} mesh devices. Devices that don't filter locally only get direct links with full access; the rest of their traffic goes through the hub."
+  }
+}

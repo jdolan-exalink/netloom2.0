@@ -21,10 +21,14 @@ Environment:
   NETLOOM_INSECURE=1  skip TLS verification (lab only)
   NETLOOM_IFACE       wg interface name (default wg-netloom)
   NETLOOM_LISTEN_PORT local WireGuard port (default 51821)
+  NETLOOM_LOCAL_FIREWALL=0  do not filter inbound mesh traffic with nftables (then the server
+                      only offers direct links that are open on every port in both directions)
 """
 from __future__ import annotations
 
 import hashlib
+import ipaddress
+import shutil
 import http.client
 import json
 import os
@@ -321,6 +325,74 @@ def handshakes() -> dict[str, int]:
     return out
 
 
+NFT_TABLE = "netloom"
+
+
+def firewall_script(peers: list[dict], iface: str = None) -> str:
+    """nftables ruleset enforcing each mesh peer's `inbound` on the tunnel interface.
+
+    Traffic from addresses that are not direct mesh peers came through the hub and was
+    filtered there, so it is left alone. Values are validated: nothing from the server is
+    pasted into the script unchecked.
+    """
+    iface = iface or IFACE
+    lines = [f'    iifname "{iface}" ct state established,related accept']
+    for p in sorted(peers, key=lambda x: x["tunnel_ip"]):
+        ip = ipaddress.ip_address(p["tunnel_ip"])
+        fam = "ip6" if ip.version == 6 else "ip"
+        src = f'iifname "{iface}" {fam} saddr {ip}'
+        rule = p.get("inbound") or {"all": True, "rules": []}
+        if rule.get("all"):
+            lines.append(f"    {src} accept")
+            continue
+        for r in rule.get("rules", []):
+            proto = r["protocol"]
+            a, b = int(r["port_start"]), int(r["port_end"])
+            if proto not in ("tcp", "udp") or not (1 <= a <= b <= 65535):
+                continue
+            ports = str(a) if a == b else f"{a}-{b}"
+            lines.append(f"    {src} {proto} dport {ports} accept")
+        lines.append(f"    {src} drop")
+    body = "\n".join(lines)
+    return (
+        f"table inet {NFT_TABLE} {{}}\n"
+        f"delete table inet {NFT_TABLE}\n"
+        f"table inet {NFT_TABLE} {{\n"
+        f"  chain input {{\n"
+        f"    type filter hook input priority filter; policy accept;\n"
+        f"{body}\n"
+        f"  }}\n"
+        f"}}\n"
+    )
+
+
+class LocalFirewall:
+    """Applies firewall_script() atomically with `nft -f -`, only when it changes."""
+
+    def __init__(self) -> None:
+        self.enabled = os.environ.get("NETLOOM_LOCAL_FIREWALL") != "0" and shutil.which("nft") is not None
+        self.applied = ""
+
+    def apply(self, peers: list[dict]) -> None:
+        if not self.enabled:
+            return
+        script = firewall_script(peers)
+        if script == self.applied:
+            return
+        try:
+            sh("nft", "-f", "-", input=script)
+            self.applied = script
+        except RuntimeError as e:
+            # Fail closed for the mesh: stop claiming we filter, so the server only offers fully-open pairs.
+            log(f"local firewall could not be applied ({e}); disabling it")
+            self.enabled = False
+
+    def teardown(self) -> None:
+        if self.applied:
+            sh("nft", "delete", "table", "inet", NFT_TABLE, check=False)
+            self.applied = ""
+
+
 class Mesh:
     """Per-peer state machine: trying endpoint i -> direct, or fallen back to the hub."""
 
@@ -454,6 +526,7 @@ class Agent:
         self.keys = keys
         self.cfg: dict | None = None
         self.mesh = Mesh()
+        self.firewall = LocalFirewall()
         self.stopping = False
 
     def sync_config(self) -> None:
@@ -488,9 +561,15 @@ class Agent:
         self.api.authed("POST", "/status", {"peer_id": peer_id, "applied_revision": self.cfg["revision"],
                                             "tunnel_status": "connected"})
         self.api.authed("POST", "/mesh/candidates", {"peer_id": peer_id, "listen_port": PORT,
-                                                      "local_endpoints": local_endpoints()})
+                                                      "local_endpoints": local_endpoints(),
+                                                      "firewall": self.firewall.enabled})
         m = self.api.authed("GET", f"/mesh?peer_id={peer_id}")
-        direct, relayed = self.mesh.reconcile(m["peers"] if m["enabled"] else [])
+        offered = m["peers"] if m["enabled"] else []
+        # Rules first, then links: a direct path never exists without its filter.
+        self.firewall.apply(offered)
+        if offered and not self.firewall.enabled and any(not (p.get("inbound") or {}).get("all", True) for p in offered):
+            offered = [p for p in offered if (p.get("inbound") or {}).get("all", True)]
+        direct, relayed = self.mesh.reconcile(offered)
         self.api.authed("POST", "/mesh/status", {"peer_id": peer_id, "direct": direct, "relayed": relayed})
 
     def stop(self, *_args) -> None:
@@ -503,6 +582,7 @@ class Agent:
         except Exception as e:  # noqa: BLE001 — best effort on the way out
             log(f"disconnect failed: {e}")
         self.mesh.clear()
+        self.firewall.teardown()
         teardown()
 
     def run(self, sleep=time.sleep) -> None:

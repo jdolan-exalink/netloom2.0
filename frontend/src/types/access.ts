@@ -22,3 +22,12 @@ export interface AccessCheckResult {
   /** When access is limited to specific ports, e.g. ["192.168.70.4 tcp/5432"]. */
   ports?: string[];
 }
+
+export interface Enforcement {
+  firewall_enabled: boolean;
+  mesh_enabled: boolean;
+  /** Mesh agents seen in the last minutes. */
+  mesh_agents: number;
+  /** Of those, how many enforce the rules locally (nftables). */
+  filtering_agents: number;
+}

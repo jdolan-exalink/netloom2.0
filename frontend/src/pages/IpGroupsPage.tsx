@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { FirewallTabs } from "@/pages/access/FirewallTabs";
 import { ipGroupsApi } from "@/api/ip-groups";
 import { networksApi } from "@/api/networks";
 import { errorText } from "@/pages/sync/errors";
@@ -284,6 +285,7 @@ export function IpGroupsPage() {
 
   return (
     <div className="space-y-4">
+      <FirewallTabs />
       {/* ── Explanation ── */}
       <Card className="border-primary/20 bg-primary/5">
         <CardContent className="p-4">

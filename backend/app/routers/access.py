@@ -35,3 +35,26 @@ def check_access(body: AccessCheckRequest, db: Session = Depends(get_db), _: Use
         return access_service.check(db, body.peer_id, body.ip)
     except access_service.AccessError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
+
+
+@router.get("/enforcement")
+def enforcement(db: Session = Depends(get_db), _: User = Depends(require_admin)):
+    """Where the rules are enforced: the hub always (when on), and mesh agents that filter locally."""
+    from datetime import datetime, timezone
+
+    from app.models.peer import Peer
+    from app.models.server_config import ServerConfig
+    from app.services.mesh_service import CANDIDATE_TTL, _utc
+
+    cfg = db.query(ServerConfig).first()
+    now = datetime.now(timezone.utc)
+    active = [
+        p for p in db.query(Peer).filter(Peer.is_enabled == True, Peer.mesh_reported_at.isnot(None)).all()  # noqa: E712
+        if (_utc(p.mesh_reported_at) and now - _utc(p.mesh_reported_at) <= CANDIDATE_TTL)
+    ]
+    return {
+        "firewall_enabled": bool(cfg and cfg.firewall_enabled),
+        "mesh_enabled": bool(cfg and cfg.mesh_enabled),
+        "mesh_agents": len(active),
+        "filtering_agents": sum(1 for p in active if p.mesh_firewall),
+    }

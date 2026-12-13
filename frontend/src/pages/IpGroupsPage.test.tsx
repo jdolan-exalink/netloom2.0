@@ -1,3 +1,4 @@
+import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -45,11 +46,20 @@ vi.mock("@/api/networks", () => ({
   },
 }));
 
+vi.mock("@/api/access", () => ({
+  accessApi: {
+    enforcement: () =>
+      Promise.resolve({ data: { firewall_enabled: true, mesh_enabled: true, mesh_agents: 3, filtering_agents: 2 } }),
+  },
+}));
+
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <IpGroupsPage />
+      <MemoryRouter initialEntries={["/ip-groups"]}>
+        <IpGroupsPage />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }

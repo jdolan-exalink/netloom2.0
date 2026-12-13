@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useTranslation, Trans } from "react-i18next";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { FirewallTabs } from "@/pages/access/FirewallTabs";
 import { policiesApi, groupsApi, firewallApi } from "@/api/networks";
 import { ipGroupsApi } from "@/api/ip-groups";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -292,6 +293,7 @@ export function PoliciesPage() {
   // ── Render ──────────────────────────────────────────────────────────────────
   return (
     <div className="space-y-4 pb-24">
+      <FirewallTabs />
 
       {/* ── Firewall master toggle ──────────────────────────────────────────── */}
       <Card className={firewallOn ? "border-primary/40" : "border-surface-2"}>

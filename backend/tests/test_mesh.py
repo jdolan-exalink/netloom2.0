@@ -55,7 +55,48 @@ def test_offers_peers_with_fresh_candidates_observed_endpoint_first(db, lab):
 def test_mesh_disabled_offers_nothing(db, lab):
     lab["cfg"].mesh_enabled = False
     db.commit()
+
+
+def test_port_limited_access_keeps_going_through_the_hub(db, lab):
+    """Without a local firewall on both agents, a direct link would skip the hub's port rules."""
+    _port_limited(db, lab)
     assert mesh_service.peers_for(db, lab["a"], lab["statuses"], now=NOW) == []
+    lab["a"].mesh_firewall = True  # one side is not enough
+    db.commit()
+    assert mesh_service.peers_for(db, lab["a"], lab["statuses"], now=NOW) == []
+
+
+def test_port_limited_pairs_link_directly_when_both_agents_filter(db, lab):
+    _port_limited(db, lab)
+    for p in (lab["a"], lab["b"]):
+        p.mesh_firewall = True
+    db.commit()
+    [beto] = mesh_service.peers_for(db, lab["a"], lab["statuses"], now=NOW)
+    assert beto.inbound == {"all": True, "rules": []}  # beto may open anything on ana
+    [ana] = mesh_service.peers_for(db, lab["b"], lab["statuses"], now=NOW)
+    assert ana.inbound == {"all": False, "rules": [{"protocol": "tcp", "port_start": 22, "port_end": 22}]}
+
+
+def test_firewall_off_means_inbound_is_open(db, lab):
+    [beto] = mesh_service.peers_for(db, lab["a"], lab["statuses"], now=NOW)
+    assert beto.inbound["all"] is True
+
+
+def test_agent_reports_its_firewall_capability(client, db, lab):
+    from app.models.user import User
+    from app.services.auth_service import create_access_token
+
+    u = User(username="ana", password_hash="x")
+    db.add(u)
+    db.commit()
+    lab["a"].user_id = u.id
+    db.commit()
+    h = {"Authorization": f"Bearer {create_access_token(u.id, 'netloom-client')}"}
+    r = client.post("/api/v1/client/mesh/candidates", headers=h,
+                    json={"peer_id": lab["a"].id, "listen_port": 51821, "local_endpoints": [], "firewall": True})
+    assert r.status_code == 204
+    db.refresh(lab["a"])
+    assert lab["a"].mesh_firewall is True
 
 
 def test_stale_candidates_are_ignored(db, lab):
@@ -132,8 +173,8 @@ def test_client_api_mesh_rejects_someone_elses_device(client, db, lab):
     assert client.get(f"/api/v1/client/mesh?peer_id={lab['a'].id}", headers=h).status_code == 404
 
 
-def test_port_limited_access_keeps_going_through_the_hub(db, lab):
-    """A direct link skips the hub firewall, so access limited to some ports never gets one."""
+def _port_limited(db, lab):
+    """ana → beto only on tcp/22; beto → ana on everything."""
     from app.models.group import Policy
     from app.models.ip_group import IpGroup, IpGroupEntry
 
@@ -155,3 +196,24 @@ def test_port_limited_access_keeps_going_through_the_hub(db, lab):
     ])
     db.commit()
     assert mesh_service.peers_for(db, lab["a"], lab["statuses"], now=NOW) == []
+
+
+
+def test_enforcement_summary_counts_filtering_agents(client, db, lab):
+    from app.models.user import User
+    from app.services.auth_service import create_access_token
+
+    admin = User(username="root", password_hash="x", is_admin=True, must_change_password=False)
+    db.add(admin)
+    lab["a"].mesh_firewall = True
+    lab["cfg"].firewall_enabled = True
+    db.commit()
+    client.cookies.set("netloom_token", create_access_token(admin.id))
+    r = client.get("/api/access/enforcement")
+    assert r.status_code == 200, r.text
+    # report_candidates in the lab used a fixed NOW in the past: refresh both as just reported.
+    for p in (lab["a"], lab["b"]):
+        p.mesh_reported_at = datetime.now(timezone.utc)
+    db.commit()
+    assert client.get("/api/access/enforcement").json() == {
+        "firewall_enabled": True, "mesh_enabled": True, "mesh_agents": 2, "filtering_agents": 1}

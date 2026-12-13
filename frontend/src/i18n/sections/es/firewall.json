@@ -1,0 +1,13 @@
+{
+  "tabsLabel": "Secciones del firewall",
+  "tabs": {
+    "matrix": "Matriz",
+    "rules": "Reglas",
+    "resources": "Recursos"
+  },
+  "enforcement": {
+    "off": "El firewall está apagado: ninguna de estas reglas se aplica y todos los equipos llegan a todo. Activalo en Ajustes.",
+    "hubOnly": "Las reglas se aplican en el hub: todo el tráfico entre equipos y sitios pasa por él.",
+    "hubAndMesh": "Las reglas se aplican en el hub y en {{n}} de {{total}} equipos con mesh. Los que no filtran localmente solo usan enlaces directos con acceso total; el resto de su tráfico pasa por el hub."
+  }
+}

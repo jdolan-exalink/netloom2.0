@@ -1,9 +1,12 @@
 """Mesh MVP: coordinates direct WireGuard links between devices.
 
 The server never carries mesh traffic: it only tells each device which other devices it
-may connect to directly and on which endpoints. A pair is offered only if the hub
-firewall would let traffic through in both directions (or the firewall is off), so the
-mesh can never open something the hub keeps closed. If a direct link does not come up,
+may connect to directly and on which endpoints, plus what each of them may open on it
+(`inbound`). With the hub firewall on, a pair is offered if:
+  - both agents enforce `inbound` locally (nftables) and either side may reach the other
+    on at least one port; the receiving agent drops everything else, or
+  - (older agents) both may reach each other on every port, as before.
+So the mesh can never open something the hub keeps closed. If a direct link does not come up,
 the agent removes it and traffic keeps flowing through the hub (see docs/.../mesh-design).
 """
 from __future__ import annotations
@@ -34,6 +37,7 @@ class MeshPeer:
     tunnel_ip: str
     endpoints: list[str] = field(default_factory=list)
     persistent_keepalive: int = KEEPALIVE
+    inbound: dict = field(default_factory=lambda: {"all": True, "rules": []})
 
 
 def _utc(dt: datetime | None) -> datetime | None:
@@ -56,7 +60,8 @@ def _firewall_enabled(db: Session) -> bool:
     return bool(cfg and cfg.firewall_enabled)
 
 
-def report_candidates(db: Session, peer: Peer, listen_port: int, local_endpoints: list[str], now: datetime | None = None) -> None:
+def report_candidates(db: Session, peer: Peer, listen_port: int, local_endpoints: list[str],
+                      now: datetime | None = None, firewall: bool = False) -> None:
     clean = []
     for ep in local_endpoints[:8]:
         host, _, port = ep.rpartition(":")
@@ -67,18 +72,33 @@ def report_candidates(db: Session, peer: Peer, listen_port: int, local_endpoints
         except ValueError:
             continue
     peer.mesh_listen_port = listen_port
+    peer.mesh_firewall = bool(firewall)
     peer.mesh_local_endpoints = json.dumps(clean)
     peer.mesh_reported_at = now or datetime.now(timezone.utc)
     db.commit()
 
 
-def _reaches(db: Session, src: Peer, dst: Peer, cache: dict[int, list]) -> bool:
+def _rules(db: Session, src: Peer, cache: dict[int, object]):
     if src.id not in cache:
-        # Only destinations open on every port: a direct link skips the hub's
-        # firewall, so port-limited access must keep going through the hub.
-        cache[src.id] = [ipaddress.ip_network(c, strict=False) for c in compile_access(db, src.id).full]
+        acc = compile_access(db, src.id)
+        cache[src.id] = ([ipaddress.ip_network(c, strict=False) for c in acc.full], list(acc.port_allow))
+    return cache[src.id]
+
+
+def inbound(db: Session, src: Peer, dst: Peer, cache: dict) -> dict:
+    """What `src` may open on `dst`: everything, some ports, or nothing (all=False, no rules)."""
+    full, ports = _rules(db, src, cache)
     target = _ip(dst)
-    return any(target in net for net in cache[src.id])
+    if any(target in net for net in full):
+        return {"all": True, "rules": []}
+    rules = sorted(
+        {(r.protocol, r.port_start, r.port_end) for r in ports if r.matches(str(target))}
+    )
+    return {"all": False, "rules": [{"protocol": p, "port_start": a, "port_end": b} for p, a, b in rules]}
+
+
+def _some(rule: dict) -> bool:
+    return rule["all"] or bool(rule["rules"])
 
 
 def peers_for(db: Session, me: Peer, statuses: dict[str, PeerStatus], now: datetime | None = None) -> list[MeshPeer]:
@@ -99,8 +119,18 @@ def peers_for(db: Session, me: Peer, statuses: dict[str, PeerStatus], now: datet
         reported = _utc(other.mesh_reported_at)
         if reported is None or now - reported > CANDIDATE_TTL:
             continue
-        if firewall and not (_reaches(db, me, other, cache) and _reaches(db, other, me, cache)):
-            continue
+        if firewall:
+            to_other, to_me = inbound(db, me, other, cache), inbound(db, other, me, cache)
+            if me.mesh_firewall and other.mesh_firewall:
+                # Each side drops what the other may not open; an empty direction is fine.
+                if not (_some(to_other) or _some(to_me)):
+                    continue
+            elif not (to_other["all"] and to_me["all"]):
+                # Without a local firewall a direct link would skip the hub's port rules.
+                continue
+            allowed_in = to_me
+        else:
+            allowed_in = {"all": True, "rules": []}
         endpoints: list[str] = []
         st = statuses.get(other.public_key)
         if st and st.endpoint:
@@ -111,7 +141,7 @@ def peers_for(db: Session, me: Peer, statuses: dict[str, PeerStatus], now: datet
         if not endpoints:
             continue
         out.append(MeshPeer(peer_id=other.id, name=other.name, public_key=other.public_key,
-                            tunnel_ip=str(_ip(other)), endpoints=endpoints))
+                            tunnel_ip=str(_ip(other)), endpoints=endpoints, inbound=allowed_in))
     return sorted(out, key=lambda p: p.name)
 
 
