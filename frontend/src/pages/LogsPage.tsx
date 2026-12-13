@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { connectionLogsApi } from "@/api/connection-logs";
 import { peersApi } from "@/api/peers";
@@ -37,29 +38,30 @@ import type { Peer } from "@/types/peer";
 
 // ─── Severity config ──────────────────────────────────────────────────────────
 
-const severityConfig: Record<string, { icon: React.ReactNode; color: string; label: string }> = {
-  info:     { icon: <Info     className="h-4 w-4" />, color: "text-blue-400",   label: "Información" },
-  warning:  { icon: <AlertTriangle className="h-4 w-4" />, color: "text-yellow-400", label: "Aviso"  },
-  error:    { icon: <AlertCircle   className="h-4 w-4" />, color: "text-orange-400", label: "Error"    },
-  critical: { icon: <XCircle       className="h-4 w-4" />, color: "text-red-400",    label: "Crítico" },
+const severityConfig: Record<string, { icon: React.ReactNode; color: string; labelKey: string }> = {
+  info:     { icon: <Info     className="h-4 w-4" />, color: "text-blue-400",   labelKey: "activity.severity.info" },
+  warning:  { icon: <AlertTriangle className="h-4 w-4" />, color: "text-yellow-400", labelKey: "activity.severity.warning"  },
+  error:    { icon: <AlertCircle   className="h-4 w-4" />, color: "text-orange-400", labelKey: "activity.severity.error"    },
+  critical: { icon: <XCircle       className="h-4 w-4" />, color: "text-red-400",    labelKey: "activity.severity.critical" },
 };
 
-const eventTypeLabels: Record<string, string> = {
-  handshake:        "Handshake",
-  disconnect:       "Desconexión",
-  timeout:          "Timeout",
-  firewall_block:   "Bloqueo Firewall",
-  config_applied:   "Config Aplicada",
-  interface_up:     "Interfaz Arriba",
-  interface_down:   "Interfaz Abajo",
-  error:            "Error",
-  policy_compiled:  "Políticas Compiladas",
-  iptables_applied: "iptables Aplicado",
+const eventTypeLabelKeys: Record<string, string> = {
+  handshake:        "activity.eventTypes.handshake",
+  disconnect:       "activity.eventTypes.disconnect",
+  timeout:          "activity.eventTypes.timeout",
+  firewall_block:   "activity.eventTypes.firewallBlock",
+  config_applied:   "activity.eventTypes.configApplied",
+  interface_up:     "activity.eventTypes.interfaceUp",
+  interface_down:   "activity.eventTypes.interfaceDown",
+  error:            "activity.eventTypes.error",
+  policy_compiled:  "activity.eventTypes.policyCompiled",
+  iptables_applied: "activity.eventTypes.iptablesApplied",
 };
 
 // ─── Log row (expandable) ─────────────────────────────────────────────────────
 
 function LogRow({ log }: { log: ConnectionLog }) {
+  const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const hasDetails = log.details && log.details !== "null";
   const severity = severityConfig[log.severity] || severityConfig.info;
@@ -87,7 +89,7 @@ function LogRow({ log }: { log: ConnectionLog }) {
         </td>
         <td className="px-4 py-2">
           <Badge variant="outline" className="text-xs">
-            {eventTypeLabels[log.event_type] || log.event_type}
+            {eventTypeLabelKeys[log.event_type] ? t(eventTypeLabelKeys[log.event_type]) : log.event_type}
           </Badge>
         </td>
         <td className="px-4 py-2">
@@ -95,7 +97,7 @@ function LogRow({ log }: { log: ConnectionLog }) {
             variant={log.severity === "critical" ? "destructive" : log.severity === "error" ? "default" : "secondary"}
             className="text-xs"
           >
-            {severity.label}
+            {t(severity.labelKey)}
           </Badge>
         </td>
         <td className="px-4 py-2">
@@ -113,13 +115,13 @@ function LogRow({ log }: { log: ConnectionLog }) {
         <tr className="bg-surface-2/10">
           <td colSpan={7} className="px-4 py-2">
             <div className="ml-6 space-y-2">
-              <p className="text-xs text-on-surface-variant font-medium">Detalles:</p>
+              <p className="text-xs text-on-surface-variant font-medium">{t("activity.log.details")}</p>
               <pre className="text-xs bg-surface-2 p-3 rounded overflow-x-auto">
                 {JSON.stringify(JSON.parse(log.details!), null, 2)}
               </pre>
               {log.source_ip && (
                 <p className="text-xs text-on-surface-variant">
-                  Origen: <code className="font-mono">{log.source_ip}</code>
+                  {t("activity.log.source")}{" "}<code className="font-mono">{log.source_ip}</code>
                 </p>
               )}
             </div>
@@ -147,6 +149,7 @@ function StatTile({ label, value, tone, icon: Icon }: { label: string; value: nu
 }
 
 function ConnectionLogsTab() {
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const [filterEventType, setFilterEventType] = useState<string>("all");
   const [filterSeverity,  setFilterSeverity]  = useState<string>("all");
@@ -177,17 +180,17 @@ function ConnectionLogsTab() {
     },
   });
 
-  const eventTypes = ["all", ...Object.keys(eventTypeLabels)];
+  const eventTypes = ["all", ...Object.keys(eventTypeLabelKeys)];
   const severities = ["all", "info", "warning", "error", "critical"];
 
   return (
     <div className="space-y-4">
       {/* Stats */}
-      <div role="group" aria-label="Resumen de eventos" className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <StatTile label="Total de eventos" value={stats?.total_events ?? 0} tone="text-on-surface" icon={Activity} />
-        <StatTile label="Errores (24 h)" value={stats?.events_by_severity?.error ?? 0} tone="text-danger" icon={AlertCircle} />
-        <StatTile label="Críticos" value={stats?.events_by_severity?.critical ?? 0} tone="text-danger" icon={XCircle} />
-        <StatTile label="Equipos con errores" value={stats?.peers_with_errors?.length ?? 0} tone="text-warning" icon={AlertTriangle} />
+      <div role="group" aria-label={t("activity.events.summary")} className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <StatTile label={t("activity.events.totalEvents")} value={stats?.total_events ?? 0} tone="text-on-surface" icon={Activity} />
+        <StatTile label={t("activity.events.errors24h")} value={stats?.events_by_severity?.error ?? 0} tone="text-danger" icon={AlertCircle} />
+        <StatTile label={t("activity.events.critical")} value={stats?.events_by_severity?.critical ?? 0} tone="text-danger" icon={XCircle} />
+        <StatTile label={t("activity.events.devicesWithErrors")} value={stats?.peers_with_errors?.length ?? 0} tone="text-warning" icon={AlertTriangle} />
       </div>
 
       {/* Peers with Errors */}
@@ -196,17 +199,17 @@ function ConnectionLogsTab() {
           <CardHeader>
             <CardTitle className="text-sm flex items-center gap-2">
               <AlertTriangle className="h-4 w-4 text-orange-400" />
-              Peers con Errores Recientes
+              {t("activity.events.peersWithErrors")}
             </CardTitle>
           </CardHeader>
           <CardContent className="p-0">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b bg-surface-2/40">
-                  <th className="text-left px-4 py-2 font-medium">Equipo</th>
-                  <th className="text-left px-4 py-2 font-medium">Errores</th>
-                  <th className="text-left px-4 py-2 font-medium">Último error</th>
-                  <th className="text-left px-4 py-2 font-medium">Mensaje</th>
+                  <th className="text-left px-4 py-2 font-medium">{t("activity.events.col.device")}</th>
+                  <th className="text-left px-4 py-2 font-medium">{t("activity.events.col.errors")}</th>
+                  <th className="text-left px-4 py-2 font-medium">{t("activity.events.col.lastError")}</th>
+                  <th className="text-left px-4 py-2 font-medium">{t("activity.events.col.message")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -233,24 +236,24 @@ function ConnectionLogsTab() {
         <div className="flex items-center gap-3 flex-wrap">
           <Select value={filterEventType} onValueChange={setFilterEventType}>
             <SelectTrigger className="w-[180px]">
-              <SelectValue placeholder="Tipo de Evento" />
+              <SelectValue placeholder={t("activity.events.eventTypePlaceholder")} />
             </SelectTrigger>
             <SelectContent>
               {eventTypes.map((type) => (
                 <SelectItem key={type} value={type}>
-                  {type === "all" ? "Todos los tipos" : eventTypeLabels[type] || type}
+                  {type === "all" ? t("activity.events.allTypes") : eventTypeLabelKeys[type] ? t(eventTypeLabelKeys[type]) : type}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
           <Select value={filterSeverity} onValueChange={setFilterSeverity}>
             <SelectTrigger className="w-[150px]">
-              <SelectValue placeholder="Severidad" />
+              <SelectValue placeholder={t("activity.events.severityPlaceholder")} />
             </SelectTrigger>
             <SelectContent>
               {severities.map((sev) => (
                 <SelectItem key={sev} value={sev}>
-                  {sev === "all" ? "Todas" : severityConfig[sev]?.label || sev}
+                  {sev === "all" ? t("activity.events.allSeverities") : severityConfig[sev] ? t(severityConfig[sev].labelKey) : sev}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -260,10 +263,10 @@ function ConnectionLogsTab() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="50">50 logs</SelectItem>
-              <SelectItem value="100">100 logs</SelectItem>
-              <SelectItem value="250">250 logs</SelectItem>
-              <SelectItem value="500">500 logs</SelectItem>
+              <SelectItem value="50">{t("activity.events.limit", { n: 50 })}</SelectItem>
+              <SelectItem value="100">{t("activity.events.limit", { n: 100 })}</SelectItem>
+              <SelectItem value="250">{t("activity.events.limit", { n: 250 })}</SelectItem>
+              <SelectItem value="500">{t("activity.events.limit", { n: 500 })}</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -274,16 +277,16 @@ function ConnectionLogsTab() {
           disabled={sync.isPending}
         >
           <RefreshCw className={`h-4 w-4 mr-2 ${sync.isPending ? "animate-spin" : ""}`} />
-          Sincronizar
+          {t("activity.events.sync")}
         </Button>
       </div>
 
       {/* Logs Table */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">Registro de Eventos</CardTitle>
+          <CardTitle className="text-sm">{t("activity.events.logTitle")}</CardTitle>
           <CardDescription>
-            {logs.length} eventos — actualización automática cada 15s
+            {t("activity.events.logCount", { count: logs.length })}
           </CardDescription>
         </CardHeader>
         <CardContent className="p-0">
@@ -291,19 +294,19 @@ function ConnectionLogsTab() {
             <thead>
               <tr className="border-b bg-surface-2/40">
                 <th className="w-8 px-4 py-2" />
-                <th className="text-left px-4 py-2 font-medium">Fecha</th>
-                <th className="text-left px-4 py-2 font-medium">Evento</th>
-                <th className="text-left px-4 py-2 font-medium">Severidad</th>
-                <th className="text-left px-4 py-2 font-medium">Equipo</th>
-                <th className="text-left px-4 py-2 font-medium">Mensaje</th>
-                <th className="text-left px-4 py-2 font-medium">Duración</th>
+                <th className="text-left px-4 py-2 font-medium">{t("activity.events.col.date")}</th>
+                <th className="text-left px-4 py-2 font-medium">{t("activity.events.col.event")}</th>
+                <th className="text-left px-4 py-2 font-medium">{t("activity.events.col.severity")}</th>
+                <th className="text-left px-4 py-2 font-medium">{t("activity.events.col.device")}</th>
+                <th className="text-left px-4 py-2 font-medium">{t("activity.events.col.message")}</th>
+                <th className="text-left px-4 py-2 font-medium">{t("activity.events.col.duration")}</th>
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
-                <tr><td colSpan={7} className="px-4 py-8 text-center text-on-surface-variant">Cargando…</td></tr>
+                <tr><td colSpan={7} className="px-4 py-8 text-center text-on-surface-variant">{t("common.loading")}</td></tr>
               ) : logs.length === 0 ? (
-                <tr><td colSpan={7} className="px-4 py-8 text-center text-on-surface-variant">Sin logs aún</td></tr>
+                <tr><td colSpan={7} className="px-4 py-8 text-center text-on-surface-variant">{t("activity.events.empty")}</td></tr>
               ) : (
                 logs.map((log) => <LogRow key={log.id} log={log} />)
               )}
@@ -318,6 +321,7 @@ function ConnectionLogsTab() {
 // ─── Tab: Firewall Rules & Policies ──────────────────────────────────────────
 
 function FirewallRulesTab({ logs }: { logs: ConnectionLog[] }) {
+  const { t } = useTranslation();
   const firewallLogs = logs.filter(
     (l) =>
       l.event_type === "policy_compiled" ||
@@ -331,10 +335,10 @@ function FirewallRulesTab({ logs }: { logs: ConnectionLog[] }) {
         <CardHeader>
           <CardTitle className="text-sm flex items-center gap-2">
             <Shield className="h-4 w-4" />
-            Reglas de Firewall y Políticas
+            {t("activity.firewall.title")}
           </CardTitle>
           <CardDescription>
-            Resultados de compilación de políticas y reglas iptables aplicadas
+            {t("activity.firewall.description")}
           </CardDescription>
         </CardHeader>
         <CardContent className="p-0">
@@ -342,19 +346,19 @@ function FirewallRulesTab({ logs }: { logs: ConnectionLog[] }) {
             <thead>
               <tr className="border-b bg-surface-2/40">
                 <th className="w-8 px-4 py-2" />
-                <th className="text-left px-4 py-2 font-medium">Estado</th>
-                <th className="text-left px-4 py-2 font-medium">Tipo</th>
-                <th className="text-left px-4 py-2 font-medium">Origen</th>
-                <th className="text-left px-4 py-2 font-medium">Destino</th>
-                <th className="text-left px-4 py-2 font-medium">Mensaje</th>
-                <th className="text-left px-4 py-2 font-medium">Fecha</th>
+                <th className="text-left px-4 py-2 font-medium">{t("activity.firewall.col.status")}</th>
+                <th className="text-left px-4 py-2 font-medium">{t("activity.firewall.col.type")}</th>
+                <th className="text-left px-4 py-2 font-medium">{t("activity.firewall.col.source")}</th>
+                <th className="text-left px-4 py-2 font-medium">{t("activity.firewall.col.destination")}</th>
+                <th className="text-left px-4 py-2 font-medium">{t("activity.firewall.col.message")}</th>
+                <th className="text-left px-4 py-2 font-medium">{t("activity.firewall.col.date")}</th>
               </tr>
             </thead>
             <tbody>
               {firewallLogs.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-8 text-center text-on-surface-variant">
-                    Sin eventos de firewall registrados aún
+                    {t("activity.firewall.empty")}
                   </td>
                 </tr>
               ) : (
@@ -382,12 +386,12 @@ function FirewallRulesTab({ logs }: { logs: ConnectionLog[] }) {
                           variant={isBlocked ? "destructive" : isOk ? "default" : "secondary"}
                           className="text-xs"
                         >
-                          {isBlocked ? "BLOQUEADO" : isOk ? "OK" : "INFO"}
+                          {isBlocked ? t("activity.firewall.blocked") : isOk ? t("activity.firewall.ok") : t("activity.firewall.info")}
                         </Badge>
                       </td>
                       <td className="px-4 py-2">
                         <Badge variant="outline" className="text-xs">
-                          {eventTypeLabels[log.event_type] || log.event_type}
+                          {eventTypeLabelKeys[log.event_type] ? t(eventTypeLabelKeys[log.event_type]) : log.event_type}
                         </Badge>
                       </td>
                       <td className="px-4 py-2 font-mono text-xs">
@@ -417,6 +421,7 @@ function FirewallRulesTab({ logs }: { logs: ConnectionLog[] }) {
 // ─── Tab: Sitio Routes ────────────────────────────────────────────────
 
 function BranchOfficeRoutesTab() {
+  const { t } = useTranslation();
   const { data: peers = [], isLoading } = useQuery({
     queryKey: ["peers", "branch_office"],
     queryFn: () => peersApi.list("branch_office").then((r) => r.data),
@@ -435,7 +440,7 @@ function BranchOfficeRoutesTab() {
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs text-on-surface-variant">Sitios</p>
+                <p className="text-xs text-on-surface-variant">{t("activity.routes.sites")}</p>
                 <p className="text-2xl font-bold">{branchPeers.length}</p>
               </div>
               <Router className="h-8 w-8 text-on-surface-variant" />
@@ -446,7 +451,7 @@ function BranchOfficeRoutesTab() {
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs text-on-surface-variant">Subredes Totales</p>
+                <p className="text-xs text-on-surface-variant">{t("activity.routes.totalSubnets")}</p>
                 <p className="text-2xl font-bold">
                   {branchPeers.reduce((acc, p) => acc + p.remote_subnets.length, 0)}
                 </p>
@@ -459,7 +464,7 @@ function BranchOfficeRoutesTab() {
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs text-on-surface-variant">Activos Online</p>
+                <p className="text-xs text-on-surface-variant">{t("activity.routes.activeOnline")}</p>
                 <p className="text-2xl font-bold text-green-500">
                   {branchPeers.filter((p) => p.is_enabled && p.is_online).length}
                 </p>
@@ -475,28 +480,28 @@ function BranchOfficeRoutesTab() {
         <CardHeader>
           <CardTitle className="text-sm flex items-center gap-2">
             <Globe className="h-4 w-4" />
-            Rutas hacia Subredes de Sitios
+            {t("activity.routes.title")}
           </CardTitle>
           <CardDescription>
-            Subnets remotas de cada peer branch office — estas rutas se inyectan en AllowedIPs de los peers que tienen acceso
+            {t("activity.routes.description")}
           </CardDescription>
         </CardHeader>
         <CardContent className="p-0">
           {isLoading ? (
-            <p className="px-6 py-8 text-center text-sm text-on-surface-variant">Cargando…</p>
+            <p className="px-6 py-8 text-center text-sm text-on-surface-variant">{t("common.loading")}</p>
           ) : branchPeers.length === 0 ? (
             <p className="px-6 py-8 text-center text-sm text-on-surface-variant">
-              No hay branch offices con subredes configuradas
+              {t("activity.routes.empty")}
             </p>
           ) : (
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b bg-surface-2/40">
-                  <th className="text-left px-4 py-2 font-medium">Sitio</th>
-                  <th className="text-left px-4 py-2 font-medium">IP VPN</th>
-                  <th className="text-left px-4 py-2 font-medium">Estado</th>
-                  <th className="text-left px-4 py-2 font-medium">Subredes Remotas (Rutas)</th>
-                  <th className="text-left px-4 py-2 font-medium">Dispositivo</th>
+                  <th className="text-left px-4 py-2 font-medium">{t("activity.routes.col.site")}</th>
+                  <th className="text-left px-4 py-2 font-medium">{t("activity.routes.col.vpnIp")}</th>
+                  <th className="text-left px-4 py-2 font-medium">{t("activity.routes.col.status")}</th>
+                  <th className="text-left px-4 py-2 font-medium">{t("activity.routes.col.remoteSubnets")}</th>
+                  <th className="text-left px-4 py-2 font-medium">{t("activity.routes.col.device")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -507,7 +512,7 @@ function BranchOfficeRoutesTab() {
                         <Router className="h-4 w-4 text-on-surface-variant" />
                         <span className="font-medium">{peer.name}</span>
                         {!peer.is_enabled && (
-                          <Badge variant="secondary" className="text-xs">Desactivado</Badge>
+                          <Badge variant="secondary" className="text-xs">{t("activity.routes.disabled")}</Badge>
                         )}
                       </div>
                     </td>
@@ -518,12 +523,12 @@ function BranchOfficeRoutesTab() {
                       {peer.is_online ? (
                         <div className="flex items-center gap-1.5">
                           <span className="h-2 w-2 rounded-full bg-green-500 inline-block" />
-                          <span className="text-xs text-green-500">Online</span>
+                          <span className="text-xs text-green-500">{t("activity.routes.online")}</span>
                         </div>
                       ) : (
                         <div className="flex items-center gap-1.5">
                           <span className="h-2 w-2 rounded-full bg-on-surface-variant inline-block" />
-                          <span className="text-xs text-on-surface-variant">Offline</span>
+                          <span className="text-xs text-on-surface-variant">{t("activity.routes.offline")}</span>
                         </div>
                       )}
                     </td>
@@ -560,7 +565,7 @@ function BranchOfficeRoutesTab() {
                     variant={peer.is_online ? "default" : "secondary"}
                     className="text-xs ml-auto"
                   >
-                    {peer.is_online ? "Online" : "Offline"}
+                    {peer.is_online ? t("activity.routes.online") : t("activity.routes.offline")}
                   </Badge>
                 </CardTitle>
                 <CardDescription className="font-mono text-xs">
@@ -569,7 +574,7 @@ function BranchOfficeRoutesTab() {
               </CardHeader>
               <CardContent className="pt-0">
                 <p className="text-xs text-on-surface-variant mb-2">
-                  Rutas propagadas a peers con acceso a este branch:
+                  {t("activity.routes.propagated")}
                 </p>
                 <div className="space-y-1">
                   {peer.remote_subnets.map((subnet, i) => (
@@ -580,7 +585,7 @@ function BranchOfficeRoutesTab() {
                       <Network className="h-3.5 w-3.5 text-on-surface-variant shrink-0" />
                       <code className="text-xs font-mono">{subnet}</code>
                       <span className="ml-auto text-xs text-on-surface-variant">
-                        via {peer.assigned_ip.split("/")[0]}
+                        {t("activity.routes.via", { ip: peer.assigned_ip.split("/")[0] })}
                       </span>
                     </div>
                   ))}
@@ -597,6 +602,7 @@ function BranchOfficeRoutesTab() {
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export function LogsPage() {
+  const { t } = useTranslation();
   const { data: allLogs = [] } = useQuery({
     queryKey: ["connection-logs-firewall"],
     queryFn: () => connectionLogsApi.list({ limit: 200 }).then((r) => r.data),
@@ -609,15 +615,15 @@ export function LogsPage() {
         <TabsList className="mb-2">
           <TabsTrigger value="events" className="flex items-center gap-1.5">
             <Activity className="h-3.5 w-3.5" />
-            Eventos de Conexión
+            {t("activity.tabs.events")}
           </TabsTrigger>
           <TabsTrigger value="firewall" className="flex items-center gap-1.5">
             <Shield className="h-3.5 w-3.5" />
-            Firewall y políticas
+            {t("activity.tabs.firewall")}
           </TabsTrigger>
           <TabsTrigger value="routes" className="flex items-center gap-1.5">
             <Network className="h-3.5 w-3.5" />
-            Rutas Sitio
+            {t("activity.tabs.routes")}
           </TabsTrigger>
         </TabsList>
 

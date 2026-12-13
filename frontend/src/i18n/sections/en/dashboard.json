@@ -1,0 +1,45 @@
+{
+  "stats": {
+    "devices": "Devices",
+    "active": "Active nodes",
+    "offline": "Offline",
+    "totalTraffic": "Total traffic"
+  },
+  "bandwidth": {
+    "title": "Live bandwidth",
+    "subtitle": "Aggregate RX / TX · updates every 10 s",
+    "collecting": "Collecting data… (needs ≥ 2 poll cycles)"
+  },
+  "top": {
+    "title": "Top devices by traffic",
+    "subtitle": "Cumulative bytes · top 8 devices by traffic",
+    "empty": "No traffic data yet"
+  },
+  "health": {
+    "title": "Overall health",
+    "connected": "Connected devices",
+    "roadwarriors": "Remote users",
+    "sites": "Sites"
+  },
+  "table": {
+    "title": "Active devices",
+    "col": {
+      "peer": "Device",
+      "type": "Type",
+      "ip": "IP address",
+      "os": "OS",
+      "status": "Status",
+      "handshake": "Last handshake",
+      "traffic": "RX / TX"
+    },
+    "online": "Online",
+    "offline": "Offline",
+    "empty": "No devices yet",
+    "emptyHint": "Add your first device to get started"
+  },
+  "peerType": {
+    "roadwarrior": "remote user",
+    "branch_office": "site",
+    "server": "server"
+  }
+}

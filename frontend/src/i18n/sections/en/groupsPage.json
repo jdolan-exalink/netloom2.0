@@ -1,0 +1,113 @@
+{
+  "memberCount_one": "{{count}} device",
+  "memberCount_other": "{{count}} devices",
+  "filters": {
+    "label": "Filter groups",
+    "all": "All",
+    "with": "With devices",
+    "empty": "No devices"
+  },
+  "search": "Search groups",
+  "searchPlaceholder": "Search by name or description…",
+  "create": "Create group",
+  "emptyNone": "No groups yet",
+  "emptyNoMatch": "No groups match",
+  "emptyHint": "Create a group to start defining access policies",
+  "stats": {
+    "label": "Groups summary",
+    "groups": "Groups",
+    "networks": "Networks"
+  },
+  "table": {
+    "group": "Group",
+    "devices": "Devices",
+    "actions": "Actions",
+    "view": "View {{name}}",
+    "noDevicesYet": "No devices yet",
+    "accessProfile": "Access profile",
+    "addDevices": "Add devices to {{name}}",
+    "assignNetwork": "Assign network to {{name}}",
+    "delete": "Delete {{name}}"
+  },
+  "createDialog": {
+    "description": "A group is an access profile: it bundles devices that share the same network rules.",
+    "name": "Name",
+    "nameRequired": "Enter a name",
+    "descriptionLabel": "Description",
+    "optional": "Optional"
+  },
+  "addPeers": {
+    "title": "Add devices to group",
+    "description": "Select one or more devices to add.",
+    "none": "No devices available to add.",
+    "adding": "Adding…",
+    "submit": "Add {{n}}"
+  },
+  "addNetwork": {
+    "title": "Add network to group",
+    "description": "The network will be tied to the gateway device and included in this group's policy scope. Once created, the All group gets access by default: check Firewall if it's enabled.",
+    "name": "Network name",
+    "namePlaceholder": "e.g. Main plant",
+    "subnet": "Subnet (CIDR)",
+    "subnetPlaceholder": "e.g. 10.1.1.0/24",
+    "gateway": "Gateway device",
+    "gatewayNone": "None (global network)",
+    "gatewayNoneOption": "None (global network — applies to all groups)",
+    "gatewayHint": "With a gateway device, the network belongs to this group. Without one, it's global.",
+    "creating": "Creating…",
+    "submit": "Create network",
+    "nameRequired": "Name is required",
+    "subnetInvalid": "Invalid subnet — use CIDR format (e.g. 10.1.1.0/24)",
+    "error": "Couldn't create the network"
+  },
+  "assignNetwork": {
+    "title": "Assign destination network",
+    "description": "Networks assigned directly to this group. Controls which networks the group's devices can reach.",
+    "network": "Destination network",
+    "networkPlaceholder": "Select a network…",
+    "action": "Action",
+    "allow": "Allow access",
+    "deny": "Deny access",
+    "assigning": "Assigning…",
+    "submit": "Assign network",
+    "error": "Couldn't assign the network"
+  },
+  "deleteDialog": {
+    "title": "Delete group {{name}}?",
+    "body": "Its devices and destination networks are removed. Rules that use this group stop taking effect. The devices themselves are not deleted.",
+    "action": "Delete group"
+  },
+  "detail": {
+    "label": "{{name}} details",
+    "noDescription": "No description",
+    "tabs": {
+      "members": "Members",
+      "networks": "Networks",
+      "access": "Access"
+    },
+    "members": {
+      "title": "Group devices",
+      "hint": "A device can belong to several groups: their permissions add up.",
+      "loading": "Loading members…",
+      "empty": "No members — add devices to define access policies.",
+      "remove": "Remove {{name}}",
+      "add": "Add devices"
+    },
+    "networks": {
+      "title": "Group networks",
+      "hint": "Networks behind member devices are the destinations policies control.",
+      "empty": "No member device has networks assigned — add a network to enable destination policies.",
+      "via": "via {{name}}",
+      "add": "Add network"
+    },
+    "access": {
+      "title": "Destination networks",
+      "hint": "Networks assigned directly to this group, taking priority over group → group policies.",
+      "empty": "No networks assigned directly — group → group policies control access.",
+      "allow": "Allow",
+      "deny": "Deny",
+      "remove": "Remove {{name}}",
+      "assign": "Assign network"
+    }
+  }
+}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import { dashboardApi } from "@/api/dashboard";
 import { formatBytes, formatBytesMB, formatHandshake } from "@/lib/utils";
 import {
@@ -30,6 +31,16 @@ import {
 import type { PeerType } from "@/types/peer";
 
 const POLL_INTERVAL = 10_000;
+
+const TABLE_COLUMNS = [
+  "dashboard.table.col.peer",
+  "dashboard.table.col.type",
+  "dashboard.table.col.ip",
+  "dashboard.table.col.os",
+  "dashboard.table.col.status",
+  "dashboard.table.col.handshake",
+  "dashboard.table.col.traffic",
+] as const;
 
 // ── Bandwidth history point ──────────────────────
 interface BwPoint {
@@ -175,6 +186,7 @@ function BwTooltip({ active, payload, label }: any) {
 
 // ── Main page ────────────────────────────────────
 export function DashboardPage() {
+  const { t } = useTranslation();
   const { data: stats } = useQuery({
     queryKey: ["dashboard-stats"],
     queryFn: () => dashboardApi.stats().then((r) => r.data),
@@ -236,24 +248,24 @@ export function DashboardPage() {
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         <StatCard
           icon={<Users className="w-4 h-4" />}
-          label="Equipos"
+          label={t("dashboard.stats.devices")}
           value={stats?.total_peers ?? "—"}
         />
         <StatCard
           icon={<Activity className="w-4 h-4" />}
-          label="Active Nodes"
+          label={t("dashboard.stats.active")}
           value={stats?.online_peers ?? "—"}
           accent="green"
         />
         <StatCard
           icon={<WifiOff className="w-4 h-4" />}
-          label="Offline"
+          label={t("dashboard.stats.offline")}
           value={stats?.offline_peers ?? "—"}
           accent="red"
         />
         <StatCard
           icon={<Database className="w-4 h-4" />}
-          label="Total Traffic"
+          label={t("dashboard.stats.totalTraffic")}
           value={stats ? formatBytes(stats.total_rx_bytes + stats.total_tx_bytes) : "—"}
           accent="gradient"
         />
@@ -263,8 +275,8 @@ export function DashboardPage() {
       <div className="bg-surface-1 rounded-xl border border-outline-variant/10 p-5">
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h4 className="font-sans font-semibold text-sm text-on-surface">Live Bandwidth</h4>
-            <p className="text-[11px] text-muted-fg mt-0.5 font-sans">Aggregate RX / TX · updates every 10 s</p>
+            <h4 className="font-sans font-semibold text-sm text-on-surface">{t("dashboard.bandwidth.title")}</h4>
+            <p className="text-[11px] text-muted-fg mt-0.5 font-sans">{t("dashboard.bandwidth.subtitle")}</p>
           </div>
           {latestBw && (
             <div className="flex items-center gap-4 text-xs font-sans">
@@ -286,7 +298,7 @@ export function DashboardPage() {
           <div className="h-36 flex items-center justify-center text-muted-fg text-xs font-sans">
             <span className="flex items-center gap-2">
               <Activity className="w-4 h-4 animate-pulse" />
-              Collecting data… (requires ≥ 2 poll cycles)
+              {t("dashboard.bandwidth.collecting")}
             </span>
           </div>
         ) : (
@@ -347,11 +359,11 @@ export function DashboardPage() {
         {/* Top Peers by Traffic */}
         <div className="lg:col-span-2 bg-surface-1 rounded-xl border border-outline-variant/10 p-5">
           <h4 className="font-sans font-semibold text-sm text-on-surface mb-1">
-            Top Peers by Traffic
+            {t("dashboard.top.title")}
           </h4>
-          <p className="text-[11px] text-muted-fg mb-4 font-sans">Bytes acumulados · 8 equipos con más tráfico</p>
+          <p className="text-[11px] text-muted-fg mb-4 font-sans">{t("dashboard.top.subtitle")}</p>
           {topTraffic.length === 0 ? (
-            <p className="text-sm text-muted-fg py-8 text-center">No traffic data yet</p>
+            <p className="text-sm text-muted-fg py-8 text-center">{t("dashboard.top.empty")}</p>
           ) : (
             <ResponsiveContainer width="100%" height={200}>
               <BarChart data={topTraffic} margin={{ top: 0, right: 0, left: -24, bottom: 0 }}>
@@ -391,34 +403,34 @@ export function DashboardPage() {
 
         {/* Global Health */}
         <div className="bg-surface-1 rounded-xl border border-outline-variant/10 p-5">
-          <h4 className="font-sans font-semibold text-sm text-on-surface mb-4">Global Health</h4>
+          <h4 className="font-sans font-semibold text-sm text-on-surface mb-4">{t("dashboard.health.title")}</h4>
           <div className="space-y-5">
             {[
               {
-                label: "Equipos conectados",
+                labelKey: "dashboard.health.connected",
                 value: stats?.online_peers ?? 0,
                 total: stats?.total_peers ?? 0,
                 color: "bg-success",
                 textColor: "text-success",
               },
               {
-                label: "RoadWarriors",
+                labelKey: "dashboard.health.roadwarriors",
                 value: stats?.roadwarrior_count ?? 0,
                 total: stats?.total_peers ?? 0,
                 color: "bg-primary",
                 textColor: "text-primary",
               },
               {
-                label: "Sitios",
+                labelKey: "dashboard.health.sites",
                 value: stats?.branch_office_count ?? 0,
                 total: stats?.total_peers ?? 0,
                 color: "bg-on-surface-variant",
                 textColor: "text-on-surface-variant",
               },
-            ].map(({ label, value, total, color, textColor }) => (
-              <div key={label}>
+            ].map(({ labelKey, value, total, color, textColor }) => (
+              <div key={labelKey}>
                 <div className="flex justify-between text-[11px] font-sans mb-1.5">
-                  <span className="text-muted-fg uppercase tracking-wide">{label}</span>
+                  <span className="text-muted-fg uppercase tracking-wide">{t(labelKey)}</span>
                   <span className={textColor}>{value} / {total}</span>
                 </div>
                 <div className="h-1 bg-surface-3 rounded-full overflow-hidden">
@@ -436,18 +448,18 @@ export function DashboardPage() {
       {/* ── Peer status table ─────────────────────── */}
       <div className="bg-surface-1 rounded-xl border border-outline-variant/10 overflow-hidden">
         <div className="px-5 py-4 border-b border-outline-variant/10">
-          <h4 className="font-sans font-semibold text-sm text-on-surface">Active Peer List</h4>
+          <h4 className="font-sans font-semibold text-sm text-on-surface">{t("dashboard.table.title")}</h4>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-surface-2/40">
-                {["Peer", "Type", "IP Address", "OS", "Status", "Last Handshake", "RX / TX"].map((h) => (
+                {TABLE_COLUMNS.map((h) => (
                   <th
                     key={h}
                     className="text-left px-5 py-3 font-sans text-[10px] uppercase tracking-widest text-muted-fg font-semibold"
                   >
-                    {h}
+                    {t(h)}
                   </th>
                 ))}
               </tr>
@@ -460,8 +472,8 @@ export function DashboardPage() {
                       <div className="w-12 h-12 rounded-xl bg-surface-2 flex items-center justify-center">
                         <Users className="w-6 h-6 text-muted-fg/40" />
                       </div>
-                      <p className="font-sans font-semibold text-on-surface">Todavía no hay equipos</p>
-                      <p className="text-xs text-muted-fg">Agregá tu primer equipo para empezar</p>
+                      <p className="font-sans font-semibold text-on-surface">{t("dashboard.table.empty")}</p>
+                      <p className="text-xs text-muted-fg">{t("dashboard.table.emptyHint")}</p>
                     </div>
                   </td>
                 </tr>
@@ -490,7 +502,7 @@ export function DashboardPage() {
                     {/* Type */}
                     <td className="px-5 py-3.5">
                       <span className="font-sans text-[11px] text-muted-fg capitalize">
-                        {p.peer_type.replace("_", " ")}
+                        {t(`dashboard.peerType.${p.peer_type}`, { defaultValue: p.peer_type.replace("_", " ") })}
                       </span>
                     </td>
 
@@ -522,7 +534,7 @@ export function DashboardPage() {
                             p.is_online ? "bg-success status-pulse" : "bg-danger"
                           }`}
                         />
-                        {p.is_online ? "Online" : "Offline"}
+                        {p.is_online ? t("dashboard.table.online") : t("dashboard.table.offline")}
                       </span>
                     </td>
 

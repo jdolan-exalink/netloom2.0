@@ -1,0 +1,106 @@
+{
+  "form": {
+    "nameRequired": "Ingresá un nombre",
+    "subnetFormat": "Usá el formato CIDR (ej: 192.168.1.0/24)"
+  },
+  "filters": {
+    "label": "Filtrar redes",
+    "all": "Todas"
+  },
+  "search": "Buscar redes",
+  "searchPlaceholder": "Buscar por nombre o subred…",
+  "viewRoutes": "Ver rutas",
+  "applying": "Aplicando…",
+  "applyChanges": "Aplicar cambios",
+  "newNetwork": "Nueva red",
+  "empty": "No hay redes registradas",
+  "noMatch": "No hay redes que coincidan",
+  "emptyHint": "Creá un Sitio con subredes remotas o agregá una red a mano.",
+  "create": {
+    "description": "Las redes con gateway crean su ruta automáticamente. Sin gateway ni conexión directa queda pendiente.",
+    "name": "Nombre",
+    "namePlaceholder": "Planta Principal",
+    "subnet": "Subred (CIDR)",
+    "type": "Tipo",
+    "description2": "Descripción",
+    "optional": "Opcional",
+    "natEnabled": "NAT habilitado",
+    "natHint": "Desactivar si los clientes VPN deben llegar con su IP real (ej: telefonía IP, rutas estáticas de ambos lados).",
+    "gateway": "Gateway de sucursal",
+    "gatewayNone": "Red conectada / gateway IP",
+    "nextHop": "O IP de siguiente salto",
+    "firewallNote": "Al crear la red, el grupo <b>All</b> queda con acceso por defecto. Si el firewall está activo, revisá o ajustá los accesos en <b>Firewall → Matriz</b> o <b>Reglas</b>.",
+    "creating": "Creando…",
+    "submit": "Crear red"
+  },
+  "addPeer": {
+    "title": "Agregar equipo a la red",
+    "descriptionNamed": "Elegí el equipo que querés agregar a {{name}}.",
+    "descriptionGeneric": "Seleccioná el equipo.",
+    "placeholder": "Elegir equipo…",
+    "noneAvailable": "No hay equipos disponibles.",
+    "adding": "Agregando…",
+    "submit": "Agregar"
+  },
+  "delete": {
+    "title": "¿Eliminar la red {{name}}?",
+    "body": "Se quita su ruta y el acceso de los equipos a esa red. No se borran los equipos ni los sitios.",
+    "action": "Eliminar red"
+  },
+  "detail": {
+    "ariaLabel": "Detalle de {{name}}",
+    "noNat": "Sin NAT",
+    "tabs": {
+      "summary": "Resumen",
+      "gateway": "Gateway",
+      "devices": "Equipos"
+    },
+    "subnet": "Subred",
+    "type": "Tipo",
+    "devicesWithAccess": "Equipos con acceso",
+    "natHint": "Desactivalo si los equipos VPN deben llegar con su IP real (ej: telefonía IP o rutas estáticas en ambos lados).",
+    "natAria": "NAT de {{name}}",
+    "natEnabled": "NAT habilitado",
+    "natDisabled": "NAT deshabilitado",
+    "routes": "Rutas",
+    "routesHint": "Las redes con gateway crean su ruta automáticamente en el servidor.",
+    "viewServerRoutes": "Ver rutas del servidor",
+    "gatewayDevice": "Equipo gateway",
+    "gatewayDeviceHint": "La red queda asociada a ese equipo y sus rutas se instalan automáticamente.",
+    "noGateway": "Sin gateway",
+    "noGatewayGlobal": "Sin gateway (red global)",
+    "gatewaySaveError": "No se pudo guardar el gateway.",
+    "nextHopTitle": "O IP de siguiente salto",
+    "nextHopHint": "Debe ser un router directamente conectado al servidor.",
+    "nextHopLabel": "IP del siguiente salto",
+    "saving": "Guardando…",
+    "save": "Guardar",
+    "nextHopSaveError": "No se pudo guardar el gateway IP.",
+    "devicesHint": "Quitar un equipo le quita el acceso a esta red.",
+    "noDevices": "Ningún equipo tiene acceso asignado.",
+    "server": "Servidor",
+    "remove": "Quitar {{name}}",
+    "addDevice": "Agregar equipo"
+  },
+  "stats": {
+    "label": "Resumen de redes",
+    "networks": "Redes",
+    "devicesWithAccess": "Equipos con acceso"
+  },
+  "table": {
+    "network": "Red",
+    "type": "Tipo",
+    "gateway": "Gateway",
+    "devices": "Equipos",
+    "actions": "Acciones",
+    "noGateway": "Sin gateway",
+    "unknown": "Desconocido",
+    "deviceCount_one": "{{count}} equipo",
+    "deviceCount_other": "{{count}} equipos",
+    "open": "Ver ficha de {{name}}",
+    "natAria": "NAT de {{name}}",
+    "noNat": "Sin NAT",
+    "addDevice": "Agregar equipo a {{name}}",
+    "delete": "Eliminar {{name}}"
+  }
+}

@@ -1,0 +1,144 @@
+{
+  "title": "People",
+  "subtitle": "Everyone who signs in to NetLoom: their account, their groups and the networks they can reach.",
+  "create": "Add person",
+  "emptyNone": "No people yet. Add the first one.",
+  "emptyNoMatch": "No people match",
+  "noEmail": "No email",
+  "active": "Active",
+  "disabled": "Disabled",
+  "admin": "Admin",
+  "allow": "Allow",
+  "deny": "Deny",
+  "done": "Done",
+  "assignNetwork": "Assign network",
+  "validation": {
+    "min3": "At least 3 characters",
+    "min8": "At least 8 characters",
+    "invalidEmail": "Invalid email",
+    "passwordMismatch": "Passwords don't match"
+  },
+  "errors": {
+    "disable": "Couldn't disable this person",
+    "enable": "Couldn't enable this person",
+    "assignNetwork": "Couldn't assign the network",
+    "save": "Couldn't save this person"
+  },
+  "createDialog": {
+    "description": "Creates the sign-in account. They stay in the All group until you change their groups.",
+    "username": "Username",
+    "emailOptional": "Email (optional)",
+    "password": "Password",
+    "passwordConfirm": "Confirm password",
+    "activeCheckbox": "Active"
+  },
+  "toggle": {
+    "deactivate": "Disable",
+    "activate": "Enable",
+    "titleDeactivate": "Disable {{name}}",
+    "titleActivate": "Enable {{name}}",
+    "bodyDeactivate": "They won't be able to sign in and their devices will be turned off. Nothing is deleted: you can enable them again anytime.",
+    "bodyActivate": "They'll be able to sign in again and their devices will be re-enabled."
+  },
+  "reset": {
+    "title": "Reset password: {{name}}",
+    "description": "They'll have to change the password at next sign-in.",
+    "newPassword": "New password",
+    "newPasswordConfirm": "Confirm new password",
+    "submit": "Reset"
+  },
+  "groupsDialog": {
+    "title": "{{name}}'s groups",
+    "description": "Choose this person's groups.",
+    "empty": "No groups created yet."
+  },
+  "networksDialog": {
+    "title": "{{name}}'s networks",
+    "description": "Directly assigned networks. This person's devices inherit this access.",
+    "empty": "No directly assigned networks — access is controlled by groups and policies."
+  },
+  "assignDialog": {
+    "description": "Pick a network and whether it's allowed or denied. The person's devices inherit it.",
+    "target": "Target network",
+    "targetPlaceholder": "Select a network…",
+    "action": "Action",
+    "allowAccess": "Allow access",
+    "denyAccess": "Deny access",
+    "assigning": "Assigning…"
+  },
+  "filters": {
+    "search": "Search people",
+    "searchPlaceholder": "Search by name or email…",
+    "label": "Filter people",
+    "all": "All",
+    "active": "Active",
+    "disabled": "Disabled",
+    "admins": "Admins"
+  },
+  "stats": {
+    "label": "People summary",
+    "tile": "{{label}}: {{value}}"
+  },
+  "table": {
+    "person": "Person",
+    "status": "Status",
+    "role": "Role",
+    "groups": "Groups",
+    "lastSeen": "Last seen",
+    "actions": "Actions",
+    "viewProfile": "View {{name}}'s profile",
+    "mustChangePassword": "Must change password",
+    "user": "User",
+    "edit": "Edit {{name}}",
+    "resetPassword": "Reset password for {{name}}",
+    "groupsOf": "{{name}}'s groups",
+    "networksOf": "{{name}}'s networks",
+    "deactivate": "Disable {{name}}",
+    "activate": "Enable {{name}}"
+  },
+  "detail": {
+    "label": "{{name}} details",
+    "tempPassword": "Temporary password",
+    "created": "Created {{date}}",
+    "tabs": {
+      "summary": "Overview",
+      "account": "Account",
+      "access": "Access"
+    },
+    "lastLogin": "Last sign-in",
+    "failedLogins": "Failed attempts",
+    "source": "Source",
+    "sourceAd": "Active Directory",
+    "sourceLocal": "Local",
+    "password": "Password",
+    "passwordTemporary": "Temporary",
+    "passwordSet": "Set",
+    "accessGroups": "Access groups",
+    "accessGroupsHint": "Groups define which networks this person's devices can reach.",
+    "noGroupsNoAccess": "No groups: no access while the firewall is on.",
+    "directNetworks": "Directly assigned networks",
+    "directNetworksHint": "These take priority over their group rules.",
+    "calculating": "Calculating…",
+    "directNetworksNone": "None: access comes from their groups and policies.",
+    "accountData": "Account details",
+    "email": "Email",
+    "emailPlaceholder": "person@company.com",
+    "adminCheckbox": "Administrator (can manage people, groups and firewall)",
+    "saving": "Saving…",
+    "save": "Save changes",
+    "accountStatus": "Account status",
+    "accountStatusHint": "Disabling deletes nothing: the person and their devices are kept, but they can't sign in and their devices are turned off.",
+    "deactivateAccount": "Disable account",
+    "activateAccount": "Enable account",
+    "resetPassword": "Reset password",
+    "rootCannotDisable": "The main account can't be disabled.",
+    "groups": "Groups",
+    "groupsHint": "Groups define which networks this person and their devices can reach.",
+    "noGroupsYet": "No groups yet.",
+    "remove": "Remove {{name}}",
+    "manageGroups": "Manage groups",
+    "assignedNetworks": "Assigned networks",
+    "assignedNetworksHint": "Per-network access overrides that take priority over group rules.",
+    "assignedNetworksNone": "No directly assigned networks — access comes from groups and policies."
+  }
+}

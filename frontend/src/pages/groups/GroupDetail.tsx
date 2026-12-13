@@ -3,6 +3,7 @@ import { Globe, Laptop, Plus, Router, Server, Shield, ShieldAlert, Smartphone, T
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useTranslation } from "react-i18next";
 import { groupsApi } from "@/api/networks";
 import { cn } from "@/lib/utils";
 import type { Network, PeerGroup } from "@/types/network";
@@ -42,6 +43,7 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 }
 
 export function GroupDetail({ group, networks, tab, onTabChange, onAction, embedded }: Props) {
+  const { t } = useTranslation();
   const qc = useQueryClient();
 
   const members = useQuery({
@@ -77,7 +79,7 @@ export function GroupDetail({ group, networks, tab, onTabChange, onAction, embed
 
   return (
     <section
-      aria-label={`Detalle de ${group.name}`}
+      aria-label={t("groupsPage.detail.label", { name: group.name })}
       className={cn("flex flex-col gap-4", !embedded && "rounded-m3-xl border border-outline-variant bg-surface-1 p-5")}
     >
       {/* ── Hero ─────────────────────────────────────────────────────────── */}
@@ -94,11 +96,11 @@ export function GroupDetail({ group, networks, tab, onTabChange, onAction, embed
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="truncate text-[22px] font-extrabold text-on-surface">{group.name}</h2>
             <span className="rounded-full bg-secondary-container px-2.5 py-0.5 text-[11px] font-bold text-on-secondary-container">
-              {group.member_count} equipo{group.member_count !== 1 ? "s" : ""}
+              {t("groupsPage.memberCount", { count: group.member_count })}
             </span>
           </div>
           <p className="mt-1 text-[13px] text-on-surface-variant">
-            {group.description || "Sin descripción"}
+            {group.description || t("groupsPage.detail.noDescription")}
           </p>
         </div>
       </div>
@@ -106,22 +108,22 @@ export function GroupDetail({ group, networks, tab, onTabChange, onAction, embed
       {/* ── Tabs ─────────────────────────────────────────────────────────── */}
       <Tabs value={tab} onValueChange={(v) => onTabChange(v as GroupDetailTab)}>
         <TabsList className="w-full justify-start">
-          <TabsTrigger value="members">Miembros</TabsTrigger>
-          <TabsTrigger value="networks">Redes</TabsTrigger>
-          <TabsTrigger value="access">Accesos</TabsTrigger>
+          <TabsTrigger value="members">{t("groupsPage.detail.tabs.members")}</TabsTrigger>
+          <TabsTrigger value="networks">{t("groupsPage.detail.tabs.networks")}</TabsTrigger>
+          <TabsTrigger value="access">{t("groupsPage.detail.tabs.access")}</TabsTrigger>
         </TabsList>
 
         {/* Miembros */}
         <TabsContent value="members" className="space-y-3">
           <Section
-            title="Equipos del grupo"
-            hint="Un equipo puede estar en varios grupos: sus permisos se suman."
+            title={t("groupsPage.detail.members.title")}
+            hint={t("groupsPage.detail.members.hint")}
           >
             {members.isLoading ? (
-              <p className="text-sm text-muted-fg">Cargando miembros…</p>
+              <p className="text-sm text-muted-fg">{t("groupsPage.detail.members.loading")}</p>
             ) : memberList.length === 0 ? (
               <p className="mb-3 text-sm text-on-surface-variant">
-                Sin miembros — agregá equipos para definir políticas de acceso.
+                {t("groupsPage.detail.members.empty")}
               </p>
             ) : (
               <ul className="mb-3 flex flex-col gap-1.5">
@@ -133,7 +135,7 @@ export function GroupDetail({ group, networks, tab, onTabChange, onAction, embed
                     <code className="font-mono text-xs text-on-surface-variant">{m.assigned_ip}</code>
                     <button
                       type="button"
-                      aria-label={`Quitar ${m.peer_name}`}
+                      aria-label={t("groupsPage.detail.members.remove", { name: m.peer_name })}
                       onClick={() => removeMember.mutate(m.peer_id)}
                       disabled={removeMember.isPending}
                       className="ml-auto rounded-full p-1 text-on-surface-variant hover:bg-danger/10 hover:text-danger disabled:opacity-50"
@@ -146,7 +148,7 @@ export function GroupDetail({ group, networks, tab, onTabChange, onAction, embed
             )}
             <Button variant="outline" size="sm" onClick={() => onAction(group, "members")} className="rounded-full">
               <Plus className="mr-1.5 size-4" aria-hidden />
-              Agregar equipos
+              {t("groupsPage.detail.members.add")}
             </Button>
           </Section>
         </TabsContent>
@@ -154,14 +156,14 @@ export function GroupDetail({ group, networks, tab, onTabChange, onAction, embed
         {/* Redes */}
         <TabsContent value="networks" className="space-y-3">
           <Section
-            title="Redes del grupo"
-            hint="Las redes de los equipos miembros son los destinos que las políticas controlan."
+            title={t("groupsPage.detail.networks.title")}
+            hint={t("groupsPage.detail.networks.hint")}
           >
             {members.isLoading ? (
-              <p className="text-sm text-muted-fg">Cargando…</p>
+              <p className="text-sm text-muted-fg">{t("common.loading")}</p>
             ) : ownedNetworks.length === 0 ? (
               <p className="mb-3 text-sm text-on-surface-variant">
-                Ningún equipo miembro tiene redes asignadas — agregá una red para habilitar políticas de destino.
+                {t("groupsPage.detail.networks.empty")}
               </p>
             ) : (
               <ul className="mb-3 flex flex-col gap-1.5">
@@ -173,7 +175,7 @@ export function GroupDetail({ group, networks, tab, onTabChange, onAction, embed
                       <strong className="font-semibold text-on-surface">{net.name}</strong>
                       <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-xs text-on-surface-variant">{net.subnet}</code>
                       {gateway && (
-                        <span className="text-xs text-on-surface-variant">vía {gateway.peer_name}</span>
+                        <span className="text-xs text-on-surface-variant">{t("groupsPage.detail.networks.via", { name: gateway.peer_name })}</span>
                       )}
                       <Badge variant="outline" className="ml-auto text-[10px]">{net.network_type}</Badge>
                     </li>
@@ -183,7 +185,7 @@ export function GroupDetail({ group, networks, tab, onTabChange, onAction, embed
             )}
             <Button variant="outline" size="sm" onClick={() => onAction(group, "addNetwork")} className="rounded-full">
               <Plus className="mr-1.5 size-4" aria-hidden />
-              Agregar red
+              {t("groupsPage.detail.networks.add")}
             </Button>
           </Section>
         </TabsContent>
@@ -191,14 +193,14 @@ export function GroupDetail({ group, networks, tab, onTabChange, onAction, embed
         {/* Accesos */}
         <TabsContent value="access" className="space-y-3">
           <Section
-            title="Redes de destino"
-            hint="Redes asignadas directamente a este grupo, con prioridad sobre las políticas grupo → grupo."
+            title={t("groupsPage.detail.access.title")}
+            hint={t("groupsPage.detail.access.hint")}
           >
             {assignments.isLoading ? (
-              <p className="text-sm text-muted-fg">Cargando…</p>
+              <p className="text-sm text-muted-fg">{t("common.loading")}</p>
             ) : (assignments.data ?? []).length === 0 ? (
               <p className="mb-3 text-sm text-on-surface-variant">
-                No hay redes asignadas directamente — las políticas grupo → grupo controlan el acceso.
+                {t("groupsPage.detail.access.empty")}
               </p>
             ) : (
               <ul className="mb-3 flex flex-col gap-1.5">
@@ -212,12 +214,12 @@ export function GroupDetail({ group, networks, tab, onTabChange, onAction, embed
                     <strong className="font-semibold text-on-surface">{a.network_name}</strong>
                     <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-xs text-on-surface-variant">{a.subnet}</code>
                     <Badge variant={a.action === "allow" ? "default" : "destructive"} className="text-[10px]">
-                      {a.action === "allow" ? "Permitir" : "Denegar"}
+                      {a.action === "allow" ? t("groupsPage.detail.access.allow") : t("groupsPage.detail.access.deny")}
                     </Badge>
                     <Badge variant="outline" className="text-[10px]">{a.network_type}</Badge>
                     <button
                       type="button"
-                      aria-label={`Quitar ${a.network_name}`}
+                      aria-label={t("groupsPage.detail.access.remove", { name: a.network_name })}
                       onClick={() => removeAssignment.mutate(a.network_id)}
                       disabled={removeAssignment.isPending}
                       className="ml-auto rounded-full p-1 text-on-surface-variant hover:bg-danger/10 hover:text-danger disabled:opacity-50"
@@ -230,7 +232,7 @@ export function GroupDetail({ group, networks, tab, onTabChange, onAction, embed
             )}
             <Button variant="outline" size="sm" onClick={() => onAction(group, "assignNetwork")} className="rounded-full">
               <Plus className="mr-1.5 size-4" aria-hidden />
-              Asignar red
+              {t("groupsPage.detail.access.assign")}
             </Button>
           </Section>
         </TabsContent>

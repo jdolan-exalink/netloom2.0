@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Globe, KeyRound, Plus, ShieldCheck, Trash2, UserCheck, UserX, X } from "lucide-react";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -43,6 +44,7 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 }
 
 export function UserPanel({ user, tab, onTabChange, onAction, embedded }: Props) {
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const [email, setEmail] = useState(user.email ?? "");
   const [isAdmin, setIsAdmin] = useState(user.is_admin);
@@ -68,7 +70,7 @@ export function UserPanel({ user, tab, onTabChange, onAction, embedded }: Props)
     },
     onError: (err: unknown) => {
       const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
-      setSaveError(detail ?? "No se pudo guardar la persona");
+      setSaveError(detail ?? t("people.errors.save"));
     },
   });
 
@@ -84,7 +86,7 @@ export function UserPanel({ user, tab, onTabChange, onAction, embedded }: Props)
 
   return (
     <section
-      aria-label={`Detalle de ${user.username}`}
+      aria-label={t("people.detail.label", { name: user.username })}
       className={cn("flex flex-col gap-4", !embedded && "rounded-m3-xl border border-outline-variant bg-surface-1 p-5")}
     >
       {/* ── Hero ─────────────────────────────────────────────────────────── */}
@@ -106,22 +108,22 @@ export function UserPanel({ user, tab, onTabChange, onAction, embedded }: Props)
                 user.is_active ? "bg-success/15 text-success" : "bg-warning/15 text-warning",
               )}
             >
-              {user.is_active ? "Activo" : "Desactivado"}
+              {user.is_active ? t("people.active") : t("people.disabled")}
             </span>
             {user.is_admin && (
               <span className="inline-flex items-center gap-1 rounded-full bg-secondary-container px-2.5 py-0.5 text-[11px] font-bold text-on-secondary-container">
                 <ShieldCheck className="size-3" aria-hidden />
-                Admin
+                {t("people.admin")}
               </span>
             )}
             {user.must_change_password && (
               <span className="rounded-full border border-outline-variant px-2.5 py-0.5 text-[11px] font-bold text-on-surface-variant">
-                Clave temporal
+                {t("people.detail.tempPassword")}
               </span>
             )}
           </div>
           <p className="mt-1 truncate text-[13px] text-on-surface-variant">
-            {user.email || "Sin correo"} · Creada {formatDate(user.created_at)}
+            {user.email || t("people.noEmail")} · {t("people.detail.created", { date: formatDate(user.created_at) })}
           </p>
         </div>
       </div>
@@ -129,32 +131,32 @@ export function UserPanel({ user, tab, onTabChange, onAction, embedded }: Props)
       {/* ── Tabs ─────────────────────────────────────────────────────────── */}
       <Tabs value={tab} onValueChange={(v) => onTabChange(v as UserDetailTab)}>
         <TabsList className="w-full justify-start">
-          <TabsTrigger value="resumen">Resumen</TabsTrigger>
-          <TabsTrigger value="cuenta">Cuenta</TabsTrigger>
-          <TabsTrigger value="accesos">Accesos</TabsTrigger>
+          <TabsTrigger value="resumen">{t("people.detail.tabs.summary")}</TabsTrigger>
+          <TabsTrigger value="cuenta">{t("people.detail.tabs.account")}</TabsTrigger>
+          <TabsTrigger value="accesos">{t("people.detail.tabs.access")}</TabsTrigger>
         </TabsList>
 
         {/* Resumen */}
         <TabsContent value="resumen" className="space-y-4">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <Tile label="Último ingreso" value={formatDate(user.last_login_at)} />
+            <Tile label={t("people.detail.lastLogin")} value={formatDate(user.last_login_at)} />
             <Tile
-              label="Intentos fallidos"
+              label={t("people.detail.failedLogins")}
               value={String(user.failed_login_count)}
               tone={user.failed_login_count > 0 ? "text-warning" : "text-on-surface"}
             />
-            <Tile label="Fuente" value={user.auth_source === "ad" ? "Active Directory" : "Local"} />
-            <Tile label="Clave" value={user.must_change_password ? "Temporal" : "Definida"} />
+            <Tile label={t("people.detail.source")} value={user.auth_source === "ad" ? t("people.detail.sourceAd") : t("people.detail.sourceLocal")} />
+            <Tile label={t("people.detail.password")} value={user.must_change_password ? t("people.detail.passwordTemporary") : t("people.detail.passwordSet")} />
           </div>
 
           <div>
-            <h3 className="text-sm font-bold text-on-surface">Grupos de acceso</h3>
+            <h3 className="text-sm font-bold text-on-surface">{t("people.detail.accessGroups")}</h3>
             <p className="mt-0.5 mb-2 text-xs text-muted-fg">
-              Los grupos definen a qué redes llegan los equipos de esta persona.
+              {t("people.detail.accessGroupsHint")}
             </p>
             <div className="flex flex-wrap gap-1.5">
               {user.groups.length === 0 ? (
-                <span className="text-xs text-muted-fg">Sin grupos: sin acceso cuando el firewall está activo.</span>
+                <span className="text-xs text-muted-fg">{t("people.detail.noGroupsNoAccess")}</span>
               ) : (
                 user.groups.map((g) => (
                   <span key={g.id} className="rounded-full bg-secondary-container px-2.5 py-1 text-xs font-semibold text-on-secondary-container">
@@ -166,15 +168,15 @@ export function UserPanel({ user, tab, onTabChange, onAction, embedded }: Props)
           </div>
 
           <div>
-            <h3 className="text-sm font-bold text-on-surface">Redes asignadas directamente</h3>
+            <h3 className="text-sm font-bold text-on-surface">{t("people.detail.directNetworks")}</h3>
             <p className="mt-0.5 mb-2 text-xs text-muted-fg">
-              Tienen prioridad sobre las reglas de sus grupos.
+              {t("people.detail.directNetworksHint")}
             </p>
             {networks.isLoading ? (
-              <p className="text-sm text-muted-fg">Calculando…</p>
+              <p className="text-sm text-muted-fg">{t("people.detail.calculating")}</p>
             ) : (networks.data ?? []).length === 0 ? (
               <p className="rounded-m3-md bg-surface-2 p-3 text-sm text-on-surface-variant">
-                Ninguna: el acceso viene de sus grupos y de las políticas.
+                {t("people.detail.directNetworksNone")}
               </p>
             ) : (
               <ul className="flex flex-col gap-1.5">
@@ -185,7 +187,7 @@ export function UserPanel({ user, tab, onTabChange, onAction, embedded }: Props)
                       <strong className="font-semibold text-on-surface">{a.network_name}</strong>
                       <code className="font-mono text-xs text-on-surface-variant">{a.subnet}</code>
                     </span>
-                    <span className="text-xs text-on-surface-variant">{a.action === "allow" ? "Permitir" : "Denegar"}</span>
+                    <span className="text-xs text-on-surface-variant">{a.action === "allow" ? t("people.allow") : t("people.deny")}</span>
                   </li>
                 ))}
               </ul>
@@ -195,16 +197,16 @@ export function UserPanel({ user, tab, onTabChange, onAction, embedded }: Props)
 
         {/* Cuenta */}
         <TabsContent value="cuenta" className="space-y-3">
-          <Section title="Datos de la cuenta">
+          <Section title={t("people.detail.accountData")}>
             <div className="space-y-3">
               <div>
-                <Label htmlFor="user-email" className="text-xs">Correo</Label>
+                <Label htmlFor="user-email" className="text-xs">{t("people.detail.email")}</Label>
                 <Input
                   id="user-email"
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="persona@empresa.com"
+                  placeholder={t("people.detail.emailPlaceholder")}
                   className="mt-1"
                 />
               </div>
@@ -216,7 +218,7 @@ export function UserPanel({ user, tab, onTabChange, onAction, embedded }: Props)
                   disabled={isRoot}
                 />
                 <Label htmlFor="user-admin" className={cn("text-sm", isRoot && "opacity-50")}>
-                  Administrador (puede gestionar personas, grupos y firewall)
+                  {t("people.detail.adminCheckbox")}
                 </Label>
               </div>
               {saveError && <p role="alert" className="text-sm text-danger">{saveError}</p>}
@@ -226,15 +228,15 @@ export function UserPanel({ user, tab, onTabChange, onAction, embedded }: Props)
                   disabled={save.isPending}
                   className="rounded-full"
                 >
-                  {save.isPending ? "Guardando…" : "Guardar cambios"}
+                  {save.isPending ? t("people.detail.saving") : t("people.detail.save")}
                 </Button>
               </div>
             </div>
           </Section>
 
           <Section
-            title="Estado de la cuenta"
-            hint="Desactivar no borra nada: la persona y sus equipos se conservan, pero no puede iniciar sesión y sus dispositivos quedan apagados."
+            title={t("people.detail.accountStatus")}
+            hint={t("people.detail.accountStatusHint")}
           >
             <div className="flex flex-wrap gap-2">
               <Button
@@ -244,32 +246,32 @@ export function UserPanel({ user, tab, onTabChange, onAction, embedded }: Props)
                 className="rounded-full"
               >
                 {user.is_active ? <UserX className="mr-2 size-4" aria-hidden /> : <UserCheck className="mr-2 size-4" aria-hidden />}
-                {user.is_active ? "Desactivar cuenta" : "Activar cuenta"}
+                {user.is_active ? t("people.detail.deactivateAccount") : t("people.detail.activateAccount")}
               </Button>
               <Button variant="outline" onClick={() => onAction(user, "reset")} className="rounded-full">
                 <KeyRound className="mr-2 size-4" aria-hidden />
-                Restablecer contraseña
+                {t("people.detail.resetPassword")}
               </Button>
             </div>
             {isRoot && (
-              <p className="mt-2 text-xs text-muted-fg">La cuenta principal no se puede desactivar.</p>
+              <p className="mt-2 text-xs text-muted-fg">{t("people.detail.rootCannotDisable")}</p>
             )}
           </Section>
         </TabsContent>
 
         {/* Accesos */}
         <TabsContent value="accesos" className="space-y-3">
-          <Section title="Grupos" hint="Los grupos definen a qué redes llega esta persona y sus equipos.">
+          <Section title={t("people.detail.groups")} hint={t("people.detail.groupsHint")}>
             <div className="mb-3 flex flex-wrap gap-1.5">
               {user.groups.length === 0 ? (
-                <span className="text-xs text-muted-fg">Sin grupos todavía.</span>
+                <span className="text-xs text-muted-fg">{t("people.detail.noGroupsYet")}</span>
               ) : (
                 user.groups.map((g) => (
                   <span key={g.id} className="inline-flex items-center gap-1.5 rounded-full bg-secondary-container px-2.5 py-1 text-xs font-semibold text-on-secondary-container">
                     {g.name}
                     <button
                       type="button"
-                      aria-label={`Quitar ${g.name}`}
+                      aria-label={t("people.detail.remove", { name: g.name })}
                       onClick={() => removeGroup.mutate(g.id)}
                       disabled={removeGroup.isPending}
                       className="rounded-full p-0.5 hover:bg-black/10 disabled:opacity-50"
@@ -282,19 +284,19 @@ export function UserPanel({ user, tab, onTabChange, onAction, embedded }: Props)
             </div>
             <Button variant="outline" size="sm" onClick={() => onAction(user, "groups")} className="rounded-full">
               <Plus className="mr-1.5 size-4" aria-hidden />
-              Gestionar grupos
+              {t("people.detail.manageGroups")}
             </Button>
           </Section>
 
           <Section
-            title="Redes asignadas"
-            hint="Accesos puntuales por red, con prioridad sobre las reglas de los grupos."
+            title={t("people.detail.assignedNetworks")}
+            hint={t("people.detail.assignedNetworksHint")}
           >
             {networks.isLoading ? (
-              <p className="text-sm text-muted-fg">Calculando…</p>
+              <p className="text-sm text-muted-fg">{t("people.detail.calculating")}</p>
             ) : (networks.data ?? []).length === 0 ? (
               <p className="mb-3 text-sm text-on-surface-variant">
-                Ninguna red asignada directamente — el acceso lo dan los grupos y las políticas.
+                {t("people.detail.assignedNetworksNone")}
               </p>
             ) : (
               <ul className="mb-3 flex flex-col gap-1.5">
@@ -304,11 +306,11 @@ export function UserPanel({ user, tab, onTabChange, onAction, embedded }: Props)
                     <strong className="font-semibold text-on-surface">{a.network_name}</strong>
                     <code className="font-mono text-xs text-on-surface-variant">{a.subnet}</code>
                     <Badge variant={a.action === "allow" ? "default" : "destructive"} className="ml-auto text-[10px]">
-                      {a.action === "allow" ? "Permitir" : "Denegar"}
+                      {a.action === "allow" ? t("people.allow") : t("people.deny")}
                     </Badge>
                     <button
                       type="button"
-                      aria-label={`Quitar ${a.network_name}`}
+                      aria-label={t("people.detail.remove", { name: a.network_name })}
                       onClick={() => removeNetwork.mutate(a.network_id)}
                       disabled={removeNetwork.isPending}
                       className="rounded-full p-1 text-on-surface-variant hover:bg-danger/10 hover:text-danger disabled:opacity-50"
@@ -321,7 +323,7 @@ export function UserPanel({ user, tab, onTabChange, onAction, embedded }: Props)
             )}
             <Button variant="outline" size="sm" onClick={() => onAction(user, "assignNetwork")} className="rounded-full">
               <Plus className="mr-1.5 size-4" aria-hidden />
-              Asignar red
+              {t("people.assignNetwork")}
             </Button>
           </Section>
         </TabsContent>

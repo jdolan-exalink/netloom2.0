@@ -1,0 +1,100 @@
+{
+  "status": {
+    "serverOnline": "WireGuard server online",
+    "pendingConfirm": "Connected; config change awaiting confirmation",
+    "connected": "Connected",
+    "disconnected": "Disconnected"
+  },
+  "qr": {
+    "title": "QR code — {{name}}",
+    "description": "Scan it with the WireGuard app to set up this device.",
+    "loading": "Loading QR…",
+    "alt": "QR code"
+  },
+  "sync": {
+    "title": "Revision {{revision}} pending — {{name}}",
+    "step1": "Download the new config (file or QR).",
+    "step2": "Apply it on the device.",
+    "step3": "Confirm it here. Supported clients do this automatically when they apply it.",
+    "download": "Download config (.conf)",
+    "ifaceLabel": "Existing WireGuard interface on the MikroTik",
+    "ifacePlaceholder": "e.g. wireguard1",
+    "downloadRoutes": "Download route update",
+    "routesHint": "Updates the existing device and replaces only the routes tagged by NetLoom. Review any older routes created by hand.",
+    "confirm": "I've applied revision {{revision}}"
+  },
+  "validation": {
+    "required": "Required",
+    "min3": "At least 3 characters",
+    "max50": "At most 50 characters",
+    "usernameChars": "Only letters, numbers, _ and -",
+    "min8": "At least 8 characters",
+    "passwordMismatch": "Passwords don't match",
+    "invalidCidr": "Invalid CIDR"
+  },
+  "back": "Back",
+  "next": "Next",
+  "creating": "Creating…",
+  "done": "Done",
+  "confFile": ".conf config",
+  "copyMikrotik": "Copy MikroTik",
+  "copyOpnsense": "Copy OPNsense",
+  "copied": "Copied",
+  "copyFailed": "Couldn't copy to clipboard",
+  "deviceType": "Device type",
+  "server": "Server",
+  "lan": "LAN network (optional)",
+  "lanHint": "Link it to a network if this device belongs to a site",
+  "noLan": "None — VPN IP only",
+  "dns": "DNS (optional)",
+  "rw": {
+    "title": "New remote user",
+    "steps": {
+      "person": "Person",
+      "network": "Network",
+      "groups": "Groups"
+    },
+    "fixFields": "Fix the fields marked in red before continuing.",
+    "fixFieldsSubmit": "Fix the fields marked in red before creating the user.",
+    "name": "Device name",
+    "namePlaceholder": "Jane's iPhone",
+    "username": "Login username",
+    "usernamePlaceholder": "jane",
+    "usernameHint": "Created as a local NetLoom user for sign-in. If it already exists, it's linked and keeps its password.",
+    "password": "Password",
+    "passwordPlaceholder": "At least 8 characters",
+    "passwordHint": "Only required for new users.",
+    "passwordConfirm": "Confirm password",
+    "laptop": "Laptop / Desktop",
+    "tunnelMode": "Tunnel mode",
+    "tunnelSplit": "Split tunnel (allowed networks only)",
+    "tunnelFull": "Full tunnel (all traffic through the VPN)",
+    "groupsHint": "Assign groups to inherit their access permissions",
+    "allHint": "“All” is checked by default and grants access to every network. Uncheck it to limit access.",
+    "noGroups": "No groups yet: this device won't reach any network",
+    "submit": "Create user and device",
+    "created": "User <b>{{name}}</b> created — IP: <code>{{ip}}</code>",
+    "createdOwner": " · local account: <code>{{owner}}</code>",
+    "loginHint": "They sign in to NetLoom with the username <b>{{owner}}</b> and the password you set.",
+    "viewQr": "Show QR"
+  },
+  "bo": {
+    "title": "New site",
+    "steps": {
+      "data": "Details",
+      "subnets": "Subnets",
+      "groups": "Groups"
+    },
+    "name": "Site name",
+    "namePlaceholder": "Downtown office",
+    "router": "Router (MikroTik, OPNsense, OpenWrt, Linux)",
+    "subnetsHint": "LAN subnets behind this router that the VPN should route",
+    "addSubnet": "Add subnet",
+    "groupsHint": "Assign groups to choose which central zones this site can reach",
+    "noGroups": "No groups yet",
+    "submit": "Create site",
+    "created": "Site <b>{{name}}</b> created — VPN IP: <code>{{ip}}</code>",
+    "copyHint": "Copy the command and paste it into the router's terminal:",
+    "idempotentHint": "The command starts by removing the tunnel it creates, so pasting it twice won't duplicate anything."
+  }
+}

@@ -1,4 +1,5 @@
 import { Layers, Network, Users, UserX, type LucideIcon } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import type { Network as NetworkType, PeerGroup } from "@/types/network";
 
@@ -22,11 +23,12 @@ interface Tile {
 
 /** Headline numbers; the first three double as one-click filters. */
 export function GroupsStats({ groups, networks, filter, onFilter }: Props) {
+  const { t } = useTranslation();
   const tiles: Tile[] = [
-    { key: "all", label: "Grupos", value: groups.length, icon: Layers, tone: "text-on-surface", filterable: true },
+    { key: "all", label: t("groupsPage.stats.groups"), value: groups.length, icon: Layers, tone: "text-on-surface", filterable: true },
     {
       key: "with",
-      label: "Con equipos",
+      label: t("groupsPage.filters.with"),
       value: groups.filter((g) => g.member_count > 0).length,
       icon: Users,
       tone: "text-primary",
@@ -34,17 +36,17 @@ export function GroupsStats({ groups, networks, filter, onFilter }: Props) {
     },
     {
       key: "empty",
-      label: "Sin equipos",
+      label: t("groupsPage.filters.empty"),
       value: groups.filter((g) => g.member_count === 0).length,
       icon: UserX,
       tone: "text-warning",
       filterable: true,
     },
-    { key: "networks", label: "Redes", value: networks.length, icon: Network, tone: "text-success", filterable: false },
+    { key: "networks", label: t("groupsPage.stats.networks"), value: networks.length, icon: Network, tone: "text-success", filterable: false },
   ];
 
   return (
-    <div role="group" aria-label="Resumen de grupos" className="grid grid-cols-2 gap-3 md:grid-cols-4">
+    <div role="group" aria-label={t("groupsPage.stats.label")} className="grid grid-cols-2 gap-3 md:grid-cols-4">
       {tiles.map((tile) => {
         const active = tile.filterable && filter === tile.key;
         const body = (

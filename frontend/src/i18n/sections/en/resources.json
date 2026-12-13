@@ -1,0 +1,57 @@
+{
+  "title": "Resources",
+  "intro": "Group destinations to use them in Firewall rules. Each destination can be a full IP or subnet, or an IP limited to a TCP/UDP port or range. Example: “Servers” with db=192.168.70.4 and ts=192.168.70.5:5432. Then use the resource as the destination of a group → resource rule.",
+  "new": "New resource",
+  "count_one": "{{count}} resource defined",
+  "count_other": "{{count}} resources defined",
+  "loading": "Loading...",
+  "empty": "No resources yet. Create one to get started.",
+  "create": "Create",
+  "form": {
+    "name": "Name",
+    "namePlaceholder": "e.g. Servers",
+    "network": "Network",
+    "networkPlaceholder": "Select network",
+    "description": "Description",
+    "descriptionPlaceholder": "Optional",
+    "entries": "Destinations"
+  },
+  "col": {
+    "name": "Name",
+    "network": "Network",
+    "entries": "Destinations",
+    "description": "Description",
+    "actions": "Actions"
+  },
+  "entry": {
+    "ipOrCidr": "IP or CIDR",
+    "port": "Port",
+    "portPlaceholder": "all",
+    "portEnd": "To",
+    "protocol": "Protocol",
+    "protocolBoth": "Both",
+    "name": "Name",
+    "add": "Add destination",
+    "hint": "No port: the whole IP or subnet, on all ports. With a port: only that port or range, on the chosen protocol.",
+    "allPorts": "all ports",
+    "remove": "Remove {{ip}}",
+    "none": "No destinations yet"
+  },
+  "errors": {
+    "ipRequired": "Enter an IP or CIDR",
+    "portNotNumber": "Port must be a number",
+    "portRange": "Ports range from 1 to 65535",
+    "portOrder": "Start port can't be greater than end port",
+    "duplicate": "That destination is already in the list"
+  },
+  "removeEntry": {
+    "title": "Remove {{target}}?",
+    "body": "Rules that use this resource will stop allowing or blocking this destination as soon as the change is applied.",
+    "action": "Remove destination"
+  },
+  "delete": {
+    "title": "Delete resource",
+    "description": "Delete \"{{name}}\"? This can't be undone. If any rules use this resource, delete them first.",
+    "confirm": "Delete"
+  }
+}

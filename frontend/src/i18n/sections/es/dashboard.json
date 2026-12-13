@@ -1,0 +1,45 @@
+{
+  "stats": {
+    "devices": "Equipos",
+    "active": "Nodos activos",
+    "offline": "Sin conexión",
+    "totalTraffic": "Tráfico total"
+  },
+  "bandwidth": {
+    "title": "Ancho de banda en vivo",
+    "subtitle": "RX / TX agregado · se actualiza cada 10 s",
+    "collecting": "Recopilando datos… (requiere ≥ 2 ciclos de consulta)"
+  },
+  "top": {
+    "title": "Equipos con más tráfico",
+    "subtitle": "Bytes acumulados · 8 equipos con más tráfico",
+    "empty": "Todavía no hay datos de tráfico"
+  },
+  "health": {
+    "title": "Estado general",
+    "connected": "Equipos conectados",
+    "roadwarriors": "RoadWarriors",
+    "sites": "Sitios"
+  },
+  "table": {
+    "title": "Equipos activos",
+    "col": {
+      "peer": "Equipo",
+      "type": "Tipo",
+      "ip": "Dirección IP",
+      "os": "SO",
+      "status": "Estado",
+      "handshake": "Último handshake",
+      "traffic": "RX / TX"
+    },
+    "online": "En línea",
+    "offline": "Sin conexión",
+    "empty": "Todavía no hay equipos",
+    "emptyHint": "Agregá tu primer equipo para empezar"
+  },
+  "peerType": {
+    "roadwarrior": "usuario remoto",
+    "branch_office": "sitio",
+    "server": "servidor"
+  }
+}

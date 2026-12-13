@@ -1,0 +1,93 @@
+{
+  "state": {
+    "inSync": "Al día",
+    "outdated": "Desactualizado",
+    "never": "Sin configurar",
+    "error": "Error",
+    "disabled": "Deshabilitado"
+  },
+  "channel": {
+    "routerSsh": "Router por SSH",
+    "app": "App NetLoom",
+    "manual": "Manual"
+  },
+  "copy": {
+    "copiedAria": "Comandos copiados",
+    "copyAria": "Copiar comandos",
+    "copied": "Copiado",
+    "copy": "Copiar"
+  },
+  "syncAll": {
+    "name": "Routers desactualizados",
+    "nothing": "No había routers desplegados con cambios pendientes.",
+    "done": "Sincronizados {{synced}} de {{total}}."
+  },
+  "title": "Sincronización de configuraciones",
+  "description": "Cada cambio de redes o accesos genera una revisión nueva. La app NetLoom la aplica sola; los routers MikroTik y OPNsense se actualizan por SSH; las configuraciones manuales hay que volver a descargarlas.",
+  "refresh": "Actualizar",
+  "syncing": "Sincronizando…",
+  "syncRouters": "Sincronizar routers ({{n}})",
+  "filters": {
+    "label": "Filtrar",
+    "pending": "Pendientes",
+    "all": "Todos",
+    "routers": "Sitios",
+    "clients": "Equipos"
+  },
+  "loading": "Consultando…",
+  "loadError": "No se pudo leer el estado: {{error}}",
+  "allUpToDate": "Todo al día: ningún equipo ni router tiene cambios pendientes.",
+  "noItems": "No hay elementos.",
+  "col": {
+    "name": "Nombre",
+    "channel": "Cómo se actualiza",
+    "state": "Estado",
+    "revision": "Revisión"
+  },
+  "automatic": "automático",
+  "preview": {
+    "deployTitle": "Desplegar túnel",
+    "syncTitle": "Sincronizar router",
+    "changes": "Estos son los cambios que NetLoom va a aplicar en el router (las claves se muestran ocultas):",
+    "upToDate": "El router ya tiene la configuración actual; no hay nada que aplicar.",
+    "commands": "Comandos",
+    "applying": "Aplicando…",
+    "apply": "Aplicar en el router"
+  },
+  "row": {
+    "check": "Comprobar",
+    "sync": "Sincronizar",
+    "deploy": "Desplegar",
+    "configureSsh": "Configurar SSH de {{name}}",
+    "manageSsh": "Gestionar por SSH",
+    "redownload": "Volver a descargar"
+  },
+  "result": {
+    "device": "Equipo: {{identity}}",
+    "fingerprint": " · huella {{fingerprint}}",
+    "applied": "{{n}} cambios aplicados"
+  },
+  "dialog": {
+    "title": "Gestionar «{{name}}» por SSH",
+    "description": "NetLoom se conecta al router para crear el túnel y mantener sus rutas al día. La credencial se guarda cifrada y nunca se vuelve a mostrar.",
+    "vendor": "Equipo",
+    "instanceName": "Nombre de la instancia",
+    "wgInterface": "Interfaz WireGuard",
+    "host": "Dirección SSH",
+    "port": "Puerto",
+    "username": "Usuario",
+    "auth": "Autenticación",
+    "password": "Contraseña",
+    "sshKey": "Clave privada SSH",
+    "privateKey": "Clave privada (PEM, sin passphrase)",
+    "secretSaved": "Guardada. Dejá vacío para conservarla.",
+    "autoSync": "Sincronizar automáticamente cuando cambien las redes o los accesos (sólo después del primer despliegue).",
+    "fingerprint": "Huella SSH guardada:",
+    "forget": "Olvidar",
+    "opnsenseHint": "Usá root o un usuario con shell. Después del despliegue, permití el tráfico en Firewall › Reglas › WireGuard.",
+    "unmanage": "Dejar de gestionar",
+    "testing": "Probando…",
+    "saveAndTest": "Guardar y probar",
+    "save": "Guardar"
+  }
+}

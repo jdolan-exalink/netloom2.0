@@ -1,0 +1,88 @@
+{
+  "direction": {
+    "outbound": "→ Saliente",
+    "inbound": "← Entrante",
+    "both": "↔ Ambas"
+  },
+  "firewall": {
+    "active": "ACTIVO",
+    "inactive": "INACTIVO",
+    "rulesActive_one": "{{count}} regla activa — el acceso se rige por las políticas definidas",
+    "rulesActive_other": "{{count}} reglas activas — el acceso se rige por las políticas definidas",
+    "permissive": "Modo permisivo — todo el tráfico está permitido (regla implícita: All → All Allow)",
+    "defaultRule": "<b>Regla activa:</b> All Groups → All Groups — <b>Allow</b> (bidireccional)"
+  },
+  "preview": {
+    "title": "Accesos efectivos con Firewall activo",
+    "description": "Vista de las políticas guardadas. Las denegaciones tienen prioridad; sin asignaciones se deniega el acceso. Los cambios sin guardar no aparecen aquí.",
+    "loading": "Calculando permisos…",
+    "error": "No se pudo calcular la vista previa de permisos.",
+    "col": {
+      "host": "Host",
+      "source": "Origen",
+      "allowed": "Destinos permitidos",
+      "ports": "Solo puertos"
+    },
+    "noAccess": "Sin acceso"
+  },
+  "form": {
+    "title": "Nueva Regla",
+    "description": "Origen: un grupo. Destino: otro grupo (todas sus redes) o un recurso (IPs/CIDR y puertos).",
+    "source": "Origen (Grupo)",
+    "select": "Seleccionar",
+    "destType": "Tipo Destino",
+    "destTypeGroup": "Grupo",
+    "destTypeResource": "Recurso",
+    "destGroup": "Destino (Grupo)",
+    "destResource": "Destino (Recurso)",
+    "entryCount_one": "({{count}} destinos)",
+    "entryCount_other": "({{count}} destinos)",
+    "direction": "Dirección",
+    "resourceDirectionHint": "Grupo → recurso: los miembros del grupo llegan a los destinos del recurso (con sus puertos si están definidos).",
+    "action": "Acción",
+    "add": "Agregar"
+  },
+  "action": {
+    "allow": "Permitir",
+    "deny": "Denegar"
+  },
+  "rules": {
+    "title": "Reglas de Firewall",
+    "description": "Las reglas se evalúan <b>de arriba hacia abajo</b> — arrastra <grip></grip> para cambiar el orden. Prioridad explícita: deny > allow.",
+    "new": "Nueva Regla",
+    "empty": "Sin reglas. Con firewall activo y sin reglas, <b>todo el tráfico será bloqueado</b>.",
+    "dragToReorder": "Arrastrar para reordenar",
+    "col": {
+      "enabled": "Activa",
+      "source": "Origen",
+      "direction": "Dirección",
+      "destination": "Destino",
+      "action": "Acción",
+      "delete": "Eliminar"
+    },
+    "groupFallback": "Grupo {{id}}",
+    "newBadge": "Nuevo"
+  },
+  "live": {
+    "title": "Reglas de Firewall Activas (iptables)",
+    "description": "Vista en tiempo real de la cadena <code>NETLOOM-FWD</code>. Las reglas se evalúan <b>de arriba hacia abajo</b> — la primera coincidencia (ACCEPT o DROP) gana. Un DROP al final de cada equipo bloquea todo lo no permitido explícitamente.",
+    "explanation": "Cada equipo recibe reglas <b>ACCEPT</b> para las redes que tiene permitidas y luego un <b>DROP</b> que bloquea todo lo demás. Si un equipo no puede acceder a algún destino, revisa las políticas de su grupo o verifica que ese destino esté en una red configurada.",
+    "empty": "Sin reglas activas en iptables.",
+    "col": {
+      "action": "Acción",
+      "source": "Origen",
+      "destination": "Destino",
+      "details": "Detalles"
+    }
+  },
+  "pending": {
+    "unsaved": "Hay cambios sin guardar — ",
+    "created": "{{n}} nueva(s), ",
+    "updated": "{{n}} modificada(s), ",
+    "deleted": "{{n}} eliminada(s) ",
+    "firewallOn": "+ firewall activado",
+    "firewallOff": "+ firewall desactivado",
+    "saving": "Guardando...",
+    "save": "Guardar"
+  }
+}

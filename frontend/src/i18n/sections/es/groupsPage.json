@@ -1,0 +1,113 @@
+{
+  "memberCount_one": "{{count}} equipo",
+  "memberCount_other": "{{count}} equipos",
+  "filters": {
+    "label": "Filtrar grupos",
+    "all": "Todos",
+    "with": "Con equipos",
+    "empty": "Sin equipos"
+  },
+  "search": "Buscar grupos",
+  "searchPlaceholder": "Buscar por nombre o descripción…",
+  "create": "Crear grupo",
+  "emptyNone": "No hay grupos configurados",
+  "emptyNoMatch": "No hay grupos que coincidan",
+  "emptyHint": "Creá un grupo para empezar a definir políticas de acceso",
+  "stats": {
+    "label": "Resumen de grupos",
+    "groups": "Grupos",
+    "networks": "Redes"
+  },
+  "table": {
+    "group": "Grupo",
+    "devices": "Equipos",
+    "actions": "Acciones",
+    "view": "Ver ficha de {{name}}",
+    "noDevicesYet": "Sin equipos todavía",
+    "accessProfile": "Perfil de acceso",
+    "addDevices": "Agregar equipos a {{name}}",
+    "assignNetwork": "Asignar red a {{name}}",
+    "delete": "Eliminar {{name}}"
+  },
+  "createDialog": {
+    "description": "Un grupo es un perfil de acceso: agrupa equipos que comparten las mismas reglas de red.",
+    "name": "Nombre",
+    "nameRequired": "Ingresá un nombre",
+    "descriptionLabel": "Descripción",
+    "optional": "Opcional"
+  },
+  "addPeers": {
+    "title": "Agregar equipos al grupo",
+    "description": "Seleccioná uno o más equipos para agregarlos.",
+    "none": "No hay equipos disponibles para agregar.",
+    "adding": "Agregando…",
+    "submit": "Agregar {{n}}"
+  },
+  "addNetwork": {
+    "title": "Agregar red al grupo",
+    "description": "La red quedará asociada al equipo gateway y formará parte del alcance de políticas de este grupo. Al crearla, el grupo All queda con acceso por defecto: revisá Firewall si está activo.",
+    "name": "Nombre de la red",
+    "namePlaceholder": "Ej: Planta Exalink",
+    "subnet": "Subred (CIDR)",
+    "subnetPlaceholder": "Ej: 10.1.1.0/24",
+    "gateway": "Equipo gateway",
+    "gatewayNone": "Ninguno (red global)",
+    "gatewayNoneOption": "Ninguno (red global — aplica a todos los grupos)",
+    "gatewayHint": "Al elegir un equipo gateway, la red pertenece a este grupo. Sin gateway, la red es global.",
+    "creating": "Creando…",
+    "submit": "Crear red",
+    "nameRequired": "El nombre es requerido",
+    "subnetInvalid": "Subred inválida — usá el formato CIDR (ej: 10.1.1.0/24)",
+    "error": "Error al crear la red"
+  },
+  "assignNetwork": {
+    "title": "Asignar red de destino",
+    "description": "Redes específicas asignadas a este grupo. Controla qué redes pueden acceder los equipos del grupo.",
+    "network": "Red de destino",
+    "networkPlaceholder": "Seleccioná una red…",
+    "action": "Acción",
+    "allow": "Permitir acceso",
+    "deny": "Denegar acceso",
+    "assigning": "Asignando…",
+    "submit": "Asignar red",
+    "error": "Error al asignar red"
+  },
+  "deleteDialog": {
+    "title": "¿Eliminar el grupo {{name}}?",
+    "body": "Se quitan sus equipos y sus redes de destino. Las reglas que usen este grupo dejan de tener efecto. No se borran los equipos.",
+    "action": "Eliminar grupo"
+  },
+  "detail": {
+    "label": "Detalle de {{name}}",
+    "noDescription": "Sin descripción",
+    "tabs": {
+      "members": "Miembros",
+      "networks": "Redes",
+      "access": "Accesos"
+    },
+    "members": {
+      "title": "Equipos del grupo",
+      "hint": "Un equipo puede estar en varios grupos: sus permisos se suman.",
+      "loading": "Cargando miembros…",
+      "empty": "Sin miembros — agregá equipos para definir políticas de acceso.",
+      "remove": "Quitar {{name}}",
+      "add": "Agregar equipos"
+    },
+    "networks": {
+      "title": "Redes del grupo",
+      "hint": "Las redes de los equipos miembros son los destinos que las políticas controlan.",
+      "empty": "Ningún equipo miembro tiene redes asignadas — agregá una red para habilitar políticas de destino.",
+      "via": "vía {{name}}",
+      "add": "Agregar red"
+    },
+    "access": {
+      "title": "Redes de destino",
+      "hint": "Redes asignadas directamente a este grupo, con prioridad sobre las políticas grupo → grupo.",
+      "empty": "No hay redes asignadas directamente — las políticas grupo → grupo controlan el acceso.",
+      "allow": "Permitir",
+      "deny": "Denegar",
+      "remove": "Quitar {{name}}",
+      "assign": "Asignar red"
+    }
+  }
+}

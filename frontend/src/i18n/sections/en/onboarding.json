@@ -1,0 +1,47 @@
+{
+  "validation": {
+    "cidr": "Must be a valid CIDR (e.g., 192.168.1.0/24)",
+    "required": "Required"
+  },
+  "error": "Couldn't finish the initial setup",
+  "welcome": {
+    "title": "Welcome to NetLoom",
+    "description": "Let's set up your WireGuard network in 3 steps",
+    "step1Title": "Define the server network",
+    "step1Body": "Enter the local network behind the server (e.g., 192.168.1.0/24)",
+    "step2Title": "We create the \"All\" group",
+    "step2Body": "New devices start here, with access to everything",
+    "step3Title": "Restrict via groups later",
+    "step3Body": "Move devices out of \"All\" and into groups to limit access",
+    "howItWorks": "<b>How it works:</b> By default, all devices can reach all networks. To restrict one, remove it from the \"All\" group and add it to a group with narrower policies.",
+    "start": "Get started"
+  },
+  "configure": {
+    "title": "Set up the server network",
+    "description": "Enter the CIDR of the local network where the server lives",
+    "name": "Network name",
+    "cidr": "Server network CIDR",
+    "cidrHint": "This is the network devices will be able to reach over the VPN",
+    "defaultAllow": "<b>Default: allow all</b> — every device will have access to this network. You can restrict access later with groups and policies.",
+    "back": "Back",
+    "submitting": "Setting up…",
+    "submit": "Complete setup"
+  },
+  "creating": {
+    "title": "Setting up your network…",
+    "description": "Creating networks, groups and rules"
+  },
+  "done": {
+    "title": "Setup complete!",
+    "description": "Your WireGuard network is ready",
+    "zone": "Zone",
+    "group": "Group",
+    "policy": "Policy",
+    "created": "What was created:",
+    "itemZone": "Zone <badge>LAN Server</badge> with your network CIDR",
+    "itemGroup": "Group <badge>All</badge> for default full access",
+    "itemPolicy": "Policy: All → LAN Server = <allow>allow</allow>",
+    "nextSteps": "<b>Next steps:</b> Add devices from the Devices page. They'll get access to all networks automatically. To restrict access, remove them from \"All\" and add them to specific groups.",
+    "goToDashboard": "Go to dashboard"
+  }
+}

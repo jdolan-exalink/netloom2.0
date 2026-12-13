@@ -1,0 +1,100 @@
+{
+  "status": {
+    "serverOnline": "Servidor WireGuard online",
+    "pendingConfirm": "Conectado; configuración pendiente de confirmación",
+    "connected": "Conectado",
+    "disconnected": "Desconectado"
+  },
+  "qr": {
+    "title": "Código QR — {{name}}",
+    "description": "Escanealo con la app de WireGuard para configurar este equipo.",
+    "loading": "Cargando QR…",
+    "alt": "Código QR"
+  },
+  "sync": {
+    "title": "Revisión {{revision}} pendiente — {{name}}",
+    "step1": "Descargá la configuración nueva (archivo o QR).",
+    "step2": "Aplicala en el equipo.",
+    "step3": "Confirmala acá. Los clientes compatibles lo hacen solos al aplicarla.",
+    "download": "Descargar configuración (.conf)",
+    "ifaceLabel": "Interfaz WireGuard existente en MikroTik",
+    "ifacePlaceholder": "Ej.: wireguard1",
+    "downloadRoutes": "Descargar actualización de rutas",
+    "routesHint": "Actualiza el equipo existente y reemplaza solo las rutas con la marca de NetLoom. Revisá las rutas anteriores creadas a mano.",
+    "confirm": "Confirmar que ya apliqué la revisión {{revision}}"
+  },
+  "validation": {
+    "required": "Requerido",
+    "min3": "Mínimo 3 caracteres",
+    "max50": "Máximo 50 caracteres",
+    "usernameChars": "Solo letras, números, _ y -",
+    "min8": "Mínimo 8 caracteres",
+    "passwordMismatch": "Las contraseñas no coinciden",
+    "invalidCidr": "CIDR inválido"
+  },
+  "back": "Atrás",
+  "next": "Siguiente",
+  "creating": "Creando…",
+  "done": "Listo",
+  "confFile": "Configuración .conf",
+  "copyMikrotik": "Copiar MikroTik",
+  "copyOpnsense": "Copiar OPNsense",
+  "copied": "Copiado",
+  "copyFailed": "No se pudo copiar al portapapeles",
+  "deviceType": "Tipo de equipo",
+  "server": "Servidor",
+  "lan": "Red LAN (opcional)",
+  "lanHint": "Asociala a una red si este equipo pertenece a un sitio",
+  "noLan": "Ninguna — solo IP VPN",
+  "dns": "DNS (opcional)",
+  "rw": {
+    "title": "Nuevo usuario remoto",
+    "steps": {
+      "person": "Persona",
+      "network": "Red",
+      "groups": "Grupos"
+    },
+    "fixFields": "Revisá los campos marcados en rojo antes de seguir.",
+    "fixFieldsSubmit": "Revisá los campos marcados en rojo antes de crear el usuario.",
+    "name": "Nombre del equipo",
+    "namePlaceholder": "Juan iPhone",
+    "username": "Usuario de acceso",
+    "usernamePlaceholder": "juan",
+    "usernameHint": "Se crea como usuario local en NetLoom para el login. Si ya existe, se vincula y conserva su contraseña.",
+    "password": "Contraseña",
+    "passwordPlaceholder": "Mínimo 8 caracteres",
+    "passwordHint": "Obligatoria solo si el usuario es nuevo.",
+    "passwordConfirm": "Confirmar contraseña",
+    "laptop": "Laptop / Desktop",
+    "tunnelMode": "Modo de túnel",
+    "tunnelSplit": "Split Tunnel (solo las redes permitidas)",
+    "tunnelFull": "Full Tunnel (todo el tráfico por la VPN)",
+    "groupsHint": "Asigná grupos para heredar sus permisos de acceso",
+    "allHint": "«All» viene marcado por defecto y da acceso a todas las redes. Desmarcalo si querés limitar el acceso.",
+    "noGroups": "Sin grupos todavía: el equipo no va a llegar a ninguna red",
+    "submit": "Crear usuario y equipo",
+    "created": "Usuario <b>{{name}}</b> creado — IP: <code>{{ip}}</code>",
+    "createdOwner": " · cuenta local: <code>{{owner}}</code>",
+    "loginHint": "La persona inicia sesión en NetLoom con el usuario <b>{{owner}}</b> y la contraseña que definiste.",
+    "viewQr": "Ver QR"
+  },
+  "bo": {
+    "title": "Nuevo sitio",
+    "steps": {
+      "data": "Datos",
+      "subnets": "Subredes",
+      "groups": "Grupos"
+    },
+    "name": "Nombre del sitio",
+    "namePlaceholder": "Sucursal Rosario",
+    "router": "Router (MikroTik, OPNsense, OpenWrt, Linux)",
+    "subnetsHint": "Subredes LAN detrás de este router que la VPN debe enrutar",
+    "addSubnet": "Agregar subred",
+    "groupsHint": "Asigná grupos para definir a qué zonas centrales llega esta sucursal",
+    "noGroups": "Sin grupos todavía",
+    "submit": "Crear sitio",
+    "created": "Sitio <b>{{name}}</b> creado — IP VPN: <code>{{ip}}</code>",
+    "copyHint": "Copiá el comando y pegalo en la terminal del router:",
+    "idempotentHint": "El comando arranca borrando el túnel que va a crear: pegarlo dos veces no duplica nada."
+  }
+}

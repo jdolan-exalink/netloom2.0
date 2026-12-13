@@ -1,0 +1,106 @@
+{
+  "form": {
+    "nameRequired": "Enter a name",
+    "subnetFormat": "Use CIDR notation (e.g. 192.168.1.0/24)"
+  },
+  "filters": {
+    "label": "Filter networks",
+    "all": "All"
+  },
+  "search": "Search networks",
+  "searchPlaceholder": "Search by name or subnet…",
+  "viewRoutes": "View routes",
+  "applying": "Applying…",
+  "applyChanges": "Apply changes",
+  "newNetwork": "New network",
+  "empty": "No networks yet",
+  "noMatch": "No matching networks",
+  "emptyHint": "Create a Site with remote subnets or add a network manually.",
+  "create": {
+    "description": "Networks with a gateway get their route automatically. Without a gateway or a direct connection, the route stays pending.",
+    "name": "Name",
+    "namePlaceholder": "Main office",
+    "subnet": "Subnet (CIDR)",
+    "type": "Type",
+    "description2": "Description",
+    "optional": "Optional",
+    "natEnabled": "NAT enabled",
+    "natHint": "Turn off if VPN clients must arrive with their real IP (e.g. IP telephony, static routes on both sides).",
+    "gateway": "Site gateway",
+    "gatewayNone": "Connected network / gateway IP",
+    "nextHop": "Or next-hop IP",
+    "firewallNote": "When the network is created, the <b>All</b> group gets access by default. If the firewall is on, review or adjust access in <b>Firewall → Matrix</b> or <b>Rules</b>.",
+    "creating": "Creating…",
+    "submit": "Create network"
+  },
+  "addPeer": {
+    "title": "Add device to network",
+    "descriptionNamed": "Choose the device to add to {{name}}.",
+    "descriptionGeneric": "Select a device.",
+    "placeholder": "Choose a device…",
+    "noneAvailable": "No devices available.",
+    "adding": "Adding…",
+    "submit": "Add"
+  },
+  "delete": {
+    "title": "Delete network {{name}}?",
+    "body": "Its route and devices' access to this network are removed. Devices and sites are not deleted.",
+    "action": "Delete network"
+  },
+  "detail": {
+    "ariaLabel": "{{name}} details",
+    "noNat": "No NAT",
+    "tabs": {
+      "summary": "Overview",
+      "gateway": "Gateway",
+      "devices": "Devices"
+    },
+    "subnet": "Subnet",
+    "type": "Type",
+    "devicesWithAccess": "Devices with access",
+    "natHint": "Turn off if VPN devices must arrive with their real IP (e.g. IP telephony or static routes on both sides).",
+    "natAria": "NAT for {{name}}",
+    "natEnabled": "NAT enabled",
+    "natDisabled": "NAT disabled",
+    "routes": "Routes",
+    "routesHint": "Networks with a gateway get their route on the server automatically.",
+    "viewServerRoutes": "View server routes",
+    "gatewayDevice": "Gateway device",
+    "gatewayDeviceHint": "The network is tied to this device and its routes are installed automatically.",
+    "noGateway": "No gateway",
+    "noGatewayGlobal": "No gateway (global network)",
+    "gatewaySaveError": "Couldn't save the gateway.",
+    "nextHopTitle": "Or next-hop IP",
+    "nextHopHint": "Must be a router directly connected to the server.",
+    "nextHopLabel": "Next-hop IP",
+    "saving": "Saving…",
+    "save": "Save",
+    "nextHopSaveError": "Couldn't save the gateway IP.",
+    "devicesHint": "Removing a device revokes its access to this network.",
+    "noDevices": "No devices have access yet.",
+    "server": "Server",
+    "remove": "Remove {{name}}",
+    "addDevice": "Add device"
+  },
+  "stats": {
+    "label": "Network summary",
+    "networks": "Networks",
+    "devicesWithAccess": "Devices with access"
+  },
+  "table": {
+    "network": "Network",
+    "type": "Type",
+    "gateway": "Gateway",
+    "devices": "Devices",
+    "actions": "Actions",
+    "noGateway": "No gateway",
+    "unknown": "Unknown",
+    "deviceCount_one": "{{count}} device",
+    "deviceCount_other": "{{count}} devices",
+    "open": "Open {{name}}",
+    "natAria": "NAT for {{name}}",
+    "noNat": "No NAT",
+    "addDevice": "Add device to {{name}}",
+    "delete": "Delete {{name}}"
+  }
+}

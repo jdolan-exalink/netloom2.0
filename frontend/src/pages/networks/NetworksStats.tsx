@@ -1,4 +1,5 @@
 import { Building2, Globe, Layers, Network as NetworkIcon, type LucideIcon } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import type { Network } from "@/types/network";
 
@@ -20,15 +21,16 @@ interface Tile {
 
 /** Headline numbers that double as one-click filters. */
 export function NetworksStats({ networks, filter, onFilter }: Props) {
+  const { t } = useTranslation();
   const tiles: Tile[] = [
-    { key: "all", label: "Redes", value: networks.length, icon: Layers, tone: "text-on-surface" },
+    { key: "all", label: t("sites.stats.networks"), value: networks.length, icon: Layers, tone: "text-on-surface" },
     { key: "lan", label: "LAN", value: networks.filter((n) => n.network_type === "lan").length, icon: Building2, tone: "text-primary" },
     { key: "vpn", label: "VPN", value: networks.filter((n) => n.network_type === "vpn").length, icon: Globe, tone: "text-success" },
-    { key: "all", label: "Equipos con acceso", value: networks.reduce((sum, n) => sum + n.peer_count, 0), icon: NetworkIcon, tone: "text-warning" },
+    { key: "all", label: t("sites.stats.devicesWithAccess"), value: networks.reduce((sum, n) => sum + n.peer_count, 0), icon: NetworkIcon, tone: "text-warning" },
   ];
 
   return (
-    <div role="group" aria-label="Resumen de redes" className="grid grid-cols-2 gap-3 md:grid-cols-4">
+    <div role="group" aria-label={t("sites.stats.label")} className="grid grid-cols-2 gap-3 md:grid-cols-4">
       {tiles.map((tile, index) => {
         const filterable = index < 3;
         const active = filterable && filter === tile.key;
