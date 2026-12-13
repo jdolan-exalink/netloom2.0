@@ -21,6 +21,7 @@ Environment:
   NETLOOM_INSECURE=1  skip TLS verification (lab only)
   NETLOOM_IFACE       wg interface name (default wg-netloom)
   NETLOOM_LISTEN_PORT local WireGuard port (default 51821)
+  NETLOOM_RELAY=0     never tunnel WireGuard over TLS, even when UDP to the hub is blocked
   NETLOOM_LOCAL_FIREWALL=0  do not filter inbound mesh traffic with nftables (then the server
                       only offers direct links that are open on every port in both directions)
 """
@@ -32,8 +33,12 @@ import shutil
 import http.client
 import json
 import os
+import secrets
 import signal
+import socket
 import ssl
+import struct
+import threading
 import subprocess
 import sys
 import time
@@ -53,7 +58,10 @@ HANDSHAKE_FRESH = 180
 FWMARK = 51820           # full tunnel: the hub tunnel's own packets carry this mark
 FULL_TABLE = 51820       # routing table holding the default route through the tunnel
 DEFAULTS = {"0.0.0.0/0", "::/0"}
-VERSION = "0.2"
+VERSION = "0.3"
+RELAY_AFTER = 60         # seconds without a hub handshake before switching to the TLS relay
+RELAY_LOCAL = ("127.0.0.1", 51829)
+NAT_EVERY = 600          # seconds between STUN checks
 
 
 def log(msg: str) -> None:
@@ -75,6 +83,149 @@ class ApiError(Exception):
 
 class PinMismatch(Exception):
     pass
+
+
+# ── NAT traversal ───────────────────────────────────────────────────────────────
+
+STUN_MAGIC = 0x2112A442
+
+
+def stun_mapped(sock: socket.socket, server: tuple[str, int], timeout: float = 2.0) -> tuple[str, int] | None:
+    """One RFC 5389 Binding request; returns the public (ip, port) the server saw."""
+    txid = secrets.token_bytes(12)
+    sock.settimeout(timeout)
+    for _ in range(2):
+        sock.sendto(struct.pack("!HHI", 1, 0, STUN_MAGIC) + txid, server)
+        try:
+            data, _ = sock.recvfrom(2048)
+        except (socket.timeout, OSError):
+            continue
+        return parse_stun(data, txid)
+    return None
+
+
+def parse_stun(data: bytes, txid: bytes) -> tuple[str, int] | None:
+    if len(data) < 20 or data[8:20] != txid or struct.unpack("!H", data[:2])[0] != 0x0101:
+        return None
+    i = 20
+    while i + 4 <= len(data):
+        kind, size = struct.unpack("!HH", data[i:i + 4])
+        val = data[i + 4:i + 4 + size]
+        if kind == 0x0020 and len(val) >= 8:
+            port = struct.unpack("!H", val[2:4])[0] ^ (STUN_MAGIC >> 16)
+            if val[1] == 1:
+                ip = ipaddress.IPv4Address(bytes(a ^ b for a, b in zip(val[4:8], struct.pack("!I", STUN_MAGIC))))
+            else:
+                key = struct.pack("!I", STUN_MAGIC) + txid
+                ip = ipaddress.IPv6Address(bytes(a ^ b for a, b in zip(val[4:20], key)))
+            return str(ip), port
+        i += 4 + size + (-size % 4)
+    return None
+
+
+def nat_type(host: str, port: int | None) -> str:
+    """cone: one public port per socket (hole punching works); symmetric: a new port per destination;
+    blocked: no UDP answer at all; unknown: the server runs no STUN."""
+    if not port:
+        return "unknown"
+    try:
+        addr = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_DGRAM)[0][4][0]
+    except OSError:
+        return "unknown"
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        a = stun_mapped(sock, (addr, port))
+        b = stun_mapped(sock, (addr, port + 1)) if a else None
+    if not a:
+        return "blocked"
+    if not b:
+        return "unknown"
+    return "cone" if a[1] == b[1] else "symmetric"
+
+
+class Relay:
+    """WireGuard over TLS when UDP to the hub is blocked: wg talks to 127.0.0.1:51829, each datagram
+    travels as a 2-byte length + payload on one TLS connection to the hub's relay port."""
+
+    def __init__(self, api: "Api", port: int) -> None:
+        self.api, self.port = api, port
+        self.udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.udp.bind(RELAY_LOCAL)
+        self.wg_addr: tuple[str, int] | None = None
+        self.tls: ssl.SSLSocket | None = None
+        self.running = True
+        threading.Thread(target=self._uplink, daemon=True, name="relay-up").start()
+
+    def _connect(self) -> ssl.SSLSocket:
+        raw = socket.create_connection((self.api.host, self.port), timeout=15)
+        tls = self.api.ctx.wrap_socket(raw, server_hostname=self.api.host)
+        if self.api.pin:
+            der = tls.getpeercert(binary_form=True)
+            if not der or hashlib.sha256(der).hexdigest() != self.api.pin:
+                tls.close()
+                raise PinMismatch("relay certificate fingerprint does not match NETLOOM_CERT_SHA256")
+        tls.sendall(b"NLRELAY1 " + self.api.token.encode() + b"\n")
+        line = b""
+        while not line.endswith(b"\n") and len(line) < 64:
+            chunk = tls.recv(1)
+            if not chunk:
+                break
+            line += chunk
+        if line.strip() != b"OK":
+            tls.close()
+            raise ApiError(401, "relay refused the session")
+        tls.settimeout(None)
+        threading.Thread(target=self._downlink, args=(tls,), daemon=True, name="relay-down").start()
+        log(f"relay connected to {self.api.host}:{self.port}")
+        return tls
+
+    def _uplink(self) -> None:
+        while self.running:
+            try:
+                data, addr = self.udp.recvfrom(65535)
+            except OSError:
+                return
+            self.wg_addr = addr
+            try:
+                if self.tls is None:
+                    self.tls = self._connect()
+                self.tls.sendall(struct.pack("!H", len(data)) + data)
+            except Exception as e:  # noqa: BLE001 — drop the datagram, reconnect on the next one
+                log(f"relay: {e}")
+                self._drop()
+                time.sleep(2)
+
+    def _downlink(self, tls: ssl.SSLSocket) -> None:
+        buf = b""
+        try:
+            while self.running:
+                chunk = tls.recv(65535)
+                if not chunk:
+                    break
+                buf += chunk
+                while len(buf) >= 2:
+                    (size,) = struct.unpack("!H", buf[:2])
+                    if len(buf) < 2 + size:
+                        break
+                    if self.wg_addr:
+                        self.udp.sendto(buf[2:2 + size], self.wg_addr)
+                    buf = buf[2 + size:]
+        except OSError:
+            pass
+        if self.tls is tls:
+            self._drop()
+
+    def _drop(self) -> None:
+        tls, self.tls = self.tls, None
+        if tls:
+            try:
+                tls.close()
+            except OSError:
+                pass
+
+    def close(self) -> None:
+        self.running = False
+        self._drop()
+        self.udp.close()
 
 
 class Api:
@@ -528,6 +679,10 @@ class Agent:
         self.mesh = Mesh()
         self.firewall = LocalFirewall()
         self.stopping = False
+        self.nat = "unknown"
+        self.nat_checked = 0.0
+        self.relay: Relay | None = None
+        self.hub_since = time.time()  # when we last saw (or started waiting for) a hub handshake
 
     def sync_config(self) -> None:
         """Fetch /config on start and whenever the server publishes a new revision."""
@@ -542,6 +697,9 @@ class Agent:
             new["peer"]["private_key"] = self.keys.private
         if self.cfg is not None and hub_signature(self.cfg) != hub_signature(new):
             self.mesh.clear()  # a new key or hub: mesh peers are set up again on the new interface
+        if self.cfg is None or hub_signature(self.cfg) != hub_signature(new):
+            self.close_relay()  # a fresh interface points at the real hub endpoint again
+            self.hub_since = time.time()
         apply_config(self.cfg, new)
         self.cfg = new
         log(f"config revision {new['revision']} applied")
@@ -553,16 +711,69 @@ class Agent:
             self.mesh.clear()
             self.cfg = None  # rebuild the tunnel with the new key on the next sync
 
+    def hub_endpoint(self, endpoint: str) -> None:
+        assert self.cfg is not None
+        sh("wg", "set", IFACE, "peer", self.cfg["server"]["public_key"], "endpoint", endpoint, check=False)
+
+    def close_relay(self) -> None:
+        if self.relay:
+            self.relay.close()
+            self.relay = None
+            log("relay closed")
+
+    def check_hub_path(self, now: float | None = None) -> None:
+        """Fall back to the TLS relay when the hub hasn't answered over UDP; retry UDP now and then."""
+        assert self.cfg is not None
+        now = now if now is not None else time.time()
+        srv = self.cfg.get("server")
+        if not srv:
+            return
+        last = handshakes().get(srv["public_key"], 0)
+        if last and now - last < HANDSHAKE_FRESH:
+            self.hub_since = now
+            return
+        if now - self.hub_since < RELAY_AFTER:
+            return
+        self.hub_since = now
+        if self.relay:  # relay up but still no handshake: try plain UDP again
+            self.close_relay()
+            self.hub_endpoint(f"{srv['endpoint']}:{srv['listen_port']}")
+            return
+        port = self.nat_settings().get("relay_port")
+        if port and os.environ.get("NETLOOM_RELAY") != "0":
+            log("no hub handshake over UDP: switching to the TLS relay")
+            self.relay = Relay(self.api, port)
+            self.hub_endpoint(f"{RELAY_LOCAL[0]}:{RELAY_LOCAL[1]}")
+
+    def nat_settings(self) -> dict:
+        try:
+            return self.api.authed("GET", "/settings") or {}
+        except Exception:  # noqa: BLE001 — NAT helpers are optional
+            return {}
+
+    def check_nat(self, now: float | None = None) -> None:
+        now = now if now is not None else time.time()
+        if now - self.nat_checked < NAT_EVERY:
+            return
+        self.nat_checked = now
+        host = getattr(self.api, "host", "")
+        self.nat = nat_type(host, self.nat_settings().get("stun_port")) if host else "unknown"
+        log(f"NAT type: {self.nat}")
+
     def tick(self) -> None:
         self.maybe_rotate()
         self.sync_config()
         assert self.cfg is not None
+        self.check_hub_path()
+        self.check_nat()
         peer_id = self.cfg["metadata"]["peer_id"]
         self.api.authed("POST", "/status", {"peer_id": peer_id, "applied_revision": self.cfg["revision"],
                                             "tunnel_status": "connected"})
         self.api.authed("POST", "/mesh/candidates", {"peer_id": peer_id, "listen_port": PORT,
                                                       "local_endpoints": local_endpoints(),
-                                                      "firewall": self.firewall.enabled})
+                                                      "firewall": self.firewall.enabled,
+                                                      # Behind the relay no direct UDP link can work.
+                                                      "nat_type": "blocked" if self.relay else self.nat})
         m = self.api.authed("GET", f"/mesh?peer_id={peer_id}")
         offered = m["peers"] if m["enabled"] else []
         # Rules first, then links: a direct path never exists without its filter.
@@ -583,6 +794,7 @@ class Agent:
             log(f"disconnect failed: {e}")
         self.mesh.clear()
         self.firewall.teardown()
+        self.close_relay()
         teardown()
 
     def run(self, sleep=time.sleep) -> None:

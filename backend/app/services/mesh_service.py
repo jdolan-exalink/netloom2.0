@@ -61,7 +61,7 @@ def _firewall_enabled(db: Session) -> bool:
 
 
 def report_candidates(db: Session, peer: Peer, listen_port: int, local_endpoints: list[str],
-                      now: datetime | None = None, firewall: bool = False) -> None:
+                      now: datetime | None = None, firewall: bool = False, nat_type: str = "unknown") -> None:
     clean = []
     for ep in local_endpoints[:8]:
         host, _, port = ep.rpartition(":")
@@ -73,6 +73,7 @@ def report_candidates(db: Session, peer: Peer, listen_port: int, local_endpoints
             continue
     peer.mesh_listen_port = listen_port
     peer.mesh_firewall = bool(firewall)
+    peer.mesh_nat = nat_type
     peer.mesh_local_endpoints = json.dumps(clean)
     peer.mesh_reported_at = now or datetime.now(timezone.utc)
     db.commit()
@@ -95,6 +96,21 @@ def inbound(db: Session, src: Peer, dst: Peer, cache: dict) -> dict:
         {(r.protocol, r.port_start, r.port_end) for r in ports if r.matches(str(target))}
     )
     return {"all": False, "rules": [{"protocol": p, "port_start": a, "port_end": b} for p, a, b in rules]}
+
+
+def nat_allows(a: str | None, b: str | None) -> bool:
+    """Skip pairs that cannot punch through: a side without UDP, or two symmetric NATs."""
+    if "blocked" in (a, b):
+        return False
+    return not (a == "symmetric" and b == "symmetric")
+
+
+def _is_loopback(endpoint: str) -> bool:
+    host = endpoint.rpartition(":")[0].strip("[]")
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
 
 
 def _some(rule: dict) -> bool:
@@ -131,9 +147,11 @@ def peers_for(db: Session, me: Peer, statuses: dict[str, PeerStatus], now: datet
             allowed_in = to_me
         else:
             allowed_in = {"all": True, "rules": []}
+        if not nat_allows(me.mesh_nat, other.mesh_nat):
+            continue
         endpoints: list[str] = []
         st = statuses.get(other.public_key)
-        if st and st.endpoint:
+        if st and st.endpoint and not _is_loopback(st.endpoint):  # relayed peers show 127.0.0.1
             endpoints.append(st.endpoint)
         for ep in json.loads(other.mesh_local_endpoints or "[]"):
             if ep not in endpoints:

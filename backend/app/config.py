@@ -43,6 +43,11 @@ class Settings(BaseSettings):
     tls_host: str = "0.0.0.0"
     tls_port: int = 7776
     http_port: int = 7777
+    # NAT traversal: STUN on stun_port and stun_port+1 (UDP), WireGuard-over-TLS relay on relay_port (TCP).
+    stun_enabled: bool = True
+    stun_port: int = 3478
+    relay_enabled: bool = True
+    relay_port: int = 7773
     client_api_tls_port: int = 7772  # Client API (HTTPS) — the default client endpoint in 2.0
     # Legacy plain-HTTP client API (NetLoom 1.x clients). Off by default; enable only
     # temporarily while migrating old clients to https://<server>:7772.

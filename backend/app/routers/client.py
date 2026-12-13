@@ -649,9 +649,13 @@ def get_client_settings(
     """Get client-facing settings (no auth required for basic config)."""
     from app.models.server_config import ServerConfig
     cfg = db.query(ServerConfig).first()
+    nat = {
+        "stun_port": settings.stun_port if settings.stun_enabled else None,
+        "relay_port": settings.relay_port if settings.relay_enabled and settings.tls_enabled else None,
+    }
     if not cfg:
-        return {"client_retry_enabled": False}
-    return {"client_retry_enabled": cfg.client_retry_enabled}
+        return {"client_retry_enabled": False, **nat}
+    return {"client_retry_enabled": cfg.client_retry_enabled, **nat}
 
 
 def agent_script_path():
@@ -699,7 +703,8 @@ def report_mesh_candidates(
     from app.services import mesh_service
 
     peer = _own_peer(db, user, body.peer_id)
-    mesh_service.report_candidates(db, peer, body.listen_port, body.local_endpoints, firewall=body.firewall)
+    mesh_service.report_candidates(db, peer, body.listen_port, body.local_endpoints, firewall=body.firewall,
+                                   nat_type=body.nat_type)
 
 
 @router.get("/mesh", response_model=None)
