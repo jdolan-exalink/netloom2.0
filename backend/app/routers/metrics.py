@@ -115,6 +115,16 @@ def render(db: Session) -> str:
              "Enabled peers whose applied configuration revision is behind the current one, by type.",
              [({"type": t}, drift[t]) for t in types])
 
+    # Multi-network: peers per VPN overlay ("default" is wg0).
+    from app.models.overlay import Overlay
+    overlay_names = {o.id: o.name for o in db.query(Overlay).all()}
+    if overlay_names:
+        per_overlay: Counter[str] = Counter({"default": 0, **{n: 0 for n in overlay_names.values()}})
+        for p in peers:
+            per_overlay[overlay_names.get(p.overlay_id, "default")] += 1
+        w.metric("netloom_overlay_peers", "gauge", "Peers by VPN overlay.",
+                 [({"overlay": n}, per_overlay[n]) for n in sorted(per_overlay)])
+
     rx, tx, hs = [], [], []
     for p in sorted(peers, key=lambda x: x.id):
         st = statuses.get(p.public_key)

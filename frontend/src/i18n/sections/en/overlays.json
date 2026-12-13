@@ -1,0 +1,64 @@
+{
+  "title": "VPN networks",
+  "intro": "Independent WireGuard networks on the same server. Each one has its own interface, subnet, key and UDP port; devices in different networks cannot see each other.",
+  "new": "New network",
+  "empty": "No extra networks yet: every device uses the main network.",
+  "isolated": "Isolated",
+  "reachesDefault": "Reaches the main network",
+  "toggle": "Turn {{name}} on or off",
+  "edit": "Edit {{name}}",
+  "delete": "Delete {{name}}",
+  "deleteTitle": "Delete the {{name}} network?",
+  "deleteBody": "Its interface is brought down and its configuration is removed from the server.",
+  "deleteBlocked": "It has {{count}} device(s): move or delete them first.",
+  "deleteAction": "Delete",
+  "badgeTitle": "VPN network: {{name}}",
+  "limitations": "The internet exit through a site, the internal DNS and the TLS relay only work on the main network. Open each network's UDP port in the server's firewall.",
+  "default": {
+    "title": "Main network",
+    "desc": "The usual network, configured in Settings › Server and network. Existing devices stay here."
+  },
+  "list": {
+    "title": "Extra networks",
+    "desc": "Isolated networks exchange no traffic with the main network. Two extra networks never talk to each other."
+  },
+  "col": {
+    "name": "Name",
+    "interface": "Interface",
+    "subnet": "Subnet",
+    "endpoint": "Endpoint",
+    "peers": "Devices",
+    "isolation": "Isolation",
+    "enabled": "Active",
+    "actions": "Actions"
+  },
+  "form": {
+    "createTitle": "New VPN network",
+    "editTitle": "Edit {{name}}",
+    "createDesc": "A new WireGuard interface is created with its own key. Devices are assigned when they are created.",
+    "editDesc": "Devices in this network get the new configuration on their next sync.",
+    "name": "Name",
+    "subnet": "Subnet",
+    "subnetHint": "Between /16 and /29, not overlapping other networks or LANs.",
+    "fixed": "Cannot be changed after creation.",
+    "interface": "Interface",
+    "auto": "Empty: assigned automatically.",
+    "port": "UDP port",
+    "portHint": "Empty: the next free one. Open it in the firewall.",
+    "endpoint": "Public endpoint",
+    "endpointHint": "Empty: {{endpoint}}",
+    "dns": "DNS",
+    "dnsHint": "Empty: the server's DNS.",
+    "mtu": "MTU",
+    "description": "Description",
+    "isolated": "Isolated from the main network",
+    "isolatedHint": "Turn it off to let this network and the main one talk (firewall rules still apply).",
+    "create": "Create network",
+    "save": "Save"
+  },
+  "select": {
+    "label": "VPN network",
+    "hint": "The network it joins. Sets its IP, the server key and port.",
+    "default": "Main ({{subnet}})"
+  }
+}

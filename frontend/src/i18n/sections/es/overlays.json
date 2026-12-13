@@ -1,0 +1,64 @@
+{
+  "title": "Redes VPN",
+  "intro": "Redes WireGuard independientes en el mismo servidor. Cada una tiene su propia interfaz, subred, clave y puerto UDP; los equipos de redes distintas no se ven entre sí.",
+  "new": "Nueva red",
+  "empty": "Todavía no hay redes adicionales: todos los equipos usan la red principal.",
+  "isolated": "Aislada",
+  "reachesDefault": "Ve la red principal",
+  "toggle": "Activar o desactivar {{name}}",
+  "edit": "Editar {{name}}",
+  "delete": "Eliminar {{name}}",
+  "deleteTitle": "¿Eliminar la red {{name}}?",
+  "deleteBody": "Se baja la interfaz y se borra su configuración del servidor.",
+  "deleteBlocked": "Tiene {{count}} equipo(s): movelos a otra red o eliminalos primero.",
+  "deleteAction": "Eliminar",
+  "badgeTitle": "Red VPN: {{name}}",
+  "limitations": "La salida a internet por un sitio, el DNS interno y el relay TLS sólo funcionan en la red principal. Abrí en el firewall del servidor el puerto UDP de cada red.",
+  "default": {
+    "title": "Red principal",
+    "desc": "La red de siempre, configurada en Ajustes › Servidor y red. Los equipos existentes siguen acá."
+  },
+  "list": {
+    "title": "Redes adicionales",
+    "desc": "Las redes aisladas no intercambian tráfico con la red principal. Dos redes adicionales nunca se comunican entre sí."
+  },
+  "col": {
+    "name": "Nombre",
+    "interface": "Interfaz",
+    "subnet": "Subred",
+    "endpoint": "Endpoint",
+    "peers": "Equipos",
+    "isolation": "Aislamiento",
+    "enabled": "Activa",
+    "actions": "Acciones"
+  },
+  "form": {
+    "createTitle": "Nueva red VPN",
+    "editTitle": "Editar {{name}}",
+    "createDesc": "Se crea una interfaz WireGuard nueva con su propia clave. Los equipos se asignan al crearlos.",
+    "editDesc": "Los equipos de esta red reciben la configuración nueva en su próxima sincronización.",
+    "name": "Nombre",
+    "subnet": "Subred",
+    "subnetHint": "Entre /16 y /29, sin solaparse con otras redes ni LANs.",
+    "fixed": "No se puede cambiar después de crearla.",
+    "interface": "Interfaz",
+    "auto": "Vacío: se asigna sola.",
+    "port": "Puerto UDP",
+    "portHint": "Vacío: el siguiente libre. Abrilo en el firewall.",
+    "endpoint": "Endpoint público",
+    "endpointHint": "Vacío: {{endpoint}}",
+    "dns": "DNS",
+    "dnsHint": "Vacío: el DNS del servidor.",
+    "mtu": "MTU",
+    "description": "Descripción",
+    "isolated": "Aislada de la red principal",
+    "isolatedHint": "Desactivalo para que esta red y la principal puedan comunicarse (las reglas del firewall siguen aplicando).",
+    "create": "Crear red",
+    "save": "Guardar"
+  },
+  "select": {
+    "label": "Red VPN",
+    "hint": "La red a la que se une. Define su IP, la clave y el puerto del servidor.",
+    "default": "Principal ({{subnet}})"
+  }
+}

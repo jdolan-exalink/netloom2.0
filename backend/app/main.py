@@ -31,6 +31,7 @@ from app.routers.router_targets import router as router_targets_router, sync_rou
 from app.routers.alerts import router as alerts_router
 from app.routers.metrics import router as metrics_router
 from app.routers.setup import router as setup_router
+from app.routers.overlays import router as overlays_router
 from app.services.auth_service import create_admin_user, create_server_config
 
 
@@ -85,6 +86,26 @@ async def watch_alerts():
             await asyncio.to_thread(tick)
 
 
+def _ensure_overlays_up() -> None:
+    """Extra VPN overlays (wg1, ...): bring enabled ones up, like the entrypoint does for wg0.
+
+    The entrypoint's apply_config already does it; this covers restarts of the app alone
+    and teaches this process which interfaces to read live status from. Never blocks startup.
+    """
+    from app.services import overlay_service
+    with SessionLocal() as db:
+        try:
+            overlays = overlay_service.list_overlays(db)
+            overlay_service._remember_interfaces(overlays)
+            if not overlays or not leader.is_leader():
+                return
+            for overlay in overlays:
+                if overlay.enabled and not overlay_service.interface_up(overlay.interface_name):
+                    overlay_service.apply_overlay(db, overlay)
+        except Exception:  # noqa: BLE001
+            logging.getLogger(__name__).exception("Could not bring the VPN overlays up")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     reason = insecure_secret_reason(settings.secret_key)
@@ -102,6 +123,7 @@ async def lifespan(app: FastAPI):
         ad_service.upgrade_stored_bind_password(db)
     finally:
         db.close()
+    await asyncio.to_thread(_ensure_overlays_up)
 
     watchers = [asyncio.create_task(watch_routes()), asyncio.create_task(watch_routers()), asyncio.create_task(watch_alerts())]
     try:
@@ -150,6 +172,7 @@ app.include_router(onboarding.router)
 app.include_router(dashboard.router)
 app.include_router(peers.router)
 app.include_router(networks.router)
+app.include_router(overlays_router)
 app.include_router(routes_router)
 app.include_router(router_targets_router)
 app.include_router(sync_router)

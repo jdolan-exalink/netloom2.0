@@ -37,8 +37,19 @@ def _subnet(value: str):
     return ipaddress.ip_network(value, strict=False)
 
 
+def _wg_interfaces(db: Session) -> dict[int, str]:
+    from app.models.overlay import Overlay
+    return {o.id: o.interface_name for o in db.query(Overlay).all()}
+
+
+def tunnel_interfaces(db: Session) -> set[str]:
+    """The default WireGuard interface plus every extra overlay's."""
+    return {settings.wg_interface, *_wg_interfaces(db).values()}
+
+
 def desired_routes(db: Session) -> list[dict]:
     peers = {p.id: p for p in db.query(Peer).all()}
+    overlay_ifaces = _wg_interfaces(db)
     desired = []
     for network in db.query(Network).order_by(Network.id).all():
         peer = peers.get(network.peer_id)
@@ -46,7 +57,8 @@ def desired_routes(db: Session) -> list[dict]:
                     peer_id=network.peer_id, peer_name=peer.name if peer else None,
                     gateway=network.gateway_ip, interface=None, enabled=True)
         if peer and peer.peer_type == "branch_office":
-            item.update(interface=settings.wg_interface, enabled=peer.is_enabled)
+            # Sites of an extra overlay route through that overlay's interface.
+            item.update(interface=overlay_ifaces.get(peer.overlay_id, settings.wg_interface), enabled=peer.is_enabled)
         desired.append(item)
     return desired
 
@@ -56,6 +68,7 @@ def route_inventory(db: Session) -> dict:
               for r in system_routes()]
     main = [r for r in actual if _main(r)]
     expected = desired_routes(db)
+    wg_ifaces = tunnel_interfaces(db)
     for item in expected:
         target = _subnet(item["destination"])
         exact = [r for r in main if r.get("dst") == str(target)]
@@ -83,7 +96,7 @@ def route_inventory(db: Session) -> dict:
             if route.get("dst", "default") == "default" or route.get("protocol") != "kernel":
                 continue
             connected = _subnet(route["dst"])
-            if target.overlaps(connected) and (item["gateway"] or item["peer_id"] and item["interface"] == settings.wg_interface
+            if target.overlaps(connected) and (item["gateway"] or item["peer_id"] and item["interface"] in wg_ifaces
                                                or route.get("dev", "").startswith(("docker", "br-"))):
                 warnings.append(f"{item['name']} ({target}) se solapa con {connected} en {route.get('dev')}")
     return {"expected": expected, "routes": [dict(destination=r.get("dst", "default"),
@@ -97,8 +110,9 @@ def reconcile_routes(db: Session) -> dict:
     """Do not replace foreign routes, connected routes, or the default gateway."""
     with route_lock:
         inventory = route_inventory(db)
+        wg_ifaces = tunnel_interfaces(db)
         active = {i["destination"]: i for i in inventory["expected"]
-                  if i["enabled"] and (i["gateway"] or i["interface"] == settings.wg_interface)}
+                  if i["enabled"] and (i["gateway"] or i["interface"] in wg_ifaces)}
         changed = []
         # Remove only explicitly tagged routes. Existing wg-quick routes are preserved.
         for route in inventory["routes"]:
@@ -118,11 +132,11 @@ def reconcile_routes(db: Session) -> dict:
             if item["status"] == "active":
                 # Adopt only the precise link routes wg-quick generated for these LANs.
                 legacy = [r for r in inventory["routes"] if r["destination"] == item["destination"]
-                          and r["interface"] == settings.wg_interface and r["gateway"] is None
+                          and r["interface"] == item["interface"] and r["gateway"] is None
                           and r["table"] in {"main", "254"} and r["scope"] == "link"
                           and r["protocol"] in {"boot", "static", ""} and not r["managed"]]
-                if legacy and item["interface"] == settings.wg_interface:
-                    _run(["ip", "-4", "route", "replace", item["destination"], "dev", settings.wg_interface,
+                if legacy and item["interface"] in wg_ifaces:
+                    _run(["ip", "-4", "route", "replace", item["destination"], "dev", item["interface"],
                           "proto", ROUTE_PROTOCOL])
                     changed.append(f"adopted {item['destination']}")
                 continue
@@ -135,7 +149,7 @@ def reconcile_routes(db: Session) -> dict:
             if item["gateway"]:
                 # Require a directly reachable next hop; never guess an interface.
                 lookup = json.loads(_run(["ip", "-j", "-4", "route", "get", item["gateway"]]))[0]
-                if lookup.get("gateway") or lookup.get("dev") == settings.wg_interface or lookup.get("type") == "local":
+                if lookup.get("gateway") or lookup.get("dev") in wg_ifaces or lookup.get("type") == "local":
                     raise RuntimeError(f"El siguiente salto {item['gateway']} no es un router directamente conectado")
                 args += ["via", item["gateway"], "dev", lookup["dev"]]
             else:

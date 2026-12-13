@@ -27,7 +27,8 @@
       "systemDiagnostics": "Diagnóstico",
       "access": "Matriz",
       "gateways": "Gateways y DNS",
-      "systemTokens": "Tokens de API"
+      "systemTokens": "Tokens de API",
+      "overlays": "Redes VPN"
     },
     "context": "Secciones de {{section}}",
     "collapse": "Ocultar panel",
@@ -51,7 +52,8 @@
       "dashboard": "",
       "peers": "",
       "access": "",
-      "gateways": ""
+      "gateways": "",
+      "overlays": ""
     }
   },
   "user": {

@@ -88,9 +88,11 @@ def _apply_config(db: Session) -> None:
     from app.services.sync_service import refresh_revisions
     refresh_revisions(db)
 
+    # Peers of extra overlays live in their own <iface>.conf (overlay_service).
     peers = db.query(Peer).filter(
         Peer.is_enabled == True,
         Peer.peer_type != "server",
+        Peer.overlay_id.is_(None),
     ).all()
     peer_pairs = [(p, build_server_allowed_ips(p)) for p in peers]
 
@@ -159,7 +161,20 @@ def _apply_config(db: Session) -> None:
             duration_ms=duration_ms,
         )
         raise RuntimeError(f"wg syncconf failed: {result.stderr.strip()}")
-    
+
+    # Extra overlays (wg1, wg2, ...): each one is applied on its own and a failure there
+    # is logged without blocking wg0, its routes or the firewall.
+    from app.services import overlay_service
+    overlay_errors = overlay_service.apply_all(db)
+    if overlay_errors:
+        connection_log_service.log_connection(
+            db=db,
+            event_type="config_applied",
+            message="Some VPN overlays could not be applied",
+            severity="error",
+            details={"errors": overlay_errors},
+        )
+
     reconcile_routes(db)
     from app.services import exit_service
     exit_service.apply(db)  # syncconf just reset the exit peer's allowed IPs
@@ -183,10 +198,22 @@ def ensure_interface_up(db: Session) -> None:
 
 def get_peer_statuses(interface: str = "") -> dict[str, PeerStatus]:
     """
-    Run 'wg show all dump' and parse peer status.
-    Returns a dict keyed by public_key.
+    Run 'wg show <iface> dump' and parse peer status.
+    Returns a dict keyed by public_key. Without an interface: the default one plus
+    every extra overlay applied by this process.
     """
-    iface = interface or settings.wg_interface
+    if not interface:
+        from app.services.overlay_service import known_interfaces
+
+        statuses = _peer_statuses(settings.wg_interface)
+        for extra in known_interfaces():
+            for key, status in _peer_statuses(extra).items():
+                statuses.setdefault(key, status)
+        return statuses
+    return _peer_statuses(interface)
+
+
+def _peer_statuses(iface: str) -> dict[str, PeerStatus]:
     result = _run(["wg", "show", iface, "dump"])
     if result.returncode != 0:
         return {}

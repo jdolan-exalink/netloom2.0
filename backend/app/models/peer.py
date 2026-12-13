@@ -11,6 +11,7 @@ from app.database import Base
 if TYPE_CHECKING:
     from app.models.user import User
     from app.models.device import Device
+    from app.models.overlay import Overlay
 
 
 class Peer(Base):
@@ -30,6 +31,10 @@ class Peer(Base):
     preshared_key: Mapped[str | None] = mapped_column(String, nullable=True)
     assigned_ip: Mapped[str] = mapped_column(String, unique=True, nullable=False)  # e.g., 100.169.0.2/32
     network_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("networks.id"), nullable=True)
+    # Extra WireGuard overlay (wg1, wg2, ...). NULL: the default overlay served by server_config (wg0).
+    overlay_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("overlays.id", ondelete="RESTRICT"), nullable=True, index=True
+    )
     tunnel_mode: Mapped[str] = mapped_column(String, nullable=False, default="split")  # 'full' or 'split'
     remote_subnets: Mapped[str | None] = mapped_column(String, nullable=True)  # JSON array, branch_office only
     dns: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -63,6 +68,7 @@ class Peer(Base):
     user: Mapped["User | None"] = relationship("User", back_populates="peers", foreign_keys=[user_id])
     device: Mapped["Device | None"] = relationship("Device")
     network: Mapped["Network"] = relationship("Network", foreign_keys=[network_id])
+    overlay: Mapped["Overlay | None"] = relationship("Overlay")
     networks_owned: Mapped[list["Network"]] = relationship("Network", back_populates="peer", foreign_keys="Network.peer_id")
     network_access: Mapped[list["PeerNetworkAccess"]] = relationship("PeerNetworkAccess", cascade="all, delete-orphan", back_populates="peer")
     group_memberships: Mapped[list["PeerGroupMember"]] = relationship(

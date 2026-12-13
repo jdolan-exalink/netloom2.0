@@ -16,6 +16,9 @@ export interface Peer {
   key_rotated_at?: string | null;
   assigned_ip: string;
   network_id: number | null;
+  /** Extra VPN network (overlay); null: the default one (wg0). */
+  overlay_id?: number | null;
+  overlay_name?: string | null;
   tunnel_mode: TunnelMode;
   remote_subnets: string[];
   dns: string | null;
@@ -58,6 +61,7 @@ export interface RoadWarriorCreate {
   device_type: DeviceType;
   tunnel_mode: TunnelMode;
   network_id?: number | null;
+  overlay_id?: number | null;
   dns?: string;
   group_ids: number[];
   persistent_keepalive: number;
@@ -71,6 +75,7 @@ export interface BranchOfficeCreate {
   device_type: "router" | "server";
   network_id?: number | null;
   remote_subnets: string[];
+  overlay_id?: number | null;
   dns?: string;
   group_ids: number[];
   persistent_keepalive: number;

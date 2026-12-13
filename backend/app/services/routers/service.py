@@ -83,6 +83,8 @@ def desired_for_peer(db: Session, peer: Peer, interface_name: str) -> DesiredTun
         raise RouterError("El servidor NetLoom todavía no está inicializado")
     refresh_revisions(db)
     db.refresh(peer)
+    from app.services.overlay_service import server_view
+    cfg = server_view(db, peer, cfg)  # extra overlays: their own key, endpoint and port
     warnings = []
     if peer.tunnel_mode == "full":
         warnings.append("El sitio está en túnel completo; en routers se instalan sólo las redes de NetLoom, "

@@ -481,6 +481,9 @@ def get_full_config(
     from app.services.policy_compiler import compile_client_allowed_ips
     allowed_ips = compile_client_allowed_ips(db, peer.id)
     revision = peer.config_revision
+    # Peers of an extra overlay talk to its interface (own key, endpoint and port).
+    from app.services.overlay_service import server_view
+    server_cfg = server_view(db, peer, server_cfg)
 
     return FullConfigResponse(
         revision=revision,

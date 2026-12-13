@@ -1,5 +1,6 @@
 from app.models.user import User
 from app.models.server_config import ServerConfig
+from app.models.overlay import Overlay
 from app.models.network import Network
 from app.models.group import PeerGroup, PeerGroupMember, Policy, GroupNetworkAccess, ADGroupMapping
 from app.models.peer import Peer, PeerOverride
@@ -20,6 +21,7 @@ from app.models.api_token import ApiToken
 __all__ = [
     "User",
     "ServerConfig",
+    "Overlay",
     "Network",
     "PeerGroup",
     "PeerGroupMember",

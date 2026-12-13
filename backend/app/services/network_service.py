@@ -115,6 +115,9 @@ def create_network(db: Session, data: NetworkCreate) -> Network:
     cfg = db.query(ServerConfig).first()
     if cfg and ipaddress.ip_network(data.subnet).overlaps(ipaddress.ip_network(cfg.address, strict=False)):
         raise HTTPException(409, "La red se solapa con el segmento de túneles VPN")
+    from app.services.overlay_service import overlapping_overlay
+    if overlay := overlapping_overlay(db, data.subnet):
+        raise HTTPException(409, f"La red se solapa con la red VPN {overlay.name}")
     if data.is_default:
         db.query(Network).filter(Network.is_default == True).update({"is_default": False})
 

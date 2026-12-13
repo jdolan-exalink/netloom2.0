@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session
 
 from app.models.peer import Peer
-from app.schemas.dashboard import DashboardStats, PeerStatusItem, TrafficItem
+from app.schemas.dashboard import DashboardStats, OverlayCount, PeerStatusItem, TrafficItem
 from app.services.wg_service import get_peer_statuses
 
 
@@ -25,6 +25,7 @@ def get_stats(db: Session) -> DashboardStats:
 
     enabled = [p for p in peers if p.is_enabled]
     return DashboardStats(
+        overlays=_overlay_counts(db, enabled),
         total_peers=len(enabled),
         online_peers=online,
         offline_peers=len(enabled) - online,
@@ -33,6 +34,22 @@ def get_stats(db: Session) -> DashboardStats:
         roadwarrior_count=sum(1 for p in enabled if p.peer_type == "roadwarrior"),
         branch_office_count=sum(1 for p in enabled if p.peer_type == "branch_office"),
     )
+
+
+def _overlay_counts(db: Session, enabled: list[Peer]) -> list[OverlayCount]:
+    from app.config import settings
+    from app.models.overlay import Overlay
+
+    overlays = db.query(Overlay).order_by(Overlay.id).all()
+    if not overlays:
+        return []
+    counts: dict[int | None, int] = {}
+    for p in enabled:
+        counts[p.overlay_id] = counts.get(p.overlay_id, 0) + 1
+    out = [OverlayCount(overlay_id=None, name="default", interface_name=settings.wg_interface, peers=counts.get(None, 0))]
+    out += [OverlayCount(overlay_id=o.id, name=o.name, interface_name=o.interface_name, peers=counts.get(o.id, 0))
+            for o in overlays]
+    return out
 
 
 def get_peers_status(db: Session) -> list[PeerStatusItem]:

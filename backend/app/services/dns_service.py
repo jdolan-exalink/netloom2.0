@@ -58,7 +58,10 @@ def build_zone(db: Session) -> Zone:
     names: dict[str, list[str]] = {}
     if cfg:
         names[f"hub.{domain}"] = [hub_ip(cfg)]
-    peers = db.query(Peer).filter(Peer.is_enabled == True, Peer.revoked_at.is_(None), Peer.peer_type != "server").all()  # noqa: E712
+    # Only the default overlay: the hub DNS listens on its address, and names of
+    # extra overlays must not leak to it (see docs/MULTI-NETWORK.md).
+    peers = db.query(Peer).filter(Peer.is_enabled == True, Peer.revoked_at.is_(None), Peer.peer_type != "server",  # noqa: E712
+                                  Peer.overlay_id.is_(None)).all()
     for p in sorted(peers, key=lambda p: p.id):
         fqdn = f"{slug(p.name)}.{domain}"
         names.setdefault(fqdn, [str(ipaddress.ip_interface(p.assigned_ip).ip)])  # first one wins on a clash

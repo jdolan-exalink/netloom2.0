@@ -25,7 +25,7 @@ const r = (path: string, key: string): NavRoute => ({ path, labelKey: `nav.sub.$
 export const NAV_SECTIONS: NavSection[] = [
   { id: "map", labelKey: "nav.map", icon: Network, routes: [r("/", "dashboard")] },
   { id: "devices", labelKey: "nav.devices", icon: Laptop, routes: [r("/peers", "peers")] },
-  { id: "sites", labelKey: "nav.sites", icon: Building2, routes: [r("/networks", "networks"), r("/routes", "routes"), r("/gateways", "gateways"), r("/sync", "sync")] },
+  { id: "sites", labelKey: "nav.sites", icon: Building2, routes: [r("/networks", "networks"), r("/overlays", "overlays"), r("/routes", "routes"), r("/gateways", "gateways"), r("/sync", "sync")] },
   { id: "people", labelKey: "nav.people", icon: Users, routes: [r("/users", "users"), r("/groups", "groups")] },
   { id: "access", labelKey: "nav.access", icon: ShieldCheck, routes: [r("/access", "access"), r("/policies", "policies"), r("/ip-groups", "ipGroups")] },
   { id: "activity", labelKey: "nav.activity", icon: Activity, routes: [r("/logs", "logs")] },

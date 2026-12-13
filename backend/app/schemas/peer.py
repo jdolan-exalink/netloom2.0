@@ -15,6 +15,8 @@ class RoadWarriorCreate(BaseModel):
     dns: str | None = None
     group_ids: list[int] = []
     persistent_keepalive: int = 25
+    # Extra VPN network (overlay) to join; None: the default network (wg0).
+    overlay_id: int | None = None
     # Optional local login account for a normal (non-AD) user. Existing usernames are linked.
     username: str | None = Field(None, min_length=3, max_length=50, pattern=r"^[a-zA-Z0-9_-]+$")
     password: str | None = Field(None, min_length=8, max_length=128)
@@ -28,6 +30,7 @@ class BranchOfficeCreate(BaseModel):
     dns: str | None = None
     group_ids: list[int] = []
     persistent_keepalive: int = 25
+    overlay_id: int | None = None
 
     @field_validator("remote_subnets")
     @classmethod
@@ -47,6 +50,8 @@ class PeerUpdate(BaseModel):
     persistent_keepalive: int | None = None
     tunnel_mode: Literal["full", "split"] | None = None
     remote_subnets: list[str] | None = None
+    # Move to another VPN network (null: the default one). Re-addresses the device.
+    overlay_id: int | None = None
     # Link (or create) the local login account that owns this device.
     username: str | None = Field(None, min_length=3, max_length=50, pattern=r"^[a-zA-Z0-9_-]+$")
     password: str | None = Field(None, min_length=8, max_length=128)
@@ -94,6 +99,8 @@ class PeerResponse(BaseModel):
     key_rotated_at: datetime | None = None
     assigned_ip: str
     network_id: int | None
+    overlay_id: int | None = None
+    overlay_name: str | None = None
     tunnel_mode: str
     remote_subnets: list[str]
     dns: str | None
@@ -147,6 +154,8 @@ class PeerResponse(BaseModel):
             key_rotated_at=getattr(peer, "key_rotated_at", None),
             assigned_ip=peer.assigned_ip,
             network_id=peer.network_id,
+            overlay_id=getattr(peer, "overlay_id", None),
+            overlay_name=peer.overlay.name if getattr(peer, "overlay", None) is not None else None,
             tunnel_mode=peer.tunnel_mode,
             remote_subnets=remote,
             dns=peer.dns,

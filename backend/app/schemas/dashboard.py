@@ -1,6 +1,15 @@
 from pydantic import BaseModel
 
 
+class OverlayCount(BaseModel):
+    """Enabled peers in one VPN overlay (only listed when extra overlays exist)."""
+
+    overlay_id: int | None
+    name: str
+    interface_name: str
+    peers: int
+
+
 class DashboardStats(BaseModel):
     total_peers: int
     online_peers: int
@@ -9,6 +18,8 @@ class DashboardStats(BaseModel):
     total_tx_bytes: int
     roadwarrior_count: int
     branch_office_count: int
+
+    overlays: list[OverlayCount] = []
 
 
 class PeerStatusItem(BaseModel):
