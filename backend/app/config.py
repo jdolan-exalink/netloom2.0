@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     wg_config_path: str = "/etc/wireguard"
     wg_interface: str = "wg0"
     wg_default_keepalive: int = 25
+    # wg-quick PostUp/PostDown run as root, so they are set only on the host,
+    # never through the API (they used to be editable in server_config).
+    wg_post_up: str = ""
+    wg_post_down: str = ""
 
     # Sync
     config_sync_interval: int = 60

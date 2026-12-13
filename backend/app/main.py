@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
 from app.database import Base, SessionLocal, engine
+from app.services import config_service
 from app.middleware.csrf import CSRFMiddleware
 from app.middleware.rate_limit import RateLimitMiddleware
 from app.routers.topology import router as topology_router
@@ -55,6 +56,7 @@ async def lifespan(app: FastAPI):
     try:
         create_admin_user(db)
         create_server_config(db)
+        config_service.warn_about_database_hooks(db)
     finally:
         db.close()
 
