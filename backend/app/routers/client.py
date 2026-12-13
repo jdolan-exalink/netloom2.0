@@ -662,28 +662,56 @@ def get_client_settings(
     return {"client_retry_enabled": cfg.client_retry_enabled, **nat}
 
 
-def agent_script_path():
-    """The Linux agent ships next to the backend: /app/agent in the image, ../agent in the repo."""
+def _agent_dir():
+    """The agent ships next to the backend: /app/agent in the image, ../agent in the repo."""
     from pathlib import Path
 
     here = Path(__file__).resolve()
     for base in (here.parents[2], here.parents[3]):
-        p = base / "agent" / "netloom_mesh_agent.py"
-        if p.is_file():
-            return p
+        if (base / "agent" / "netloom_mesh_agent.py").is_file():
+            return base / "agent"
     return None
 
 
-@router.get("/agent/linux", response_class=Response)
-def download_linux_agent():
-    """The reference Linux agent (Python, standard library only). Public: it holds no secrets."""
+def agent_script_path():
+    d = _agent_dir()
+    return d / "netloom_mesh_agent.py" if d else None
+
+
+AGENT_PLATFORMS = ("linux", "windows", "macos")
+INSTALLERS = {"windows": ("install-windows.ps1", "text/plain; charset=utf-8"),
+              "macos": ("install-macos.sh", "text/x-shellscript; charset=utf-8")}
+
+
+@router.get("/agent/install/{platform}", response_class=Response)
+def download_agent_installer(platform: str):
+    """Installer for Windows (PowerShell, Scheduled Task) or macOS (bash, launchd). Public: the
+    enrollment key and pins are passed as arguments by the command the dashboard shows."""
+    if platform not in INSTALLERS:
+        raise HTTPException(status_code=404, detail="No installer for this platform")
+    name, media = INSTALLERS[platform]
+    d = _agent_dir()
+    path = d / "install" / name if d else None
+    if path is None or not path.is_file():
+        raise HTTPException(status_code=404, detail="Installer not bundled with this server")
+    return Response(content=path.read_bytes(), media_type=media,
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@router.get("/agent/{platform}", response_class=Response)
+def download_agent(platform: str):
+    """The reference agent (Python, standard library only) — the same file for every platform:
+    full on Linux, hub only on Windows/macOS. Public: it holds no secrets."""
+    if platform not in AGENT_PLATFORMS:
+        raise HTTPException(status_code=404, detail="Unknown platform")
     path = agent_script_path()
     if path is None:
         raise HTTPException(status_code=404, detail="Agent not bundled with this server")
+    filename = "netloom-agent" if platform == "linux" else "netloom-agent.py"
     return Response(
         content=path.read_bytes(),
         media_type="text/x-python",
-        headers={"Content-Disposition": 'attachment; filename="netloom-agent"'},
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 

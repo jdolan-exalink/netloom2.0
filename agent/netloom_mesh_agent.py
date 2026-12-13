@@ -1,17 +1,25 @@
 #!/usr/bin/env python3
-"""NetLoom mesh agent — reference implementation for Linux (MVP).
+r"""NetLoom agent — reference implementation (Linux full, Windows/macOS hub only).
 
 Connects the device to the NetLoom hub and, when the server enables mesh, sets up direct
 WireGuard links to the devices it is allowed to reach. If a direct link gets no handshake,
 it is removed and traffic keeps going through the hub. Contract: docs/superpowers/specs/
 2026-12-01-mesh-design.md. Needs root, `wg` and `ip`. Standard library only.
 
+Windows and macOS run in "hub only" mode (no mesh, relay, local firewall or exit node): the
+agent renders a wg-quick style netloom.conf and drives the official WireGuard for Windows
+(`wireguard.exe /installtunnelservice`) or Homebrew's wireguard-tools (`wg-quick up`).
+There the settings below can also live in agent.env inside the state folder
+(%ProgramData%\NetLoom on Windows, /Library/Application Support/NetLoom on macOS).
+See docs/AGENTS.md.
+
 Environment:
   NETLOOM_URL         https://server:7772              (client API)
   NETLOOM_USER / NETLOOM_PASSWORD                       device owner's credentials, or
   NETLOOM_ENROLL_KEY  enrollment key (nlek_...) for unattended machines: used once to join,
                       then the session lives in NETLOOM_STATE and renews itself.
-  NETLOOM_STATE       session file (default /var/lib/netloom/agent.json, mode 0600)
+  NETLOOM_STATE       session file (default /var/lib/netloom/agent.json, mode 0600; Windows
+                      %ProgramData%\NetLoom\agent.json; macOS /Library/Application Support/NetLoom/agent.json)
   NETLOOM_KEY_FILE    WireGuard private key generated here (default: private.key next to NETLOOM_STATE,
                       mode 0600). Only the public key is sent; the server never sees the private one.
   NETLOOM_KEY_ROTATE_DAYS  rotate that key every N days (default 30, 0 = never)
@@ -24,11 +32,17 @@ Environment:
   NETLOOM_RELAY=0     never tunnel WireGuard over TLS, even when UDP to the hub is blocked
   NETLOOM_LOCAL_FIREWALL=0  do not filter inbound mesh traffic with nftables (then the server
                       only offers direct links that are open on every port in both directions)
+  NETLOOM_LOG         also append the log to this file (the Windows installer sets it)
+  NETLOOM_WG_DIR      Windows: folder of wireguard.exe / wg.exe (default C:\Program Files\WireGuard)
+  NETLOOM_WG_CONF_DIR macOS: where netloom.conf goes (default /opt/homebrew/etc/wireguard on Apple
+                      Silicon, /usr/local/etc/wireguard on Intel)
 """
 from __future__ import annotations
 
 import hashlib
 import ipaddress
+import ntpath
+import re
 import shutil
 import http.client
 import json
@@ -44,12 +58,62 @@ import sys
 import time
 import urllib.parse
 
+def platform_name(plat: str | None = None) -> str:
+    """linux (full agent), windows or macos (hub only)."""
+    plat = plat if plat is not None else sys.platform
+    if plat.startswith("win"):
+        return "windows"
+    if plat == "darwin":
+        return "macos"
+    return "linux"
+
+
+def state_dir(name: str | None = None, env=None) -> str:
+    """Where the session, key and (Windows/macOS) agent.env live."""
+    name = name or platform_name()
+    env = os.environ if env is None else env
+    if name == "windows":
+        return ntpath.join(env.get("ProgramData") or r"C:\ProgramData", "NetLoom")
+    if name == "macos":
+        return "/Library/Application Support/NetLoom"
+    return "/var/lib/netloom"
+
+
+def _state_join(name: str, *parts: str) -> str:
+    return (ntpath.join if name == "windows" else os.path.join)(state_dir(name), *parts)
+
+
+ENV_LINE = re.compile(r"^(NETLOOM_[A-Z0-9_]+)=(.*)$")
+
+
+def load_env_file(path: str, environ=None) -> int:
+    """KEY=VALUE lines (NETLOOM_* only) for services that have no EnvironmentFile (Windows task,
+    launchd). Variables already set win. Returns how many were taken."""
+    environ = os.environ if environ is None else environ
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return 0
+    n = 0
+    for line in lines:
+        m = ENV_LINE.match(line.strip())
+        if m and m.group(1) not in environ:
+            environ[m.group(1)] = m.group(2).strip().strip('"').strip("'")
+            n += 1
+    return n
+
+
+PLATFORM = platform_name()
+if PLATFORM != "linux":  # Linux services get their variables from systemd's EnvironmentFile
+    load_env_file(os.environ.get("NETLOOM_ENV_FILE") or _state_join(PLATFORM, "agent.env"))
+
 BASE = os.environ.get("NETLOOM_URL", "").rstrip("/")
 URL = BASE + "/api/v1/client"
 IFACE = os.environ.get("NETLOOM_IFACE", "wg-netloom")
 PORT = int(os.environ.get("NETLOOM_LISTEN_PORT", "51821"))
 TICK = 10
-STATE_PATH = os.environ.get("NETLOOM_STATE", "/var/lib/netloom/agent.json")
+STATE_PATH = os.environ.get("NETLOOM_STATE", _state_join(PLATFORM, "agent.json"))
 KEY_PATH = os.environ.get("NETLOOM_KEY_FILE", os.path.join(os.path.dirname(STATE_PATH) or ".", "private.key"))
 ROTATE_DAYS = float(os.environ.get("NETLOOM_KEY_ROTATE_DAYS", "30"))
 DIRECT_TIMEOUT = 20      # seconds without handshake before trying the next endpoint
@@ -58,14 +122,24 @@ HANDSHAKE_FRESH = 180
 FWMARK = 51820           # full tunnel: the hub tunnel's own packets carry this mark
 FULL_TABLE = 51820       # routing table holding the default route through the tunnel
 DEFAULTS = {"0.0.0.0/0", "::/0"}
-VERSION = "0.3"
+VERSION = "0.4"
 RELAY_AFTER = 60         # seconds without a hub handshake before switching to the TLS relay
 RELAY_LOCAL = ("127.0.0.1", 51829)
 NAT_EVERY = 600          # seconds between STUN checks
 
 
 def log(msg: str) -> None:
-    print(time.strftime("%H:%M:%S"), msg, flush=True)
+    line = f"{time.strftime('%H:%M:%S')} {msg}"
+    print(line, flush=True)
+    path = os.environ.get("NETLOOM_LOG")  # Windows: a Scheduled Task has nowhere to show stdout
+    if path:
+        try:
+            if os.path.exists(path) and os.path.getsize(path) > 5_000_000:
+                os.replace(path, path + ".1")
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(time.strftime("%Y-%m-%d ") + line + "\n")
+        except OSError:
+            pass
 
 
 def sh(*args: str, input: str | None = None, check: bool = True) -> str:
@@ -73,6 +147,13 @@ def sh(*args: str, input: str | None = None, check: bool = True) -> str:
     if check and r.returncode != 0:
         raise RuntimeError(f"{' '.join(args)}: {r.stderr.strip()}")
     return r.stdout
+
+
+UA_OS = {"linux": "Linux", "windows": "Windows", "macos": "macOS"}
+
+
+def hostname() -> str:
+    return os.uname().nodename if hasattr(os, "uname") else socket.gethostname()
 
 
 class ApiError(Exception):
@@ -264,7 +345,7 @@ class Api:
     def call(self, method: str, path: str, body: dict | None = None, auth: bool = True):
         conn = self._connect()
         try:
-            headers = {"Content-Type": "application/json", "User-Agent": f"NetLoomMeshAgent/{VERSION} (Linux)"}
+            headers = {"Content-Type": "application/json", "User-Agent": f"NetLoomMeshAgent/{VERSION} ({UA_OS[PLATFORM]})"}
             if auth and self.token:
                 headers["Authorization"] = f"Bearer {self.token}"
             data = json.dumps(body) if body is not None else None
@@ -315,14 +396,14 @@ class Api:
                 self.refresh_token = ""
         if "NETLOOM_USER" in os.environ:
             self._take(self.call("POST", "/login", self._with_key({
-                "username": os.environ["NETLOOM_USER"], "password": os.environ["NETLOOM_PASSWORD"], "os": "linux",
+                "username": os.environ["NETLOOM_USER"], "password": os.environ["NETLOOM_PASSWORD"], "os": PLATFORM,
             }), auth=False))
             return
         key = os.environ.get("NETLOOM_ENROLL_KEY", "")
         if not key:
             raise ApiError(401, "session expired and no NETLOOM_USER or NETLOOM_ENROLL_KEY to start a new one")
         self._take(self.call("POST", "/enroll", self._with_key(
-            {"key": key, "hostname": os.uname().nodename, "os": "linux"}), auth=False))
+            {"key": key, "hostname": hostname(), "os": PLATFORM}), auth=False))
 
     def _with_key(self, body: dict) -> dict:
         if self.public_key:
@@ -677,8 +758,9 @@ class Mesh:
 class KeyStore:
     """The device's WireGuard key pair. The private half never leaves this file."""
 
-    def __init__(self, path: str = KEY_PATH) -> None:
+    def __init__(self, path: str = KEY_PATH, wg: str = "wg") -> None:
         self.path = path
+        self.wg = wg  # wg.exe's full path on Windows, Homebrew's wg on macOS
         self.private = ""
         self.public = ""
 
@@ -688,10 +770,9 @@ class KeyStore:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(private + "\n")
 
-    @staticmethod
-    def generate() -> tuple[str, str]:
-        private = sh("wg", "genkey").strip()
-        return private, sh("wg", "pubkey", input=private).strip()
+    def generate(self) -> tuple[str, str]:
+        private = sh(self.wg, "genkey").strip()
+        return private, sh(self.wg, "pubkey", input=private).strip()
 
     def load_or_create(self) -> None:
         try:
@@ -700,7 +781,7 @@ class KeyStore:
         except OSError:
             self.private = ""
         if self.private:
-            self.public = sh("wg", "pubkey", input=self.private).strip()
+            self.public = sh(self.wg, "pubkey", input=self.private).strip()
             return
         self.private, self.public = self.generate()
         self._write(self.path, self.private)
@@ -730,10 +811,229 @@ class KeyStore:
         return True
 
 
+# ── Platforms ───────────────────────────────────────────────────────────────────
+# Linux drives the kernel directly (ip, wg, nft) and supports everything. Windows and macOS
+# are "hub only": one tunnel to the hub through the official WireGuard tooling, no mesh,
+# relay, local firewall or exit node.
+
+class LinuxPlatform:
+    name = "linux"
+    hub_only = False
+    wg = "wg"
+
+    # Looked up at call time so the module-level functions stay the single source of truth.
+    def apply_config(self, old: dict | None, new: dict) -> None:
+        apply_config(old, new)
+
+    def handshakes(self) -> dict[str, int]:
+        return handshakes()
+
+    def set_dns(self, cfg: dict) -> None:
+        set_dns(cfg)
+
+    def teardown(self) -> None:
+        teardown()
+
+
+B64_KEY = re.compile(r"^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw480]=$")
+HOST = re.compile(r"^[A-Za-z0-9.\-]{1,253}$|^\[?[0-9A-Fa-f:.]+\]?$")
+TUNNEL = "netloom"
+
+
+def _key(value: str, what: str) -> str:
+    if not isinstance(value, str) or not B64_KEY.match(value):
+        raise ValueError(f"invalid {what}")
+    return value
+
+
+def render_wg_conf(cfg: dict) -> str:
+    """wg-quick style config for the hub tunnel. Every value from the server is validated, so
+    nothing can add a line (PostUp = ... would run as SYSTEM/root)."""
+    peer, srv, iface = cfg["peer"], cfg["server"], cfg.get("interface") or {}
+    address = str(ipaddress.ip_interface(peer["address"]))
+    allowed = [str(ipaddress.ip_network(c, strict=False)) for c in iface.get("allowed_ips") or []]
+    host = str(srv["endpoint"])
+    if not HOST.match(host):
+        raise ValueError("invalid hub endpoint")
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    port = int(srv["listen_port"])
+    if not 1 <= port <= 65535:
+        raise ValueError("invalid hub port")
+    dns = [d.strip() for d in (iface.get("dns") or "").split(",")]
+    dns = [d for d in dns if d and _is_ip(d)]
+    lines = [
+        "[Interface]",
+        f"PrivateKey = {_key(peer['private_key'], 'private key')}",
+        f"Address = {address}",
+    ]
+    if dns:
+        lines.append(f"DNS = {', '.join(dns)}")
+    lines += [
+        "",
+        "[Peer]",
+        f"PublicKey = {_key(srv['public_key'], 'hub public key')}",
+        f"Endpoint = {host}:{port}",
+        f"AllowedIPs = {', '.join(allowed)}",
+        "PersistentKeepalive = 25",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def parse_handshakes(out: str) -> dict[str, int]:
+    hs = {}
+    for line in out.splitlines():
+        k, _, t = line.partition("\t")
+        if k:
+            try:
+                hs[k] = int(t or 0)
+            except ValueError:
+                continue
+    return hs
+
+
+class HubOnlyPlatform:
+    """Shared by Windows and macOS: render netloom.conf, (re)start the tunnel when it changes."""
+    name = "hub-only"
+    hub_only = True
+    conf_path = ""
+    wg = "wg"
+
+    def __init__(self, run=None, sleep=time.sleep) -> None:
+        self._run = run
+        self.sleep = sleep
+        self.applied = ""
+
+    def run(self, *args: str, input: str | None = None, check: bool = True) -> str:
+        return (self._run or sh)(*args, input=input, check=check)
+
+    def write_conf(self, text: str) -> None:
+        folder = os.path.dirname(self.conf_path) if self.name != "windows" else ntpath.dirname(self.conf_path)
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        tmp = self.conf_path + ".tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        os.replace(tmp, self.conf_path)
+        self.restrict(self.conf_path)
+
+    def restrict(self, path: str) -> None:
+        pass
+
+    def remove_conf(self) -> None:
+        try:
+            os.unlink(self.conf_path)
+        except OSError:
+            pass
+
+    def apply_config(self, old: dict | None, new: dict) -> None:
+        text = render_wg_conf(new)
+        if old is not None and text == self.applied:
+            return
+        self.write_conf(text)
+        self.restart(first=old is None)
+        self.applied = text
+        log(f"hub tunnel up: {new['peer']['address']} via {new['server']['endpoint']}:{new['server']['listen_port']}")
+
+    def restart(self, first: bool) -> None:
+        raise NotImplementedError
+
+    def set_dns(self, cfg: dict) -> None:
+        pass  # DNS goes in netloom.conf
+
+    def iface(self) -> str | None:
+        return TUNNEL
+
+    def handshakes(self) -> dict[str, int]:
+        name = self.iface()
+        if not name:
+            return {}
+        try:
+            return parse_handshakes(self.run(self.wg, "show", name, "latest-handshakes"))
+        except RuntimeError:
+            return {}
+
+
+class WindowsPlatform(HubOnlyPlatform):
+    """Official WireGuard for Windows: the tunnel is a service named WireGuardTunnel$netloom."""
+    name = "windows"
+
+    def __init__(self, env=None, run=None, sleep=time.sleep) -> None:
+        super().__init__(run, sleep)
+        env = os.environ if env is None else env
+        wg_dir = env.get("NETLOOM_WG_DIR") or ntpath.join(env.get("ProgramFiles") or r"C:\Program Files", "WireGuard")
+        self.wireguard = ntpath.join(wg_dir, "wireguard.exe")
+        self.wg = ntpath.join(wg_dir, "wg.exe")
+        self.conf_path = ntpath.join(state_dir("windows", env), f"{TUNNEL}.conf")
+
+    def restrict(self, path: str) -> None:
+        # Only SYSTEM (S-1-5-18) and Administrators (S-1-5-32-544): the file holds the private key.
+        self.run("icacls", path, "/inheritance:r", "/grant:r", "*S-1-5-18:F", "*S-1-5-32-544:F", check=False)
+
+    def restart(self, first: bool) -> None:
+        """Uninstall + install: routes and DNS are only set when the tunnel service starts."""
+        self.run(self.wireguard, "/uninstalltunnelservice", TUNNEL, check=False)
+        for attempt in range(5):
+            try:
+                self.run(self.wireguard, "/installtunnelservice", self.conf_path)
+                return
+            except RuntimeError as e:  # the old service may still be marked for deletion
+                if attempt == 4:
+                    raise
+                log(f"installing the tunnel service failed ({e}), retrying")
+                self.sleep(2)
+
+    def teardown(self) -> None:
+        self.run(self.wireguard, "/uninstalltunnelservice", TUNNEL, check=False)
+        self.remove_conf()
+        self.applied = ""
+
+
+class MacPlatform(HubOnlyPlatform):
+    """Homebrew's wireguard-tools: wg-quick up/down on a utun interface."""
+    name = "macos"
+    NAME_FILE = f"/var/run/wireguard/{TUNNEL}.name"
+
+    def __init__(self, env=None, run=None, sleep=time.sleep, isdir=os.path.isdir, which=shutil.which) -> None:
+        super().__init__(run, sleep)
+        env = os.environ if env is None else env
+        prefix = "/opt/homebrew" if isdir("/opt/homebrew") else "/usr/local"  # Apple Silicon vs Intel
+        conf_dir = env.get("NETLOOM_WG_CONF_DIR") or f"{prefix}/etc/wireguard"
+        self.conf_path = f"{conf_dir}/{TUNNEL}.conf"
+        self.wg = which("wg") or f"{prefix}/bin/wg"
+        self.wg_quick = which("wg-quick") or f"{prefix}/bin/wg-quick"
+
+    def restart(self, first: bool) -> None:
+        self.run(self.wg_quick, "down", self.conf_path, check=False)
+        self.run(self.wg_quick, "up", self.conf_path)
+
+    def iface(self) -> str | None:
+        try:
+            with open(self.NAME_FILE, encoding="utf-8") as f:
+                name = f.read().strip()
+        except OSError:
+            return None
+        return name if re.fullmatch(r"utun\d+", name) else None
+
+    def teardown(self) -> None:
+        self.run(self.wg_quick, "down", self.conf_path, check=False)
+        self.applied = ""
+
+
+def current_platform(name: str | None = None):
+    name = name or platform_name()
+    if name == "windows":
+        return WindowsPlatform()
+    if name == "macos":
+        return MacPlatform()
+    return LinuxPlatform()
+
+
 class Agent:
-    def __init__(self, api: Api, keys: "KeyStore | None" = None) -> None:
+    def __init__(self, api: Api, keys: "KeyStore | None" = None, platform=None) -> None:
         self.api = api
         self.keys = keys
+        self.platform = platform or current_platform()
         self.cfg: dict | None = None
         self.mesh = Mesh()
         self.firewall = LocalFirewall()
@@ -760,10 +1060,15 @@ class Agent:
         if self.cfg is None or hub_signature(self.cfg) != hub_signature(new):
             self.close_relay()  # a fresh interface points at the real hub endpoint again
             self.hub_since = time.time()
-        apply_config(self.cfg, new)
+        self.platform.apply_config(self.cfg, new)
         self.cfg = new
-        self.exit.set(bool((new.get("metadata") or {}).get("exit_node")))
-        set_dns(new)
+        exit_node = bool((new.get("metadata") or {}).get("exit_node"))
+        if self.platform.hub_only:
+            if exit_node:
+                log(f"exit node is not supported on {self.platform.name}; ignoring it")
+        else:
+            self.exit.set(exit_node)
+        self.platform.set_dns(new)
         log(f"config revision {new['revision']} applied")
 
     def maybe_rotate(self, now: float | None = None) -> None:
@@ -826,6 +1131,9 @@ class Agent:
         self.maybe_rotate()
         self.sync_config()
         assert self.cfg is not None
+        if self.platform.hub_only:
+            self.tick_hub_only()
+            return
         self.check_hub_path()
         self.check_nat()
         peer_id = self.cfg["metadata"]["peer_id"]
@@ -845,6 +1153,18 @@ class Agent:
         direct, relayed = self.mesh.reconcile(offered)
         self.api.authed("POST", "/mesh/status", {"peer_id": peer_id, "direct": direct, "relayed": relayed})
 
+    def tick_hub_only(self, now: float | None = None) -> None:
+        """Windows/macOS: report the hub tunnel only. No /mesh calls: a device that never reports
+        candidates is never offered to other devices for direct links."""
+        assert self.cfg is not None
+        now = now if now is not None else time.time()
+        last = self.platform.handshakes().get(self.cfg["server"]["public_key"], 0)
+        body = {"peer_id": self.cfg["metadata"]["peer_id"], "applied_revision": self.cfg["revision"],
+                "tunnel_status": "connected" if last and now - last < HANDSHAKE_FRESH else "connecting"}
+        if last:
+            body["last_handshake"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(last))
+        self.api.authed("POST", "/status", body)
+
     def stop(self, *_args) -> None:
         self.stopping = True
 
@@ -854,11 +1174,14 @@ class Agent:
             self.api.authed("POST", "/disconnect")
         except Exception as e:  # noqa: BLE001 — best effort on the way out
             log(f"disconnect failed: {e}")
+        if self.platform.hub_only:
+            self.platform.teardown()
+            return
         self.mesh.clear()
         self.firewall.teardown()
         self.close_relay()
         self.exit.set(False)
-        teardown()
+        self.platform.teardown()
 
     def run(self, sleep=time.sleep) -> None:
         login_until_ok(self.api, sleep)
@@ -885,12 +1208,14 @@ def main() -> int:
         print(__doc__)
         return 2
     api = Api()
+    platform = current_platform()
     keys = None
     if os.environ.get("NETLOOM_SERVER_KEYS") != "1":
-        keys = KeyStore()
+        keys = KeyStore(wg=platform.wg)
         keys.load_or_create()
         api.public_key = keys.public
-    agent = Agent(api, keys)
+    agent = Agent(api, keys, platform)
+    log(f"NetLoom agent {VERSION} on {platform.name}" + (" (hub only)" if platform.hub_only else ""))
     signal.signal(signal.SIGTERM, agent.stop)
     signal.signal(signal.SIGINT, agent.stop)
     try:

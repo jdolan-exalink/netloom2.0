@@ -32,6 +32,7 @@ export interface InstallInfo {
   client_api_url: string | null;
   cert_sha256: string | null;
   spki_pin: string | null;
+  platforms?: string[];
 }
 
 // The axios client is rooted at /api.
@@ -44,10 +45,40 @@ export const enrollmentApi = {
   installInfo: () => client.get<InstallInfo>(`${BASE}/install-info`),
 };
 
+export type AgentPlatform = "linux" | "windows" | "macos";
+
+// Everything pasted into a shell must match these: no quotes, spaces, `$` or newlines can get in.
+const SAFE = {
+  url: /^https:\/\/([A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(:[0-9]{1,5})?$/,
+  key: /^nlek_[A-Za-z0-9_-]{1,128}$/,
+  cert: /^[0-9A-Fa-f]{64}$/,
+  spki: /^sha256\/\/[A-Za-z0-9+/]+={0,2}$/,
+};
+
+export class UnsafeInstallValue extends Error {}
+
+interface InstallParams {
+  url: string;
+  key: string;
+  cert: string | null;
+  spki: string | null;
+}
+
+/** Values for the install commands, validated: throws UnsafeInstallValue instead of building a command. */
+export function installParams(info: InstallInfo, key: string, fallbackHost: string): InstallParams {
+  const url = info.client_api_url ?? `https://${fallbackHost}:7772`;
+  const p = { url, key, cert: info.cert_sha256 || null, spki: info.spki_pin || null };
+  if (!SAFE.url.test(p.url)) throw new UnsafeInstallValue("url");
+  if (!SAFE.key.test(p.key)) throw new UnsafeInstallValue("key");
+  if (p.cert && !SAFE.cert.test(p.cert)) throw new UnsafeInstallValue("cert_sha256");
+  if (p.spki && !SAFE.spki.test(p.spki)) throw new UnsafeInstallValue("spki_pin");
+  return p;
+}
+
 /** Shell script an admin pastes as root on the Linux machine: installs the agent as a systemd service. */
 export function installScript(info: InstallInfo, key: string, fallbackHost: string): string {
-  const url = info.client_api_url ?? `https://${fallbackHost}:7772`;
-  const pin = info.spki_pin ? `--pinnedpubkey '${info.spki_pin}' -k` : "";
+  const { url, cert, spki } = installParams(info, key, fallbackHost);
+  const pin = spki ? `--pinnedpubkey '${spki}' -k` : "";
   return [
     "set -e",
     `curl -fsS ${pin} '${url}/api/v1/client/agent/linux' -o /usr/local/bin/netloom-agent`.replace(/  +/g, " "),
@@ -56,7 +87,7 @@ export function installScript(info: InstallInfo, key: string, fallbackHost: stri
     "umask 077",
     "cat > /etc/netloom/agent.env <<'EOF'",
     `NETLOOM_URL=${url}`,
-    ...(info.cert_sha256 ? [`NETLOOM_CERT_SHA256=${info.cert_sha256}`] : []),
+    ...(cert ? [`NETLOOM_CERT_SHA256=${cert}`] : []),
     `NETLOOM_ENROLL_KEY=${key}`,
     "EOF",
     "cat > /etc/systemd/system/netloom-agent.service <<'EOF'",
@@ -75,4 +106,37 @@ export function installScript(info: InstallInfo, key: string, fallbackHost: stri
     "systemctl daemon-reload",
     "systemctl enable --now netloom-agent",
   ].join("\n");
+}
+
+/** Windows PowerShell (5.1, as Administrator): checks the certificate fingerprint, then runs the installer. */
+export function windowsCommand(info: InstallInfo, key: string, fallbackHost: string): string {
+  const { url, cert } = installParams(info, key, fallbackHost);
+  return [
+    "[Net.ServicePointManager]::SecurityProtocol = 'Tls12'",
+    ...(cert
+      ? [
+          "[Net.ServicePointManager]::ServerCertificateValidationCallback = { param($s, $c) " +
+            "(-join ([Security.Cryptography.SHA256]::Create().ComputeHash($c.GetRawCertData()) | ForEach-Object { $_.ToString('x2') })) " +
+            `-eq '${cert.toLowerCase()}' }`,
+        ]
+      : []),
+    `& ([scriptblock]::Create((irm '${url}/api/v1/client/agent/install/windows'))) -Url '${url}' -EnrollKey '${key}'` +
+      (cert ? ` -CertSha256 '${cert.toLowerCase()}'` : ""),
+  ].join("\n");
+}
+
+/** macOS Terminal: downloads the installer (pinned) and runs it with sudo. */
+export function macosCommand(info: InstallInfo, key: string, fallbackHost: string): string {
+  const { url, cert, spki } = installParams(info, key, fallbackHost);
+  const pin = spki ? ` --pinnedpubkey '${spki}' -k` : "";
+  const args = [`--url '${url}'`, `--enroll-key '${key}'`];
+  if (cert) args.push(`--cert-sha256 '${cert}'`);
+  if (spki) args.push(`--spki-pin '${spki}'`);
+  return `curl -fsS${pin} '${url}/api/v1/client/agent/install/macos' | sudo bash -s -- ${args.join(" ")}`;
+}
+
+export function installCommand(platform: AgentPlatform, info: InstallInfo, key: string, fallbackHost: string): string {
+  if (platform === "windows") return windowsCommand(info, key, fallbackHost);
+  if (platform === "macos") return macosCommand(info, key, fallbackHost);
+  return installScript(info, key, fallbackHost);
 }
