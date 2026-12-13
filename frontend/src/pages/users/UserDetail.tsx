@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Globe, KeyRound, Plus, ShieldCheck, Trash2, UserCheck, UserX, X } from "lucide-react";
+import { Globe, KeyRound, Plus, ShieldCheck, ShieldOff, Trash2, UserCheck, UserX, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
@@ -9,11 +9,14 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usersApi, type UserDetail } from "@/api/users";
+import { useAuth } from "@/contexts/AuthContext";
+import { ROLES, roleOf } from "@/lib/roles";
 import { cn } from "@/lib/utils";
+import type { Role } from "@/types/auth";
 import { formatDate } from "./format";
 
 export type UserDetailTab = "resumen" | "cuenta" | "accesos";
-export type UserDetailAction = "reset" | "toggle" | "groups" | "assignNetwork";
+export type UserDetailAction = "reset" | "toggle" | "groups" | "assignNetwork" | "resetMfa";
 
 interface Props {
   user: UserDetail;
@@ -48,6 +51,9 @@ export function UserPanel({ user, tab, onTabChange, onAction, embedded }: Props)
   const qc = useQueryClient();
   const [email, setEmail] = useState(user.email ?? "");
   const [isAdmin, setIsAdmin] = useState(user.is_admin);
+  const [role, setRole] = useState<Role>(roleOf(user));
+  // Only a full administrator changes roles or someone else's second factor.
+  const canManage = roleOf(useAuth().user) === "admin";
   const [saveError, setSaveError] = useState("");
   const isRoot = user.username === "admin";
 
@@ -63,7 +69,12 @@ export function UserPanel({ user, tab, onTabChange, onAction, embedded }: Props)
   };
 
   const save = useMutation({
-    mutationFn: () => usersApi.update(user.id, { email: email.trim() || undefined, is_admin: isAdmin }),
+    mutationFn: () =>
+      usersApi.update(user.id, {
+        email: email.trim() || undefined,
+        is_admin: isAdmin,
+        ...(canManage && isAdmin && role !== roleOf(user) ? { role } : {}),
+      }),
     onSuccess: () => {
       setSaveError("");
       refresh();
@@ -113,7 +124,12 @@ export function UserPanel({ user, tab, onTabChange, onAction, embedded }: Props)
             {user.is_admin && (
               <span className="inline-flex items-center gap-1 rounded-full bg-secondary-container px-2.5 py-0.5 text-[11px] font-bold text-on-secondary-container">
                 <ShieldCheck className="size-3" aria-hidden />
-                {t("people.admin")}
+                {roleOf(user) === "admin" ? t("people.admin") : t(`security.roles.${roleOf(user)}`)}
+              </span>
+            )}
+            {user.totp_enabled && (
+              <span className="rounded-full bg-success/15 px-2.5 py-0.5 text-[11px] font-bold text-success">
+                {t("security.users.mfaActive")}
               </span>
             )}
             {user.must_change_password && (
@@ -221,6 +237,34 @@ export function UserPanel({ user, tab, onTabChange, onAction, embedded }: Props)
                   {t("people.detail.adminCheckbox")}
                 </Label>
               </div>
+              {isAdmin && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="user-role" className="text-xs">{t("security.roles.label")}</Label>
+                  {canManage ? (
+                    <select
+                      id="user-role"
+                      value={role}
+                      onChange={(e) => setRole(e.target.value as Role)}
+                      aria-describedby="user-role-help"
+                      className="flex min-h-11 w-full rounded-md border border-outline-variant bg-surface-dim px-3 text-sm text-on-surface focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-primary"
+                    >
+                      {ROLES.map((r) => (
+                        <option key={r} value={r}>{t(`security.roles.${r}`)}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <p className="text-sm font-semibold text-on-surface">{t(`security.roles.${role}`)}</p>
+                  )}
+                  <ul id="user-role-help" className="space-y-0.5 text-xs text-muted-fg">
+                    {ROLES.map((r) => (
+                      <li key={r} className={cn(r === role && "font-semibold text-on-surface")}>
+                        {t(`security.roles.${r}`)}: {t(`security.roles.${r}Hint`)}
+                      </li>
+                    ))}
+                  </ul>
+                  {!canManage && <p className="text-xs text-muted-fg">{t("security.roles.onlyAdmin")}</p>}
+                </div>
+              )}
               {saveError && <p role="alert" className="text-sm text-danger">{saveError}</p>}
               <div className="flex justify-end">
                 <Button
@@ -252,6 +296,12 @@ export function UserPanel({ user, tab, onTabChange, onAction, embedded }: Props)
                 <KeyRound className="mr-2 size-4" aria-hidden />
                 {t("people.detail.resetPassword")}
               </Button>
+              {user.totp_enabled && canManage && (
+                <Button variant="outline" onClick={() => onAction(user, "resetMfa")} className="rounded-full">
+                  <ShieldOff className="mr-2 size-4" aria-hidden />
+                  {t("security.users.resetMfa")}
+                </Button>
+              )}
             </div>
             {isRoot && (
               <p className="mt-2 text-xs text-muted-fg">{t("people.detail.rootCannotDisable")}</p>

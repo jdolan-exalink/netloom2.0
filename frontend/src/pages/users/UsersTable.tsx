@@ -1,5 +1,6 @@
 import { Globe, KeyRound, Pencil, Power, ShieldCheck, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { roleOf } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import type { UserDetail } from "@/api/users";
 import { formatDate } from "./format";
@@ -102,7 +103,7 @@ export function UsersTable({ users, selectedId, onSelect, onAction }: Props) {
                   {user.is_admin ? (
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary-container px-2.5 py-1 text-xs font-bold text-on-secondary-container">
                       <ShieldCheck className="size-3" aria-hidden />
-                      {t("people.admin")}
+                      {roleOf(user) === "admin" ? t("people.admin") : t(`security.roles.${roleOf(user)}`)}
                     </span>
                   ) : (
                     <span className="text-[13px] text-on-surface-variant">{t("people.table.user")}</span>

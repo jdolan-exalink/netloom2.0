@@ -23,6 +23,7 @@
       "systemServer": "Server and network",
       "systemBackup": "Backups and maintenance",
       "systemAd": "Active Directory",
+      "systemSso": "Sign-in",
       "systemDiagnostics": "Diagnostics",
       "access": "Matrix",
       "gateways": "Gateways and DNS",
@@ -44,6 +45,7 @@
       "systemServer": "WireGuard server settings, ports, mesh and theme.",
       "systemBackup": "Backups, WireGuard restart and the welcome wizard.",
       "systemAd": "Active Directory sign-in and group mapping.",
+      "systemSso": "OpenID Connect single sign-on and mandatory two-step verification.",
       "systemDiagnostics": "Speed and latency test to the server.",
       "systemTokens": "Personal tokens for scripts and the netloomctl command line.",
       "dashboard": "",
@@ -60,6 +62,7 @@
     "theme": "Theme",
     "language": "Language",
     "changePassword": "Change password",
+    "security": "Two-step verification",
     "logout": "Log out"
   },
   "theme": {

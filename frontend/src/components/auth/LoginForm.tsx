@@ -1,9 +1,9 @@
-import { CircleUser, Lock, Network } from "lucide-react";
-import { useMemo, useState } from "react";
+import { CircleUser, KeyRound, Lock, LogIn, Network } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/contexts/AuthContext";
@@ -12,6 +12,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { versionApi } from "@/api/version";
+import { authApi, OIDC_START_URL } from "@/api/auth";
+import type { User } from "@/types/auth";
 
 type FormData = { username: string; password: string };
 
@@ -39,6 +41,22 @@ export function LoginForm() {
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
   const lastUser = useMemo(readLastUser, []);
+  const [params] = useSearchParams();
+  const ssoError = params.get("sso_error");
+
+  // Second step: the account has MFA. The password stays in memory only for this retry.
+  const [step, setStep] = useState<"password" | "otp">("password");
+  const creds = useRef<{ username: string; password: string } | null>(null);
+  const [otp, setOtp] = useState("");
+  const [recovery, setRecovery] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+
+  const { data: oidc } = useQuery({
+    queryKey: ["oidc-info"],
+    queryFn: () => authApi.oidcInfo().then((r) => r.data),
+    staleTime: Infinity,
+    retry: false,
+  });
 
   const { data: version } = useQuery({
     queryKey: ["version"],
@@ -60,18 +78,58 @@ export function LoginForm() {
     defaultValues: { username: lastUser, password: "" },
   });
 
+  const signedIn = (username: string, user: User) => {
+    creds.current = null;
+    writeLastUser(username);
+    navigate(
+      user.must_change_password ? "/change-password" : user.mfa_setup_required ? "/mfa-setup" : "/",
+      { replace: true },
+    );
+  };
+
   const onSubmit = async (data: FormData) => {
     setError(null);
+    const username = data.username.trim();
     try {
       // One calm path: the server tries AD first and falls back to local.
-      const user = await login(data.username.trim(), data.password, "auto");
-      writeLastUser(data.username.trim());
-      navigate(user.must_change_password ? "/change-password" : "/", { replace: true });
+      signedIn(username, await login(username, data.password, "auto"));
     } catch (err: any) {
+      if (err?.response?.status === 401 && err?.response?.data?.detail === "mfa_required") {
+        creds.current = { username, password: data.password };
+        setOtp("");
+        setRecovery(false);
+        setStep("otp");
+        return;
+      }
       setError(
         err?.response?.status === 403 ? t("login.notAdmin") : err?.response?.data?.detail ?? t("login.error"),
       );
     }
+  };
+
+  const onVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const code = recovery ? otp.trim() : otp.replace(/\s/g, "");
+    if (!creds.current) return setStep("password");
+    if (!code) return setError(t("security.login.codeRequired"));
+    setError(null);
+    setVerifying(true);
+    try {
+      signedIn(creds.current.username, await login(creds.current.username, creds.current.password, "auto", code));
+    } catch (err: any) {
+      const detail = err?.response?.data?.detail;
+      setError(detail === "mfa_invalid" || detail === "mfa_required" ? t("security.login.invalid") : detail ?? t("login.error"));
+      setOtp("");
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const backToPassword = () => {
+    creds.current = null;
+    setOtp("");
+    setError(null);
+    setStep("password");
   };
 
   return (
@@ -118,6 +176,96 @@ export function LoginForm() {
             </CardTitle>
           </CardHeader>
           <CardContent className="px-0">
+            {ssoError && step === "password" && (
+              <div role="alert" className="mb-6 rounded-md border border-danger/10 bg-danger-container/10 px-4 py-3 text-sm text-danger">
+                {t("security.login.ssoError", { message: ssoError })}
+              </div>
+            )}
+            {step === "otp" ? (
+              <form onSubmit={onVerify} className="space-y-6" aria-labelledby="mfa-step-title">
+                <div className="space-y-1 text-center">
+                  <h2 id="mfa-step-title" className="text-base font-bold text-on-surface">{t("security.login.mfaTitle")}</h2>
+                  <p className="text-sm text-on-surface-variant">
+                    {recovery ? t("security.login.recoveryHint") : t("security.login.mfaHint")}
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  <Label
+                    htmlFor="otp"
+                    className="ml-1 block font-sans text-[10px] tracking-widest text-outline-variant uppercase"
+                  >
+                    {recovery ? t("security.login.recoveryLabel") : t("security.login.codeLabel")}
+                  </Label>
+                  <div className="group relative">
+                    <div className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-outline-variant transition-colors group-focus-within:text-primary">
+                      <KeyRound className="size-5" aria-hidden />
+                    </div>
+                    {recovery ? (
+                      <Input
+                        key="recovery"
+                        id="otp"
+                        autoComplete="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        placeholder="abc123-def456"
+                        value={otp}
+                        onChange={(e) => setOtp(e.target.value)}
+                        autoFocus
+                        className="w-full rounded-lg border border-outline-variant/15 bg-surface-dim py-3.5 pr-4 pl-12 font-mono text-sm text-on-surface placeholder:text-outline-variant focus:border-primary/40 focus:ring-1 focus:ring-primary/40 focus:outline-hidden"
+                      />
+                    ) : (
+                      <Input
+                        key="totp"
+                        id="otp"
+                        autoComplete="one-time-code"
+                        inputMode="numeric"
+                        pattern="[0-9 ]*"
+                        maxLength={7}
+                        placeholder="123456"
+                        value={otp}
+                        onChange={(e) => setOtp(e.target.value)}
+                        autoFocus
+                        className="w-full rounded-lg border border-outline-variant/15 bg-surface-dim py-3.5 pr-4 pl-12 font-mono text-lg tracking-[0.4em] text-on-surface placeholder:text-outline-variant focus:border-primary/40 focus:ring-1 focus:ring-primary/40 focus:outline-hidden"
+                      />
+                    )}
+                  </div>
+                </div>
+
+                {error && (
+                  <div role="alert" className="rounded-md border border-danger/10 bg-danger-container/10 px-4 py-3 text-sm text-danger">
+                    {error}
+                  </div>
+                )}
+
+                <Button
+                  type="submit"
+                  disabled={verifying}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary-container px-6 py-4 font-sans text-sm font-bold tracking-tight text-on-primary-container inner-glow"
+                >
+                  {verifying ? t("security.login.verifying") : t("security.login.verify")}
+                </Button>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={backToPassword}
+                    className="min-h-11 rounded-full px-3 text-sm font-semibold text-on-surface-variant hover:bg-surface-2"
+                  >
+                    {t("security.login.back")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRecovery((v) => !v);
+                      setOtp("");
+                      setError(null);
+                    }}
+                    className="min-h-11 rounded-full px-3 text-sm font-semibold text-primary hover:bg-surface-2"
+                  >
+                    {recovery ? t("security.login.useApp") : t("security.login.useRecovery")}
+                  </button>
+                </div>
+              </form>
+            ) : (
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
               <div className="space-y-2">
                 <Label
@@ -178,6 +326,25 @@ export function LoginForm() {
                 {isSubmitting ? t("login.submitting") : t("login.submit")}
               </Button>
             </form>
+            )}
+
+            {step === "password" && oidc?.enabled && (
+              <div className="mt-6 space-y-4">
+                <div className="flex items-center gap-3 text-[10px] tracking-widest text-outline-variant uppercase">
+                  <span className="h-px flex-1 bg-outline-variant/30" />
+                  {t("security.login.or")}
+                  <span className="h-px flex-1 bg-outline-variant/30" />
+                </div>
+                {/* A real navigation: the provider round-trip is a full-page redirect. */}
+                <a
+                  href={OIDC_START_URL}
+                  className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg border border-outline-variant/40 bg-surface-1 px-6 text-sm font-bold text-on-surface transition-colors hover:bg-surface-2"
+                >
+                  <LogIn className="size-4" aria-hidden />
+                  {t("security.login.sso", { label: oidc.label || "SSO" })}
+                </a>
+              </div>
+            )}
 
             <div className="mt-8 border-t border-outline-variant/10 pt-6 text-center">
               <p className="inline-flex items-center gap-2 rounded-full border border-outline-variant/30 px-3 py-1 font-mono text-[11px] text-muted-fg">

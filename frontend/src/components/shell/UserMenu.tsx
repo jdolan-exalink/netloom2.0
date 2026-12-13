@@ -1,16 +1,20 @@
-import { ChevronDown, KeyRound, LogOut } from "lucide-react";
+import { ChevronDown, KeyRound, LogOut, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import { LanguageToggle } from "@/components/ui/language-toggle";
 import { ThemePicker } from "@/components/ui/theme-picker";
 import { useAuth } from "@/contexts/AuthContext";
+import { MfaDialog } from "@/components/auth/MfaDialog";
+import { roleOf } from "@/lib/roles";
 import { cn } from "@/lib/utils";
+
 export function UserMenu() {
   const { t } = useTranslation();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const [mfaOpen, setMfaOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
@@ -34,6 +38,7 @@ export function UserMenu() {
 
   const name = user?.username?.trim() || t("user.account");
   const initial = name.charAt(0).toUpperCase();
+  const role = roleOf(user);
   const handleLogout = async () => {
     setOpen(false);
     await logout();
@@ -80,7 +85,7 @@ export function UserMenu() {
             <div className="min-w-0">
               <p className="truncate text-sm font-bold text-on-surface">{name}</p>
               <p className="truncate text-xs text-muted-fg">
-                {user?.is_admin ? t("user.admin") : t("user.member")}
+                {!user?.is_admin ? t("user.member") : role === "admin" ? t("user.admin") : t(`security.roles.${role}`)}
               </p>
             </div>
           </div>
@@ -102,6 +107,18 @@ export function UserMenu() {
           </Link>
           <button
             type="button"
+            onClick={() => {
+              setOpen(false);
+              setMfaOpen(true);
+            }}
+            className="flex min-h-10 w-full items-center gap-2 rounded-m3-md px-2 text-left text-sm text-on-surface hover:bg-surface-2"
+          >
+            <ShieldCheck className="size-4 text-muted-fg" aria-hidden />
+            <span className="flex-1">{t("user.security")}</span>
+            {user?.totp_enabled && <span className="size-2 rounded-full bg-success" aria-hidden />}
+          </button>
+          <button
+            type="button"
             onClick={handleLogout}
             className="flex min-h-10 w-full items-center gap-2 rounded-m3-md px-2 text-left text-sm text-danger hover:bg-danger/10"
           >
@@ -110,6 +127,7 @@ export function UserMenu() {
           </button>
         </div>
       )}
+      <MfaDialog open={mfaOpen} onOpenChange={setMfaOpen} />
     </div>
   );
 }

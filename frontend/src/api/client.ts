@@ -1,5 +1,6 @@
 import axios from "axios";
 import { getCookie } from "@/lib/utils";
+import { MFA_SETUP_EVENT } from "@/lib/roles";
 
 const client = axios.create({
   baseURL: "/api",
@@ -31,6 +32,10 @@ client.interceptors.response.use(
       if (!window.location.pathname.startsWith("/login")) {
         window.location.href = "/login";
       }
+    }
+    // The server now requires MFA and this admin has none: the app shows the setup screen.
+    if (err.response?.status === 403 && err.response?.data?.detail === "mfa_setup_required") {
+      window.dispatchEvent(new Event(MFA_SETUP_EVENT));
     }
     return Promise.reject(err);
   }

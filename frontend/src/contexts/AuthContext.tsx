@@ -1,13 +1,17 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { authApi } from "@/api/auth";
-import type { User } from "@/types/auth";
+import type { Role, User } from "@/types/auth";
+import { MFA_SETUP_EVENT, roleOf } from "@/lib/roles";
 
 interface AuthContextValue {
   user: User | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-  login: (username: string, password: string, authMethod?: string) => Promise<User>;
+  /** Dashboard role of the signed-in account (admin / operator / viewer). */
+  role: Role;
+  /** `otp`: the 6-digit code or a recovery code, when the account has MFA. */
+  login: (username: string, password: string, authMethod?: string, otp?: string) => Promise<User>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 }
@@ -47,12 +51,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     refresh().finally(() => setIsLoading(false));
   }, []);
 
-  const login = async (username: string, password: string, authMethod?: string): Promise<User> => {
+  // An API call answered "mfa_setup_required" (the requirement was turned on meanwhile):
+  // reload the account so the app swaps to the setup screen.
+  useEffect(() => {
+    const onRequired = () => void refresh();
+    window.addEventListener(MFA_SETUP_EVENT, onRequired);
+    return () => window.removeEventListener(MFA_SETUP_EVENT, onRequired);
+  }, []);
+
+  const login = async (username: string, password: string, authMethod?: string, otp?: string): Promise<User> => {
     const method = authMethod || getAuthMethodFromCookie();
-    const res = await authApi.login(username, password, method);
+    await authApi.login(username, password, method, otp);
     setAuthMethodCookie(method);
-    setUser(res.data);
-    return res.data;
+    // The login answer is the token pair; the account (role, MFA state…) comes from /me.
+    const me = await authApi.me();
+    setUser(me.data);
+    return me.data;
   };
 
   const logout = async () => {
@@ -67,6 +81,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         isLoading,
         isAuthenticated: user !== null,
+        role: roleOf(user),
         login,
         logout,
         refresh,

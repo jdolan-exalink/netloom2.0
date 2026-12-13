@@ -11,6 +11,9 @@ export interface User {
   is_admin: boolean;
   must_change_password: boolean;
   auth_source: string;
+  /** Dashboard role (only meaningful when is_admin). */
+  role?: "admin" | "operator" | "viewer";
+  totp_enabled?: boolean;
   last_login_at: string | null;
   last_failed_login_at: string | null;
   failed_login_count: number;
@@ -84,6 +87,7 @@ export const usersApi = {
     email?: string;
     is_active?: boolean;
     is_admin?: boolean;
+    role?: "admin" | "operator" | "viewer";
   }) =>
     api.patch<User>(`/v1/users/${id}`, data),
   
