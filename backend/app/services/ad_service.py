@@ -1,3 +1,4 @@
+import logging
 import re
 from typing import Any
 
@@ -8,6 +9,8 @@ from ldap3.core.exceptions import LDAPSocketOpenError, LDAPBindError
 
 from app.config import settings
 from app.models.server_config import ServerConfig
+
+logger = logging.getLogger(__name__)
 
 
 class ADAuthenticationError(Exception):
@@ -26,26 +29,52 @@ class ADNoMembershipError(ADAuthenticationError):
     pass
 
 
-def _encrypt_password(password: str) -> str:
-    """Encrypt password using settings.secret_key."""
+def _legacy_fernet():
+    """Key used before 2.0: the first 32 bytes of the secret, padded with '0' (no KDF)."""
     import base64
     from cryptography.fernet import Fernet
-    key_bytes = settings.secret_key.encode()[:32]
-    key_bytes = key_bytes.ljust(32, b'0')
-    key = base64.urlsafe_b64encode(key_bytes).decode()
-    f = Fernet(key)
-    return f.encrypt(password.encode()).decode()
+    key_bytes = settings.secret_key.encode()[:32].ljust(32, b"0")
+    return Fernet(base64.urlsafe_b64encode(key_bytes))
+
+
+def _encrypt_password(password: str) -> str:
+    from app.utils import secret_box
+    return secret_box.encrypt(password, purpose=secret_box.AD_BIND)
 
 
 def _decrypt_password(encrypted: str) -> str:
-    """Decrypt password using settings.secret_key."""
-    import base64
-    from cryptography.fernet import Fernet
-    key_bytes = settings.secret_key.encode()[:32]
-    key_bytes = key_bytes.ljust(32, b'0')
-    key = base64.urlsafe_b64encode(key_bytes).decode()
-    f = Fernet(key)
-    return f.decrypt(encrypted.encode()).decode()
+    from cryptography.fernet import InvalidToken
+    from app.utils import secret_box
+    try:
+        return secret_box.decrypt(encrypted, purpose=secret_box.AD_BIND)
+    except secret_box.SecretUnavailable:
+        try:
+            return _legacy_fernet().decrypt(encrypted.encode()).decode()
+        except InvalidToken as exc:
+            raise secret_box.SecretUnavailable("No se pudo leer la contraseña de AD guardada") from exc
+
+
+def upgrade_stored_bind_password(db) -> bool:
+    """Re-encrypt an AD bind password stored with the pre-2.0 key. Idempotent."""
+    from cryptography.fernet import InvalidToken
+    from app.utils import secret_box
+
+    cfg = db.query(ServerConfig).first()
+    if not cfg or not cfg.ad_bind_password:
+        return False
+    try:
+        secret_box.decrypt(cfg.ad_bind_password, purpose=secret_box.AD_BIND)
+        return False  # already on the current key
+    except secret_box.SecretUnavailable:
+        pass
+    try:
+        plain = _legacy_fernet().decrypt(cfg.ad_bind_password.encode()).decode()
+    except (InvalidToken, ValueError):
+        logger.warning("Stored AD bind password cannot be read with the current secret; enter it again")
+        return False
+    cfg.ad_bind_password = _encrypt_password(plain)
+    db.commit()
+    return True
 
 
 def get_ad_config(db) -> dict[str, Any] | None:
