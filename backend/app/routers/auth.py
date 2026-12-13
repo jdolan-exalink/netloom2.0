@@ -18,6 +18,7 @@ from app.schemas.auth import (
 from app.schemas.user import TokenResponse
 from app.services.audit_service import log as audit_log
 from app.services.auth_service import (
+    NO_LOCAL_PASSWORD,
     authenticate_user,
     create_access_token,
     create_refresh_token,
@@ -75,7 +76,7 @@ def login(
                 if not user:
                     user = User(
                         username=body.username,
-                        password_hash=hash_password(""),
+                        password_hash=NO_LOCAL_PASSWORD,
                         is_active=True,
                     )
                     db.add(user)

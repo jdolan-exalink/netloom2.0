@@ -41,3 +41,14 @@ def client(db, monkeypatch):
     with TestClient(app, raise_server_exceptions=True) as c:
         yield c
     app.dependency_overrides.clear()
+
+
+@pytest.fixture(autouse=True)
+def reset_login_rate_limit():
+    """The login rate limiter is process-wide; start every test with a clean slate."""
+    from app.middleware import rate_limit
+
+    with rate_limit._lock:
+        rate_limit._attempts.clear()
+        rate_limit._blocked.clear()
+    yield

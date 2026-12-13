@@ -26,6 +26,7 @@ from app.schemas.client import (
 )
 from app.schemas.device import DeviceRegisterRequest, DeviceRegisterResponse
 from app.services.auth_service import (
+    NO_LOCAL_PASSWORD,
     authenticate_user,
     create_access_token,
     create_refresh_token,
@@ -252,7 +253,7 @@ def client_login(
                     from app.services.auth_service import hash_password
                     user = User(
                         username=canonical_username,
-                        password_hash=hash_password(""),
+                        password_hash=NO_LOCAL_PASSWORD,
                         is_active=True,
                     )
                     db.add(user)
