@@ -104,7 +104,7 @@ def test_client_api_mesh_flow(client, db, lab, monkeypatch):
         p.user_id = u.id
     db.commit()
     monkeypatch.setattr(wg_service, "get_peer_statuses", lambda *a, **k: lab["statuses"])
-    h = {"Authorization": f"Bearer {create_access_token(u.id)}"}
+    h = {"Authorization": f"Bearer {create_access_token(u.id, "netloom-client")}"}
 
     r = client.post("/api/v1/client/mesh/candidates", headers=h,
                     json={"peer_id": lab["a"].id, "listen_port": 51821, "local_endpoints": ["10.0.0.5:51821", "nope"]})
@@ -128,7 +128,7 @@ def test_client_api_mesh_rejects_someone_elses_device(client, db, lab):
     u = User(username="intruso", password_hash="x")
     db.add(u)
     db.commit()
-    h = {"Authorization": f"Bearer {create_access_token(u.id)}"}
+    h = {"Authorization": f"Bearer {create_access_token(u.id, "netloom-client")}"}
     assert client.get(f"/api/v1/client/mesh?peer_id={lab['a'].id}", headers=h).status_code == 404
 
 

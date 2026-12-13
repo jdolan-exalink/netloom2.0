@@ -5,6 +5,7 @@ No web dashboard, no admin routes — just the client sync API.
 """
 from fastapi import FastAPI
 
+from app.middleware.rate_limit import RateLimitMiddleware
 from app.routers.client import router as client_router
 
 app = FastAPI(
@@ -15,6 +16,9 @@ app = FastAPI(
     redoc_url=None,
     openapi_url=None,
 )
+
+# Same login brute-force protection as the dashboard app (shared per-IP counters).
+app.add_middleware(RateLimitMiddleware)
 
 # Only include client-facing routes
 app.include_router(client_router)

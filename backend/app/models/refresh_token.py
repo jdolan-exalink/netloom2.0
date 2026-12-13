@@ -23,5 +23,8 @@ class RefreshToken(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     user_agent: Mapped[str | None] = mapped_column(String, nullable=True)
     ip_address: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Which API the session is for: netloom-dashboard or netloom-client.
+    audience: Mapped[str] = mapped_column(String, nullable=False, default="netloom-dashboard",
+                                          server_default="netloom-dashboard")
 
     user: Mapped["User"] = relationship("User", back_populates="refresh_tokens")

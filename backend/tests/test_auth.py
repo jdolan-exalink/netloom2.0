@@ -1,6 +1,7 @@
 import pytest
 from app.models.user import User
 from app.services.auth_service import (
+    DASHBOARD,
     authenticate_user,
     create_admin_user,
     hash_password,
@@ -18,12 +19,12 @@ def test_hash_and_verify():
 
 def test_create_and_verify_token():
     token = create_access_token(42)
-    assert verify_token(token) == 42
+    assert verify_token(token, DASHBOARD) == 42
 
 
 def test_verify_invalid_token():
-    assert verify_token("not-a-jwt") is None
-    assert verify_token("eyJ.invalid.token") is None
+    assert verify_token("not-a-jwt", DASHBOARD) is None
+    assert verify_token("eyJ.invalid.token", DASHBOARD) is None
 
 
 def test_authenticate_user(db):

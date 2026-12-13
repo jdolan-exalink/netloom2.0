@@ -126,7 +126,7 @@ def login(
         key=COOKIE_NAME,
         value=access_token,
         httponly=True,
-        secure=False,  # Set True behind HTTPS in production
+        secure=request.url.scheme == "https",
         samesite="lax",
         max_age=COOKIE_MAX_AGE,
     )
@@ -134,7 +134,7 @@ def login(
         key=REFRESH_COOKIE_NAME,
         value=refresh_token,
         httponly=True,
-        secure=False,
+        secure=request.url.scheme == "https",
         samesite="lax",
         max_age=REFRESH_COOKIE_MAX_AGE,
     )
@@ -144,6 +144,7 @@ def login(
         key=CSRF_COOKIE_NAME,
         value=csrf_token,
         httponly=False,
+        secure=request.url.scheme == "https",
         samesite="lax",
         max_age=COOKIE_MAX_AGE,
     )
@@ -208,7 +209,7 @@ def refresh_token(
         key=COOKIE_NAME,
         value=access_token,
         httponly=True,
-        secure=False,
+        secure=request.url.scheme == "https",
         samesite="lax",
         max_age=COOKIE_MAX_AGE,
     )
@@ -216,7 +217,7 @@ def refresh_token(
         key=REFRESH_COOKIE_NAME,
         value=new_refresh_token,
         httponly=True,
-        secure=False,
+        secure=request.url.scheme == "https",
         samesite="lax",
         max_age=REFRESH_COOKIE_MAX_AGE,
     )
