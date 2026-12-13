@@ -15,7 +15,7 @@ MAX_ATTEMPTS = 10
 WINDOW_SECONDS = 60
 BLOCK_DURATION_SECONDS = 600  # 10 minutes
 
-_RATE_LIMITED_PATHS = {"/api/auth/login", "/api/v1/client/login"}
+_RATE_LIMITED_PATHS = {"/api/auth/login", "/api/v1/client/login", "/api/v1/client/enroll"}
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):

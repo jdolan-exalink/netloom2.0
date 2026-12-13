@@ -381,6 +381,53 @@
       "disableTitle": "¿Deshabilitar {{name}}?",
       "disableBody": "El túnel se corta al instante y el equipo pierde el acceso a la VPN hasta que lo vuelvas a habilitar. No se borra nada.",
       "disableAction": "Deshabilitar"
+    },
+    "addMachine": "Servidor o equipo sin persona",
+    "addMachineHint": "Genera una clave de alta y el comando para instalar el agente en Linux.",
+    "enroll": {
+      "title": "Alta con clave",
+      "intro": "Para servidores y equipos que no son de una persona: el equipo se une solo con la clave y queda con los accesos de los grupos que elijas.",
+      "name": "Nombre de la clave",
+      "namePlaceholder": "servidores-planta",
+      "usage": "Uso",
+      "singleUse": "Un solo uso",
+      "singleUseHint": "Sirve para un equipo. Recomendado.",
+      "reusable": "Reutilizable",
+      "reusableHint": "Varios equipos con la misma clave, por ejemplo para una imagen o un script de despliegue.",
+      "maxUses": "Máximo de equipos",
+      "unlimited": "Sin límite",
+      "expiry": "Vence",
+      "expiryOptions": {
+        "1": "En 1 hora",
+        "24": "En 24 horas",
+        "168": "En 7 días",
+        "720": "En 30 días",
+        "never": "Nunca"
+      },
+      "groups": "Grupos",
+      "groupsHint": "Definen a qué puede acceder el equipo. Sin grupos, recibe el acceso por defecto (grupo «Todos»).",
+      "create": "Generar clave",
+      "onceWarning": "Copiá la clave ahora: no se vuelve a mostrar. Si la perdés, revocala y generá otra.",
+      "keyLabel": "Clave de alta",
+      "scriptLabel": "Instalación en Linux (pegalo como root)",
+      "scriptHint": "Descarga el agente verificando el certificado del servidor, lo instala como servicio systemd y se da de alta. Necesita python3, wg e ip.",
+      "noEndpoint": "El servidor no tiene un endpoint público configurado: el comando usa la dirección de esta página. Revisalo en Ajustes.",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "another": "Generar otra",
+      "done": "Listo",
+      "existing": "Claves creadas",
+      "none": "Todavía no hay claves.",
+      "usesCount": "{{uses}} de {{max}} usos",
+      "status": {
+        "active": "Activa",
+        "expired": "Vencida",
+        "exhausted": "Usada",
+        "revoked": "Revocada"
+      },
+      "revoke": "Revocar",
+      "revokeTitle": "¿Revocar la clave «{{name}}»?",
+      "revokeBody": "Ningún equipo nuevo va a poder darse de alta con ella. Los equipos que ya entraron siguen conectados."
     }
   },
   "map": {

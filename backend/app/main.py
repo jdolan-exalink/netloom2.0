@@ -17,6 +17,7 @@ from app.middleware.csrf import CSRFMiddleware
 from app.middleware.rate_limit import RateLimitMiddleware
 from app.routers.topology import router as topology_router
 from app.routers.access import router as access_router
+from app.routers.enrollment import router as enrollment_router
 from app.routers import audit, auth, connection_logs, dashboard, groups, networks, onboarding, peers, policies, speedtest, system, users, version
 from app.routers.devices import router as devices_router
 from app.routers.client import router as client_router
@@ -130,6 +131,7 @@ app.include_router(connection_logs.router)
 app.include_router(version.router)
 app.include_router(topology_router)
 app.include_router(access_router)
+app.include_router(enrollment_router)
 
 # Serve built React SPA (production)
 _static_dir = Path(__file__).parent.parent / "static"

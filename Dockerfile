@@ -27,6 +27,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy backend source
 COPY backend/ .
+# Reference mesh agent, served to machines by GET /api/v1/client/agent/linux
+COPY agent/ ./agent/
 
 # Copy built frontend (placed in backend/static by vite build)
 COPY --from=frontend-build /app/backend/static ./static

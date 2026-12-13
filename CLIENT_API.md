@@ -72,6 +72,28 @@ User-Agent: MyApp/1.0 (Windows NT 10.0)
 
 `POST /api/v1/client/disconnect` frees that single session, so the next `/login` is accepted immediately.
 
+### Enrollment Keys (unattended machines)
+
+Servers and devices that do not belong to a person join with an enrollment key
+created by an admin (Devices → Add → *Server or unattended device*, or
+`POST /api/enrollment-keys`). The key is shown once; only its SHA-256 is stored.
+
+```
+POST /api/v1/client/enroll
+{"key": "nlek_...", "hostname": "web-01", "os": "linux"}
+```
+
+Returns the same body as `/login` (`201`). Each use creates a machine identity
+(`auth_source = "machine"`, no password, not listed under People) that owns one
+device, with the access of the key's groups (or the default "All" group).
+From then on the machine renews with `/refresh` and never needs the key again.
+Errors: `401` with `detail` = invalid, expired, already used or revoked key.
+Rate-limited like `/login`.
+
+The reference Linux agent is served at `GET /api/v1/client/agent/linux` (public,
+no secrets). With `NETLOOM_ENROLL_KEY` it enrolls once and keeps the rotating
+refresh token in `NETLOOM_STATE` (default `/var/lib/netloom/agent.json`, 0600).
+
 ### Using the Token
 
 Include the `access_token` in all subsequent requests:

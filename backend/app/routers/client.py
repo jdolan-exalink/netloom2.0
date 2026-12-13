@@ -42,6 +42,7 @@ from app.services import ad_service, ad_mapping_service
 from app.models.server_config import ServerConfig
 
 from app.schemas.mesh import MeshCandidatesRequest, MeshStatusRequest
+from app.schemas.enrollment import ClientEnrollRequest
 
 router = APIRouter(prefix="/api/v1/client", tags=["client-sync"])
 
@@ -365,6 +366,33 @@ def client_login(
     )
 
 
+@router.post("/enroll", response_model=ClientLoginResponse, status_code=status.HTTP_201_CREATED)
+def client_enroll(body: ClientEnrollRequest, request: Request, db: Session = Depends(get_db)):
+    """Join with an enrollment key: creates a machine identity and its device, returns a session.
+
+    The machine keeps the refresh token and renews with /refresh from then on; the key
+    is not needed again (a single-use key is spent here).
+    """
+    from app.services import enrollment_service
+
+    os_type = body.os or _detect_os(request.headers.get("user-agent"))[0]
+    try:
+        user, peer = enrollment_service.consume(db, body.key, body.hostname, None if os_type == "unknown" else os_type)
+    except enrollment_service.EnrollmentError as e:
+        log_connection(db, event_type="enroll_failed", message=f"Enrollment rejected for '{body.hostname}': {e}",
+                       severity="warning")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+    audit_log(db, "client.enroll", user_id=user.id, target_type="peer", target_id=peer.id,
+              details={"hostname": body.hostname, "peer_name": peer.name})
+    return ClientLoginResponse(
+        access_token=create_access_token(user.id, CLIENT),
+        refresh_token=create_refresh_token(db, user.id, user_agent=request.headers.get("user-agent"), audience=CLIENT),
+        expires_in=60 * settings.access_token_expire_minutes,
+        device_id=peer.id,
+        requires_registration=False,
+    )
+
+
 @router.post("/refresh", response_model=ClientLoginResponse)
 def client_refresh(body: ClientRefreshRequest, request: Request, db: Session = Depends(get_db)):
     """Swap a refresh token for a new access token (and a new refresh token).
@@ -595,6 +623,31 @@ def get_client_settings(
     if not cfg:
         return {"client_retry_enabled": False}
     return {"client_retry_enabled": cfg.client_retry_enabled}
+
+
+def agent_script_path():
+    """The Linux agent ships next to the backend: /app/agent in the image, ../agent in the repo."""
+    from pathlib import Path
+
+    here = Path(__file__).resolve()
+    for base in (here.parents[2], here.parents[3]):
+        p = base / "agent" / "netloom_mesh_agent.py"
+        if p.is_file():
+            return p
+    return None
+
+
+@router.get("/agent/linux", response_class=Response)
+def download_linux_agent():
+    """The reference Linux agent (Python, standard library only). Public: it holds no secrets."""
+    path = agent_script_path()
+    if path is None:
+        raise HTTPException(status_code=404, detail="Agent not bundled with this server")
+    return Response(
+        content=path.read_bytes(),
+        media_type="text/x-python",
+        headers={"Content-Disposition": 'attachment; filename="netloom-agent"'},
+    )
 
 
 # ── Mesh (P2P) coordination ──────────────────────────────────────────────────

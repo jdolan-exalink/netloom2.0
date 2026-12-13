@@ -78,8 +78,11 @@ def list_users(
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
 ):
-    """List users (with their groups) with optional filtering and search."""
-    query = db.query(User)
+    """List users (with their groups) with optional filtering and search.
+
+    Machine identities created by enrollment keys are not people: they show up as devices.
+    """
+    query = db.query(User).filter(User.auth_source != "machine")
     
     if search:
         search_pattern = f"%{search}%"

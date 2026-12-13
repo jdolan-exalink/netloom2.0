@@ -381,6 +381,53 @@
       "disableTitle": "Disable {{name}}?",
       "disableBody": "The tunnel drops right away and the device loses VPN access until you enable it again. Nothing is deleted.",
       "disableAction": "Disable"
+    },
+    "addMachine": "Server or unattended device",
+    "addMachineHint": "Creates an enrollment key and the command to install the Linux agent.",
+    "enroll": {
+      "title": "Enroll with a key",
+      "intro": "For servers and devices that don't belong to a person: the device joins on its own with the key and gets the access of the groups you pick.",
+      "name": "Key name",
+      "namePlaceholder": "plant-servers",
+      "usage": "Usage",
+      "singleUse": "Single use",
+      "singleUseHint": "Works for one device. Recommended.",
+      "reusable": "Reusable",
+      "reusableHint": "Several devices share the key, e.g. for an image or a deployment script.",
+      "maxUses": "Maximum devices",
+      "unlimited": "Unlimited",
+      "expiry": "Expires",
+      "expiryOptions": {
+        "1": "In 1 hour",
+        "24": "In 24 hours",
+        "168": "In 7 days",
+        "720": "In 30 days",
+        "never": "Never"
+      },
+      "groups": "Groups",
+      "groupsHint": "They define what the device can reach. Without groups it gets the default access (“All” group).",
+      "create": "Create key",
+      "onceWarning": "Copy the key now: it won't be shown again. If you lose it, revoke it and create another.",
+      "keyLabel": "Enrollment key",
+      "scriptLabel": "Linux install (paste as root)",
+      "scriptHint": "Downloads the agent verifying the server certificate, installs it as a systemd service and enrolls. Needs python3, wg and ip.",
+      "noEndpoint": "The server has no public endpoint configured: the command uses this page's address. Check it in Settings.",
+      "copy": "Copy",
+      "copied": "Copied",
+      "another": "Create another",
+      "done": "Done",
+      "existing": "Keys",
+      "none": "No keys yet.",
+      "usesCount": "{{uses}} of {{max}} uses",
+      "status": {
+        "active": "Active",
+        "expired": "Expired",
+        "exhausted": "Used",
+        "revoked": "Revoked"
+      },
+      "revoke": "Revoke",
+      "revokeTitle": "Revoke key “{{name}}”?",
+      "revokeBody": "No new device will be able to enroll with it. Devices that already joined stay connected."
     }
   },
   "map": {
