@@ -34,7 +34,7 @@ from app.schemas.system import (
     TLSRegenerateCertResponse,
 )
 from app.services import wg_service
-from app.services import ad_service, ad_mapping_service, backup_service
+from app.services import ad_service, ad_mapping_service, audit_service, backup_service
 from app.utils.wg_keygen import safe_generate_keypair
 
 router = APIRouter(prefix="/api/system", tags=["system"])
@@ -102,16 +102,21 @@ def update_server_config(
     update_data = body.model_dump(exclude_none=True)
     legacy_before = cfg.api_http_enabled
     ports_before = (cfg.api_http_port, cfg.api_https_port)
+    before = audit_service.snapshot(cfg, update_data.keys())
     for key, value in update_data.items():
         setattr(cfg, key, value)
 
     db.commit()
     db.refresh(cfg)
 
+    changes = audit_service.diff(before, audit_service.snapshot(cfg, update_data.keys()))
+    if changes:
+        audit_service.log(db, "server_config.update", user_id=user.id, target_type="server_config",
+                          target_id=cfg.id, changes=changes)
+
     if cfg.api_http_enabled != legacy_before:
         from app.config import settings as app_settings
         from app.legacy_http import listener
-        from app.services import audit_service
 
         listener.set_enabled(cfg.api_http_enabled or app_settings.client_api_http_enabled)
         audit_service.log(
@@ -317,6 +322,7 @@ def export_backup(_: User = Depends(require_admin)):
         content = backup_service.build_export()
     except FileNotFoundError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Database file not found")
+    backup_service.mark_exported()
     filename = f"netloom_{datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
     return Response(
         content=content,

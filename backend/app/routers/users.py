@@ -23,7 +23,7 @@ from app.schemas.user import (
     MessageResponse,
 )
 from app.services.auth_service import hash_password, revoke_all_user_tokens, verify_password
-from app.services.audit_service import log as audit_log
+from app.services.audit_service import diff as audit_diff, log as audit_log, snapshot as audit_snapshot
 from app.services import iptables_service
 from app.services.membership import grant_default_all_group
 from app.models.user import UserNetworkAccess
@@ -230,6 +230,7 @@ def update_user(
             )
     
     update_data = body.model_dump(exclude_unset=True)
+    before = audit_snapshot(user, update_data.keys())
     for field, value in update_data.items():
         setattr(user, field, value)
     
@@ -242,8 +243,9 @@ def update_user(
         user_id=current_user.id,
         target_type="user",
         target_id=user_id,
-        details={"fields_updated": list(update_data.keys())},
+        details={"fields_updated": list(update_data.keys()), "username": user.username},
         ip_address=request.client.host if request.client else None,
+        changes=audit_diff(before, audit_snapshot(user, update_data.keys())),
     )
     return user
 

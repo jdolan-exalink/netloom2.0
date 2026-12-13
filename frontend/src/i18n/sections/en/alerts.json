@@ -1,0 +1,66 @@
+{
+  "bell": {
+    "label": "Notifications",
+    "labelCount": "Notifications: {{count}} open alerts",
+    "title": "Open alerts",
+    "empty": "All good: no open alerts.",
+    "ack": "Got it",
+    "acked": "Seen",
+    "error": "Could not load alerts."
+  },
+  "severity": {
+    "info": "Info",
+    "warning": "Warning",
+    "critical": "Critical"
+  },
+  "kinds": {
+    "site_offline": "Site offline",
+    "config_drift": "Configuration not applied",
+    "tls_expiring": "TLS certificate expiring",
+    "disk_low": "Low disk space",
+    "wg_down": "WireGuard down",
+    "apply_error": "Failed to apply configuration",
+    "backup_stale": "Backup is old"
+  },
+  "time": {
+    "justNow": "just now"
+  },
+  "checklist": {
+    "title": "Getting started",
+    "progress": "{{done}} of {{total}} done",
+    "dismiss": "Hide",
+    "allDone": "Done! The basics are set up.",
+    "optional": "Optional",
+    "go": "Go",
+    "done": "Done",
+    "items": {
+      "server": "Configure the server (public address)",
+      "site": "Add a network or a site",
+      "person": "Add a person",
+      "device": "Connect a device",
+      "policy": "Create an access rule",
+      "tls": "Turn on HTTPS (TLS)",
+      "backup": "Make a backup",
+      "mesh": "Turn on the device mesh"
+    }
+  },
+  "audit": {
+    "tab": "Audit",
+    "title": "Change log",
+    "description": "Who changed what. Open a row to see before and after.",
+    "empty": "No changes recorded yet.",
+    "col": {
+      "date": "Date",
+      "action": "Action",
+      "target": "Object",
+      "actor": "User",
+      "changes": "Changes"
+    },
+    "fieldsChanged_one": "{{count}} field",
+    "fieldsChanged_other": "{{count}} fields",
+    "empty_value": "(empty)",
+    "diffLabel": "Changes in {{action}}",
+    "details": "Details",
+    "system": "system"
+  }
+}

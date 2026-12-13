@@ -29,6 +29,33 @@ def db_path() -> Path:
     return Path(settings.db_path)
 
 
+EXPORT_MARKER = ".last_export"
+
+
+def backups_dir() -> Path:
+    return db_path().parent / "backups"
+
+
+def mark_exported() -> None:
+    """Remember when a backup was last downloaded (exports are not kept on the server)."""
+    try:
+        d = backups_dir()
+        d.mkdir(parents=True, exist_ok=True)
+        (d / EXPORT_MARKER).touch()
+    except OSError:
+        pass
+
+
+def last_backup_at() -> float | None:
+    """Epoch seconds of the newest backup (server-side snapshot or downloaded export), or None."""
+    d = backups_dir()
+    try:
+        times = [p.stat().st_mtime for p in d.iterdir() if p.is_file()]
+    except OSError:
+        return None
+    return max(times) if times else None
+
+
 def snapshot(dest: Path, source: Path | None = None) -> Path:
     """Write a consistent copy of the live database to `dest`."""
     source = source or db_path()

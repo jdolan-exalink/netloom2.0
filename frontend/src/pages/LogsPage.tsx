@@ -30,9 +30,11 @@ import {
   Network,
   Router,
   Globe,
+  History,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { AuditTab } from "@/pages/logs/AuditTab";
 import type { ConnectionLog } from "@/types/connection-log";
 import type { Peer } from "@/types/peer";
 
@@ -625,6 +627,10 @@ export function LogsPage() {
             <Network className="h-3.5 w-3.5" />
             {t("activity.tabs.routes")}
           </TabsTrigger>
+          <TabsTrigger value="audit" className="flex items-center gap-1.5">
+            <History className="h-3.5 w-3.5" />
+            {t("alerts.audit.tab")}
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="events">
@@ -637,6 +643,10 @@ export function LogsPage() {
 
         <TabsContent value="routes">
           <BranchOfficeRoutesTab />
+        </TabsContent>
+
+        <TabsContent value="audit">
+          <AuditTab />
         </TabsContent>
       </Tabs>
     </div>

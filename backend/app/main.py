@@ -25,6 +25,9 @@ from app.routers.client import router as client_router
 from app.routers.ip_groups import router as ip_groups_router
 from app.routers.routes import router as routes_router
 from app.routers.router_targets import router as router_targets_router, sync_router
+from app.routers.alerts import router as alerts_router
+from app.routers.metrics import router as metrics_router
+from app.routers.setup import router as setup_router
 from app.services.auth_service import create_admin_user, create_server_config
 
 
@@ -52,6 +55,21 @@ async def watch_routers():
         await asyncio.to_thread(auto_sync_tick, SessionLocal)
 
 
+async def watch_alerts():
+    """Evaluate the alert rules periodically (open new alerts, resolve the ones that cleared)."""
+    from app.services import alert_service
+
+    def tick():
+        with SessionLocal() as db:
+            try:
+                alert_service.run_once(db)
+            except Exception:
+                logging.getLogger(__name__).exception("Alert evaluation failed")
+    while True:
+        await asyncio.sleep(max(15, settings.alert_interval))
+        await asyncio.to_thread(tick)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     reason = insecure_secret_reason(settings.secret_key)
@@ -70,7 +88,7 @@ async def lifespan(app: FastAPI):
     finally:
         db.close()
 
-    watchers = [asyncio.create_task(watch_routes()), asyncio.create_task(watch_routers())]
+    watchers = [asyncio.create_task(watch_routes()), asyncio.create_task(watch_routers()), asyncio.create_task(watch_alerts())]
     try:
         yield
     finally:
@@ -134,6 +152,9 @@ app.include_router(topology_router)
 app.include_router(access_router)
 app.include_router(enrollment_router)
 app.include_router(gateways_router)
+app.include_router(alerts_router)
+app.include_router(setup_router)
+app.include_router(metrics_router)
 
 # Serve built React SPA (production)
 _static_dir = Path(__file__).parent.parent / "static"

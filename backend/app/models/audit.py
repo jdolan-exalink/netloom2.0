@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import DateTime, ForeignKey, Integer, String, func
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -17,3 +17,5 @@ class AuditLog(Base):
     target_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     details: Mapped[str | None] = mapped_column(String, nullable=True)  # JSON
     ip_address: Mapped[str | None] = mapped_column(String, nullable=True)
+    # JSON {"field": {"old": ..., "new": ...}} for updates, so the log can show a before/after diff.
+    changes: Mapped[str | None] = mapped_column(Text, nullable=True)

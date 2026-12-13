@@ -7,6 +7,7 @@ import { topologyApi } from "@/api/topology";
 import { buildGraph, layoutGraph, type MapGraph, type MapNode } from "@/lib/topologyLayout";
 import { cn } from "@/lib/utils";
 import { DashboardPage } from "@/pages/DashboardPage";
+import { SetupChecklist } from "@/components/home/SetupChecklist";
 import { MapCanvas } from "./MapCanvas";
 import { MapDetail } from "./MapDetail";
 
@@ -66,6 +67,8 @@ export function MapPage() {
           {t("map.addDevice")}
         </Link>
       </header>
+
+      <SetupChecklist />
 
       <section aria-label={t("map.summary")} className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Card label={t("map.devicesOnline")}>

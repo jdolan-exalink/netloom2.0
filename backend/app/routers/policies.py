@@ -8,6 +8,9 @@ from app.models.user import User
 from app.schemas.policy import PolicyCreate, PolicyUpdate, PolicyMatrixResponse, PolicyResponse
 from app.services import policy_service, wg_service
 from app.services import iptables_service
+from app.services.audit_service import diff as audit_diff, log as audit_log, snapshot as audit_snapshot
+
+POLICY_AUDIT_FIELDS = ("source_group_id", "dest_group_id", "dest_ip_group_id", "direction", "action", "enabled")
 
 
 def _apply_instant(db: Session) -> None:
@@ -64,9 +67,11 @@ def get_policy_matrix(
 def create_policy(
     body: PolicyCreate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_admin),
+    user: User = Depends(require_admin),
 ):
     policy = policy_service.create_policy(db, body)
+    audit_log(db, "policy.create", user_id=user.id, target_type="policy", target_id=policy.id,
+              changes=audit_diff({}, audit_snapshot(policy, POLICY_AUDIT_FIELDS)))
     _apply_instant(db)
     return policy
 
@@ -90,12 +95,16 @@ def update_policy(
     policy_id: int,
     body: PolicyUpdate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_admin),
+    user: User = Depends(require_admin),
 ):
     policy = db.query(Policy).filter(Policy.id == policy_id).first()
     if not policy:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Policy not found")
+    before = audit_snapshot(policy, POLICY_AUDIT_FIELDS)
     policy = policy_service.update_policy(db, policy, body)
+    changes = audit_diff(before, audit_snapshot(policy, POLICY_AUDIT_FIELDS))
+    if changes:
+        audit_log(db, "policy.update", user_id=user.id, target_type="policy", target_id=policy.id, changes=changes)
     _apply_instant(db)
     return policy
 
@@ -104,9 +113,13 @@ def update_policy(
 def delete_policy(
     policy_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_admin),
+    user: User = Depends(require_admin),
 ):
+    existing = db.query(Policy).filter(Policy.id == policy_id).first()
+    before = audit_snapshot(existing, POLICY_AUDIT_FIELDS) if existing else {}
     deleted = policy_service.delete_policy(db, policy_id)
     if not deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Policy not found")
+    audit_log(db, "policy.delete", user_id=user.id, target_type="policy", target_id=policy_id,
+              changes={f: {"old": v, "new": None} for f, v in before.items() if v is not None})
     _apply_instant(db)

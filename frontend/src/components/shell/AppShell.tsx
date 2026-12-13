@@ -9,6 +9,8 @@ import { ContextPanel } from "./ContextPanel";
 import { NavRail } from "./NavRail";
 import { normalizePath, routeForPath, sectionForPath } from "./nav";
 import { UserMenu } from "./UserMenu";
+import { NotificationBell } from "./NotificationBell";
+import { useAuth } from "@/contexts/AuthContext";
 import { CommandPalette } from "./CommandPalette";
 
 const COLLAPSE_KEY = "netloom.contextCollapsed";
@@ -33,6 +35,7 @@ function writeCollapsed(v: boolean): void {
 export function AppShell() {
   const { t } = useTranslation();
   const { pathname } = useLocation();
+  const { user } = useAuth();
   const phone = useMediaQuery(PHONE_QUERY);
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const section = sectionForPath(pathname);
@@ -78,6 +81,7 @@ export function AppShell() {
             <Search className="size-4" aria-hidden />
             <span className={cn(phone && "sr-only")}>{t("palette.open")}</span>
           </button>
+          {user?.is_admin && <NotificationBell />}
           <UserMenu />
         </div>
         {phone && hasContext && <ContextPanel section={section} pathname={path} variant="pills" />}

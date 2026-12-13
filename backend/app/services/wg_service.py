@@ -28,6 +28,9 @@ logger = logging.getLogger(__name__)
 
 ONLINE_THRESHOLD_SECONDS = 180
 
+# Last live-apply failure (None after a successful apply); read by the alert evaluator.
+last_apply_error: str | None = None
+
 
 @dataclass
 class PeerStatus:
@@ -53,11 +56,14 @@ class ApplyError(RuntimeError):
 
 
 def apply_config(db: Session) -> None:
+    global last_apply_error
     with route_lock:
         try:
             _apply_config(db)
+            last_apply_error = None
         except Exception as exc:
             logger.exception("Failed to apply saved configuration")
+            last_apply_error = str(exc) or exc.__class__.__name__
             raise ApplyError(f"Configuración guardada; aplicación pendiente: {exc}") from exc
 
 

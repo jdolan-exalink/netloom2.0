@@ -64,6 +64,13 @@ class Settings(BaseSettings):
     # server_endpoint is always included so clients can validate/pin the cert.
     tls_extra_sans: str = ""
 
+    # Observability
+    # Bearer token for Prometheus scraping of GET /metrics. Empty: only an admin session can read it.
+    metrics_token: str = ""
+    # Optional URL that receives a JSON POST when an alert opens or resolves (best-effort).
+    alert_webhook_url: str = ""
+    alert_interval: int = 60  # seconds between alert evaluations
+
     # CORS
     cors_origins: list[str] = ["http://localhost:5173"]
 

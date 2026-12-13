@@ -19,6 +19,7 @@ vi.mock("./MapCanvas", () => ({
     </div>
   ),
 }));
+vi.mock("@/components/home/SetupChecklist", () => ({ SetupChecklist: () => null }));
 vi.mock("@/pages/DashboardPage", () => ({ DashboardPage: () => <p>tráfico 1.x</p> }));
 
 const api = vi.hoisted(() => ({ get: vi.fn() }));

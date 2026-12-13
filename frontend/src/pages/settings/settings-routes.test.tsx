@@ -36,6 +36,10 @@ const speedTestApi = vi.hoisted(() => ({ ping: vi.fn(), download: vi.fn(), uploa
 vi.mock("@/api/system", () => ({ systemApi }));
 vi.mock("@/api/networks", () => ({ groupsApi }));
 vi.mock("@/api/speedtest", () => ({ speedTestApi }));
+vi.mock("@/api/alerts", async (orig) => ({
+  ...(await orig<typeof import("@/api/alerts")>()),
+  alertsApi: { list: vi.fn().mockResolvedValue({ data: [] }), ack: vi.fn(), checklist: vi.fn() },
+}));
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({ user: { username: "admin", is_admin: true }, logout: vi.fn() }),
 }));
