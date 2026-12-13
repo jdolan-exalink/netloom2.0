@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from app.config import settings
 from app.database import Base, SessionLocal, engine
 from app.services import config_service
-from app.services.auth_service import lock_blank_ad_passwords
+from app.services.auth_service import insecure_secret_reason, lock_blank_ad_passwords
 from app.middleware.csrf import CSRFMiddleware
 from app.middleware.rate_limit import RateLimitMiddleware
 from app.routers.topology import router as topology_router
@@ -52,6 +52,11 @@ async def watch_routers():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    reason = insecure_secret_reason(settings.secret_key)
+    if reason:
+        # Anyone who knows the secret can forge an admin session: refuse to start.
+        raise RuntimeError(f"{reason}. Generate one with: openssl rand -hex 32")
+
     # Seed defaults if not present
     db = SessionLocal()
     try:

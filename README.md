@@ -83,7 +83,7 @@ Key environment variables (see `.env` for the full list):
 
 | Variable | Default | Description |
 |---|---|---|
-| `NETLOOM_SECRET_KEY` | `change-me-...` | JWT signing secret — **change this** |
+| `NETLOOM_SECRET_KEY` | _(none)_ | JWT signing secret. **Required**: the server refuses to start with the example value or fewer than 32 characters (`openssl rand -hex 32`) |
 | `NETLOOM_ADMIN_PASSWORD` | `admin123` | Initial admin password (first run only) |
 | `NETLOOM_SERVER_ENDPOINT` | `vpn.example.com` | Public hostname/IP peers connect to |
 | `NETLOOM_SERVER_PORT` | `51820` | WireGuard listen port |

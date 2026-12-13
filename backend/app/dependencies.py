@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.user import User
-from app.services.auth_service import verify_token
+from app.services.auth_service import DASHBOARD, verify_token
 
 
 def get_current_user(
@@ -17,7 +17,7 @@ def get_current_user(
     if not netloom_token:
         raise credentials_exception
 
-    user_id = verify_token(netloom_token)
+    user_id = verify_token(netloom_token, DASHBOARD)
     if user_id is None:
         raise credentials_exception
 

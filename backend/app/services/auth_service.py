@@ -60,15 +60,32 @@ def lock_blank_ad_passwords(db: Session) -> int:
     return changed
 
 
-def create_access_token(user_id: int) -> str:
+# Tokens say which API they are for, so a device's client token never opens the
+# admin dashboard and a dashboard session never acts as a device.
+DASHBOARD = "netloom-dashboard"
+CLIENT = "netloom-client"
+
+# Values from .env.example and the old defaults: a JWT signed with these can be forged.
+KNOWN_DEFAULT_SECRETS = {"change-me-to-a-random-string", "change-me", "secret", ""}
+
+
+def insecure_secret_reason(secret: str) -> str | None:
+    if secret in KNOWN_DEFAULT_SECRETS:
+        return "NETLOOM_SECRET_KEY still has the example value"
+    if len(secret) < 32:
+        return "NETLOOM_SECRET_KEY must be at least 32 characters"
+    return None
+
+
+def create_access_token(user_id: int, audience: str = DASHBOARD) -> str:
     expire = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_expire_minutes)
-    payload = {"sub": str(user_id), "exp": expire}
+    payload = {"sub": str(user_id), "exp": expire, "aud": audience}
     return jwt.encode(payload, settings.secret_key, algorithm=ALGORITHM)
 
 
-def verify_token(token: str) -> int | None:
+def verify_token(token: str, audience: str) -> int | None:
     try:
-        payload = jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM])
+        payload = jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM], audience=audience)
         user_id = payload.get("sub")
         if user_id is None:
             return None
@@ -92,6 +109,7 @@ def create_refresh_token(
     user_id: int,
     user_agent: str | None = None,
     ip_address: str | None = None,
+    audience: str = DASHBOARD,
 ) -> str:
     """Create a new refresh token and store it in the database."""
     raw_token = generate_refresh_token()
@@ -104,19 +122,21 @@ def create_refresh_token(
         expires_at=expires_at,
         user_agent=user_agent,
         ip_address=ip_address,
+        audience=audience,
     )
     db.add(refresh_token)
     db.commit()
     return raw_token
 
 
-def verify_refresh_token(db: Session, token: str) -> RefreshToken | None:
-    """Verify a refresh token and return the database record."""
+def verify_refresh_token(db: Session, token: str, audience: str = DASHBOARD) -> RefreshToken | None:
+    """Verify a refresh token issued for `audience` and return the database record."""
     token_hash = hash_refresh_token(token)
     refresh_token = (
         db.query(RefreshToken)
         .filter(
             RefreshToken.token_hash == token_hash,
+            RefreshToken.audience == audience,
             RefreshToken.revoked_at.is_(None),
             RefreshToken.expires_at > datetime.now(timezone.utc),
         )

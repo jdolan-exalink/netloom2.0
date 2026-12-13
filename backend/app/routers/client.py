@@ -27,6 +27,7 @@ from app.schemas.client import (
 )
 from app.schemas.device import DeviceRegisterRequest, DeviceRegisterResponse
 from app.services.auth_service import (
+    CLIENT,
     NO_LOCAL_PASSWORD,
     authenticate_user,
     create_access_token,
@@ -84,7 +85,7 @@ def _get_current_client_user(
     )
     if not credentials:
         raise exc
-    user_id = verify_token(credentials.credentials)
+    user_id = verify_token(credentials.credentials, CLIENT)
     if user_id is None:
         raise exc
     user = db.query(User).filter(User.id == user_id, User.is_active == True).first()
@@ -330,11 +331,12 @@ def client_login(
     # Auto-provision peer if needed (uses username only, no OS)
     peer = _get_or_create_peer(db, user, request)
 
-    access_token = create_access_token(user.id)
+    access_token = create_access_token(user.id, CLIENT)
     refresh_token_str = create_refresh_token(
         db,
         user.id,
         user_agent=request.headers.get("user-agent"),
+        audience=CLIENT,
     )
 
     response.set_cookie(
@@ -370,7 +372,7 @@ def client_refresh(body: ClientRefreshRequest, request: Request, db: Session = D
     Agents renew their session here instead of logging in again, so the
     single-session check never refuses a device that is already connected.
     """
-    record = verify_refresh_token(db, body.refresh_token)
+    record = verify_refresh_token(db, body.refresh_token, CLIENT)
     exc = HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired refresh token")
     if not record:
         raise exc
@@ -384,8 +386,8 @@ def client_refresh(body: ClientRefreshRequest, request: Request, db: Session = D
         .first()
     )
     return ClientLoginResponse(
-        access_token=create_access_token(user.id),
-        refresh_token=create_refresh_token(db, user.id, user_agent=request.headers.get("user-agent")),
+        access_token=create_access_token(user.id, CLIENT),
+        refresh_token=create_refresh_token(db, user.id, user_agent=request.headers.get("user-agent"), audience=CLIENT),
         expires_in=60 * settings.access_token_expire_minutes,
         device_id=peer.id if peer else None,
         requires_registration=False,
