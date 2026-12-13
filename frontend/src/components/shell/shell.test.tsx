@@ -21,7 +21,8 @@ function stubViewport() {
   }));
 }
 
-const PATHS = ["/", "/peers", "/networks", "/routes", "/users", "/groups", "/policies", "/ip-groups", "/logs", "/system"];
+const PATHS = ["/", "/peers", "/networks", "/routes", "/users", "/groups", "/policies", "/ip-groups", "/logs", "/system",
+  "/system/server", "/system/backup", "/system/ad", "/system/diagnostics"];
 
 function renderAt(path: string) {
   return render(

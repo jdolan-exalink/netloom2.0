@@ -1,11 +1,4 @@
 {
-  "tabs": {
-    "group": "Settings sections",
-    "monitor": "System status",
-    "general": "General settings",
-    "test": "Diagnostics",
-    "ad": "Active Directory"
-  },
   "saved": "Saved.",
   "saveError": "Couldn't save.",
   "copy": "Copy",

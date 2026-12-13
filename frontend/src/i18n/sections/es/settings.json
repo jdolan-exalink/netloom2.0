@@ -1,11 +1,4 @@
 {
-  "tabs": {
-    "group": "Secciones de ajustes",
-    "monitor": "Estado del sistema",
-    "general": "Configuración general",
-    "test": "Diagnóstico",
-    "ad": "Active Directory"
-  },
   "saved": "Guardado.",
   "saveError": "No se pudo guardar.",
   "copy": "Copiar",
