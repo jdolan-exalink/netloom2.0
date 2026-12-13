@@ -62,3 +62,159 @@ def test_peer_no_longer_allowed_is_removed(fake):
     calls.clear()
     m.reconcile([])
     assert any("remove" in c for c in calls)
+
+
+# ── Robustness (PR 6) ────────────────────────────────────────────────────────
+
+def test_new_key_removes_the_old_wireguard_peer(fake):
+    calls, hs, clock = fake
+    m = agent.Mesh()
+    m.reconcile([PEER])
+    calls.clear()
+    m.reconcile([dict(PEER, public_key="kb2")])
+    removed = [c for c in calls if "remove" in c]
+    assert removed and removed[0][4] == "kb"
+    assert any("kb2" in c for c in calls)
+
+
+def test_full_tunnel_never_puts_the_default_route_in_the_main_table():
+    plan = agent.routing_plan(["0.0.0.0/0", "10.10.10.0/24"])
+    assert ("ip", "route", "replace", "10.10.10.0/24", "dev", agent.IFACE) in plan
+    assert not any(c[:4] == ("ip", "route", "replace", "0.0.0.0/0") for c in plan)
+    assert ("wg", "set", agent.IFACE, "fwmark", str(agent.FWMARK)) in plan
+    assert any("suppress_prefixlength" in c for c in plan)
+    assert any(c[:6] == ("ip", "-4", "rule", "add", "not", "fwmark") for c in plan)
+
+
+def test_split_tunnel_needs_no_policy_routing():
+    plan = agent.routing_plan(["10.10.10.0/24", "100.169.0.0/16"])
+    assert all(c[:3] == ("ip", "route", "replace") for c in plan)
+
+
+class FakeSock:
+    def __init__(self, der):
+        self.der = der
+
+    def getpeercert(self, binary_form=False):
+        return self.der
+
+
+def _fake_https(monkeypatch, der, responses):
+    sent = []
+
+    class Conn:
+        def __init__(self, *a, **k):
+            self.sock = None
+
+        def connect(self):
+            self.sock = FakeSock(der)
+
+        def request(self, method, path, body=None, headers=None):
+            sent.append((method, path, body, headers))
+
+        def getresponse(self):
+            status, payload = responses.pop(0)
+
+            class R:
+                pass
+            r = R()
+            r.status = status
+            r.read = lambda: agent.json.dumps(payload).encode()
+            return r
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(agent.http.client, "HTTPSConnection", Conn)
+    return sent
+
+
+def test_pin_is_checked_before_the_password_is_sent(monkeypatch):
+    monkeypatch.setenv("NETLOOM_CERT_SHA256", "aa" * 32)
+    monkeypatch.setenv("NETLOOM_USER", "ana")
+    monkeypatch.setenv("NETLOOM_PASSWORD", "secreta")
+    sent = _fake_https(monkeypatch, b"attacker-cert", [(200, {"access_token": "t"})])
+    api = agent.Api("https://vpn.test:7772/api/v1/client")
+    with pytest.raises(agent.PinMismatch):
+        api.login()
+    assert sent == []  # nothing, not even the request line, went to the wrong server
+
+
+def test_matching_pin_lets_the_call_through(monkeypatch):
+    der = b"server-cert"
+    monkeypatch.setenv("NETLOOM_CERT_SHA256", agent.hashlib.sha256(der).hexdigest())
+    sent = _fake_https(monkeypatch, der, [(200, {"current_revision": 3})])
+    api = agent.Api("https://vpn.test:7772/api/v1/client")
+    assert api.call("GET", "/config/version") == {"current_revision": 3}
+    assert sent[0][1] == "/api/v1/client/config/version"
+
+
+def test_expired_token_is_renewed_with_the_refresh_token(monkeypatch):
+    monkeypatch.delenv("NETLOOM_CERT_SHA256", raising=False)
+    sent = _fake_https(monkeypatch, b"", [
+        (401, {"detail": "expired"}),
+        (200, {"access_token": "t2", "refresh_token": "r2"}),
+        (200, {"current_revision": 3}),
+    ])
+    api = agent.Api("https://vpn.test:7772/api/v1/client")
+    api.token, api.refresh_token = "t1", "r1"
+    assert api.authed("GET", "/config/version") == {"current_revision": 3}
+    assert [s[1] for s in sent] == ["/api/v1/client/config/version", "/api/v1/client/refresh",
+                                    "/api/v1/client/config/version"]
+    assert (api.token, api.refresh_token) == ("t2", "r2")
+
+
+def test_login_conflict_is_retried_not_fatal(monkeypatch):
+    monkeypatch.setenv("NETLOOM_USER", "ana")
+    monkeypatch.setenv("NETLOOM_PASSWORD", "secreta")
+    _fake_https(monkeypatch, b"", [(409, {"detail": "active"}), (200, {"access_token": "t", "refresh_token": "r"})])
+    waits = []
+    api = agent.Api("https://vpn.test:7772/api/v1/client")
+    agent.login_until_ok(api, sleep=waits.append)
+    assert waits == [30] and api.token == "t"
+
+
+CFG = {
+    "revision": 1,
+    "metadata": {"peer_id": 7},
+    "peer": {"private_key": "priv", "address": "100.169.0.7/32"},
+    "server": {"public_key": "hub", "endpoint": "vpn.test", "listen_port": 51820},
+    "interface": {"allowed_ips": ["100.169.0.0/16"]},
+}
+
+
+class FakeApi:
+    def __init__(self, configs):
+        self.configs = list(configs)
+        self.calls = []
+
+    def authed(self, method, path, body=None):
+        self.calls.append(path)
+        if path == "/config/version":
+            return {"current_revision": self.configs[0]["revision"]}
+        if path == "/config":
+            return self.configs[0]
+        return None
+
+
+def test_config_is_reloaded_when_the_revision_changes(monkeypatch):
+    applied = []
+    monkeypatch.setattr(agent, "apply_config", lambda old, new: applied.append((old and old["revision"], new["revision"])))
+    api = FakeApi([CFG])
+    a = agent.Agent(api)
+    a.sync_config()
+    a.sync_config()  # same revision: only the cheap version check
+    assert applied == [(None, 1)]
+    assert api.calls == ["/config", "/config/version"]
+    api.configs = [dict(CFG, revision=2, interface={"allowed_ips": ["100.169.0.0/16", "10.10.10.0/24"]})]
+    a.sync_config()
+    assert applied == [(None, 1), (1, 2)]
+
+
+def test_only_routes_change_when_the_key_and_hub_stay(monkeypatch):
+    done = []
+    monkeypatch.setattr(agent, "setup_interface", lambda cfg: done.append("rebuild"))
+    monkeypatch.setattr(agent, "update_routes", lambda old, new: done.append("routes"))
+    agent.apply_config(CFG, dict(CFG, interface={"allowed_ips": ["0.0.0.0/0"]}))
+    agent.apply_config(CFG, dict(CFG, peer={"private_key": "rotated", "address": "100.169.0.7/32"}))
+    assert done == ["routes", "rebuild"]

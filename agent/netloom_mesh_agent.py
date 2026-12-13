@@ -9,7 +9,8 @@ it is removed and traffic keeps going through the hub. Contract: docs/superpower
 Environment:
   NETLOOM_URL         https://server:7772              (client API)
   NETLOOM_USER / NETLOOM_PASSWORD                       device owner's credentials
-  NETLOOM_CERT_SHA256 optional SHA-256 fingerprint of the server certificate (pinning)
+  NETLOOM_CERT_SHA256 optional SHA-256 fingerprint of the server certificate (pinning).
+                      Checked right after the TLS handshake, before anything is sent.
   NETLOOM_INSECURE=1  skip TLS verification (lab only)
   NETLOOM_IFACE       wg interface name (default wg-netloom)
   NETLOOM_LISTEN_PORT local WireGuard port (default 51821)
@@ -17,23 +18,28 @@ Environment:
 from __future__ import annotations
 
 import hashlib
-import ipaddress
+import http.client
 import json
 import os
+import signal
 import ssl
 import subprocess
 import sys
 import time
-import urllib.error
-import urllib.request
+import urllib.parse
 
-URL = os.environ.get("NETLOOM_URL", "").rstrip("/") + "/api/v1/client"
+BASE = os.environ.get("NETLOOM_URL", "").rstrip("/")
+URL = BASE + "/api/v1/client"
 IFACE = os.environ.get("NETLOOM_IFACE", "wg-netloom")
 PORT = int(os.environ.get("NETLOOM_LISTEN_PORT", "51821"))
 TICK = 10
 DIRECT_TIMEOUT = 20      # seconds without handshake before trying the next endpoint
 BACKOFF = 60             # seconds before retrying a peer that fell back to the hub
 HANDSHAKE_FRESH = 180
+FWMARK = 51820           # full tunnel: the hub tunnel's own packets carry this mark
+FULL_TABLE = 51820       # routing table holding the default route through the tunnel
+DEFAULTS = {"0.0.0.0/0", "::/0"}
+VERSION = "0.2"
 
 
 def log(msg: str) -> None:
@@ -47,64 +53,207 @@ def sh(*args: str, input: str | None = None, check: bool = True) -> str:
     return r.stdout
 
 
+class ApiError(Exception):
+    def __init__(self, code: int, detail: str = "") -> None:
+        super().__init__(f"HTTP {code} {detail}".strip())
+        self.code = code
+
+
+class PinMismatch(Exception):
+    pass
+
+
 class Api:
-    def __init__(self) -> None:
+    """Client API over HTTPS. With a pin, the certificate is checked before any byte is sent."""
+
+    def __init__(self, url: str = URL) -> None:
+        parts = urllib.parse.urlsplit(url)
+        self.scheme, self.host, self.port = parts.scheme, parts.hostname or "", parts.port
+        self.prefix = parts.path.rstrip("/")
         self.token = ""
+        self.refresh_token = ""
+        self.pin = os.environ.get("NETLOOM_CERT_SHA256", "").replace(":", "").lower()
         self.ctx = ssl.create_default_context()
-        if os.environ.get("NETLOOM_INSECURE") == "1" or os.environ.get("NETLOOM_CERT_SHA256"):
+        if os.environ.get("NETLOOM_INSECURE") == "1" or self.pin:
+            # With a pin the fingerprint replaces CA validation (self-signed server cert).
             self.ctx.check_hostname = False
             self.ctx.verify_mode = ssl.CERT_NONE
-        self.pin = os.environ.get("NETLOOM_CERT_SHA256", "").replace(":", "").lower()
 
-    def _check_pin(self, resp) -> None:
-        if not self.pin:
-            return
-        der = resp.fp.raw._sock.getpeercert(binary_form=True)  # type: ignore[attr-defined]
-        if hashlib.sha256(der).hexdigest() != self.pin:
-            raise RuntimeError("server certificate fingerprint does not match NETLOOM_CERT_SHA256")
+    def _connect(self) -> http.client.HTTPConnection:
+        if self.scheme == "https":
+            conn: http.client.HTTPConnection = http.client.HTTPSConnection(
+                self.host, self.port or 443, context=self.ctx, timeout=15)
+        else:
+            conn = http.client.HTTPConnection(self.host, self.port or 80, timeout=15)
+        conn.connect()
+        if self.pin:
+            der = conn.sock.getpeercert(binary_form=True) if self.scheme == "https" else None
+            if not der or hashlib.sha256(der).hexdigest() != self.pin:
+                conn.close()
+                raise PinMismatch("server certificate fingerprint does not match NETLOOM_CERT_SHA256")
+        return conn
 
-    def call(self, method: str, path: str, body: dict | None = None):
-        data = json.dumps(body).encode() if body is not None else None
-        req = urllib.request.Request(URL + path, data=data, method=method)
-        req.add_header("Content-Type", "application/json")
-        req.add_header("User-Agent", "NetLoomMeshAgent/0.1 (Linux)")
-        if self.token:
-            req.add_header("Authorization", f"Bearer {self.token}")
-        with urllib.request.urlopen(req, context=self.ctx, timeout=15) as resp:
-            self._check_pin(resp)
+    def call(self, method: str, path: str, body: dict | None = None, auth: bool = True):
+        conn = self._connect()
+        try:
+            headers = {"Content-Type": "application/json", "User-Agent": f"NetLoomMeshAgent/{VERSION} (Linux)"}
+            if auth and self.token:
+                headers["Authorization"] = f"Bearer {self.token}"
+            data = json.dumps(body) if body is not None else None
+            conn.request(method, self.prefix + path, body=data, headers=headers)
+            resp = conn.getresponse()
             raw = resp.read()
+            if resp.status >= 400:
+                raise ApiError(resp.status, raw[:200].decode(errors="replace"))
             return json.loads(raw) if raw else None
+        finally:
+            conn.close()
+
+    def _take(self, r: dict) -> None:
+        self.token = r["access_token"]
+        self.refresh_token = r.get("refresh_token", "")
 
     def login(self) -> None:
-        r = self.call("POST", "/login", {"username": os.environ["NETLOOM_USER"], "password": os.environ["NETLOOM_PASSWORD"]})
-        self.token = r["access_token"]
+        self._take(self.call("POST", "/login", {
+            "username": os.environ["NETLOOM_USER"], "password": os.environ["NETLOOM_PASSWORD"], "os": "linux",
+        }, auth=False))
+
+    def renew(self) -> None:
+        """Refresh the session; log in again only if the refresh token is gone."""
+        if self.refresh_token:
+            try:
+                self._take(self.call("POST", "/refresh", {"refresh_token": self.refresh_token}, auth=False))
+                return
+            except ApiError as e:
+                if e.code != 401:
+                    raise
+        self.login()
+
+    def authed(self, method: str, path: str, body: dict | None = None):
+        """A call that renews the session once on 401."""
+        try:
+            return self.call(method, path, body)
+        except ApiError as e:
+            if e.code != 401:
+                raise
+        self.renew()
+        return self.call(method, path, body)
+
+
+def login_until_ok(api: Api, sleep=time.sleep) -> None:
+    while True:
+        try:
+            api.login()
+            return
+        except PinMismatch:
+            raise
+        except ApiError as e:
+            # 409: the server still sees this user's previous session as active (single-session rule).
+            wait = 30 if e.code == 409 else 10
+            log(f"login rejected ({e.code}), retrying in {wait}s")
+        except OSError as e:
+            wait = 10
+            log(f"server unreachable ({e}), retrying in {wait}s")
+        sleep(wait)
 
 
 def local_endpoints() -> list[str]:
     out = []
-    for link in json.loads(sh("ip", "-j", "-4", "addr", "show")):
-        if link["ifname"] in ("lo", IFACE) or link["ifname"].startswith("wg"):
-            continue
-        for a in link.get("addr_info", []):
-            if a.get("family") == "inet":
-                out.append(f"{a['local']}:{PORT}")
+    for family, flag in (("inet", "-4"), ("inet6", "-6")):
+        for link in json.loads(sh("ip", "-j", flag, "addr", "show") or "[]"):
+            if link["ifname"] in ("lo", IFACE) or link["ifname"].startswith("wg"):
+                continue
+            for a in link.get("addr_info", []):
+                if a.get("family") != family or a.get("scope") not in (None, "global"):
+                    continue
+                host = a["local"] if family == "inet" else f"[{a['local']}]"
+                out.append(f"{host}:{PORT}")
     return out
 
 
-def setup_interface(cfg: dict) -> None:
-    sh("ip", "link", "del", IFACE, check=False)
-    sh("ip", "link", "add", IFACE, "type", "wireguard")
-    key = cfg["peer"]["private_key"]
-    sh("wg", "set", IFACE, "listen-port", str(PORT), "private-key", "/dev/stdin", input=key)
+def routing_plan(allowed: list[str]) -> list[tuple[str, ...]]:
+    """Commands that route `allowed` through the tunnel.
+
+    A default route (full tunnel) is never put in the main table: the tunnel's own UDP
+    packets would loop into it. Like wg-quick, the hub tunnel marks its packets and a
+    policy rule sends everything else to a table whose default route is the tunnel.
+    """
+    cmds: list[tuple[str, ...]] = []
+    defaults = [c for c in allowed if c in DEFAULTS]
+    for cidr in allowed:
+        if cidr not in DEFAULTS:
+            cmds.append(("ip", "route", "replace", cidr, "dev", IFACE))
+    if defaults:
+        cmds.append(("wg", "set", IFACE, "fwmark", str(FWMARK)))
+        for cidr in defaults:
+            fam = "-6" if ":" in cidr else "-4"
+            cmds += [
+                ("ip", fam, "route", "replace", "default", "dev", IFACE, "table", str(FULL_TABLE)),
+                ("ip", fam, "rule", "add", "not", "fwmark", str(FWMARK), "table", str(FULL_TABLE)),
+                ("ip", fam, "rule", "add", "table", "main", "suppress_prefixlength", "0"),
+            ]
+    return cmds
+
+
+def teardown_plan() -> list[tuple[str, ...]]:
+    cmds: list[tuple[str, ...]] = []
+    for fam in ("-4", "-6"):
+        cmds += [
+            ("ip", fam, "rule", "del", "not", "fwmark", str(FWMARK), "table", str(FULL_TABLE)),
+            ("ip", fam, "rule", "del", "table", "main", "suppress_prefixlength", "0"),
+            ("ip", fam, "route", "flush", "table", str(FULL_TABLE)),
+        ]
+    cmds.append(("ip", "link", "del", IFACE))
+    return cmds
+
+
+def teardown() -> None:
+    for cmd in teardown_plan():
+        sh(*cmd, check=False)
+
+
+def hub_signature(cfg: dict) -> tuple:
+    """What forces rebuilding the interface (key, address, hub) vs. just re-routing."""
     srv = cfg["server"]
-    allowed = ",".join(cfg["interface"]["allowed_ips"])
+    return (cfg["peer"]["private_key"], cfg["peer"]["address"], srv["public_key"], srv["endpoint"], srv["listen_port"])
+
+
+def setup_interface(cfg: dict) -> None:
+    teardown()
+    sh("ip", "link", "add", IFACE, "type", "wireguard")
+    sh("wg", "set", IFACE, "listen-port", str(PORT), "private-key", "/dev/stdin", input=cfg["peer"]["private_key"])
+    srv = cfg["server"]
     sh("wg", "set", IFACE, "peer", srv["public_key"], "endpoint", f"{srv['endpoint']}:{srv['listen_port']}",
-       "allowed-ips", allowed, "persistent-keepalive", "25")
+       "allowed-ips", ",".join(cfg["interface"]["allowed_ips"]), "persistent-keepalive", "25")
     sh("ip", "addr", "add", cfg["peer"]["address"], "dev", IFACE)
     sh("ip", "link", "set", IFACE, "up")
-    for cidr in cfg["interface"]["allowed_ips"]:
-        sh("ip", "route", "replace", cidr, "dev", IFACE, check=False)
+    for cmd in routing_plan(cfg["interface"]["allowed_ips"]):
+        sh(*cmd, check=False)
     log(f"hub tunnel up: {cfg['peer']['address']} via {srv['endpoint']}:{srv['listen_port']}")
+
+
+def update_routes(old: dict, new: dict) -> None:
+    """Same key and hub, different AllowedIPs: update the hub peer and the routes in place."""
+    srv = new["server"]
+    allowed = new["interface"]["allowed_ips"]
+    sh("wg", "set", IFACE, "peer", srv["public_key"], "allowed-ips", ",".join(allowed))
+    gone = set(old["interface"]["allowed_ips"]) - set(allowed)
+    if gone & DEFAULTS:
+        teardown_full = [c for c in teardown_plan() if "link" not in c]
+        for cmd in teardown_full:
+            sh(*cmd, check=False)
+    for cidr in gone - DEFAULTS:
+        sh("ip", "route", "del", cidr, "dev", IFACE, check=False)
+    for cmd in routing_plan(allowed):
+        sh(*cmd, check=False)
+    log(f"routes updated: {len(allowed)} destinations")
+
+
+def apply_config(old: dict | None, new: dict) -> None:
+    if old is None or hub_signature(old) != hub_signature(new):
+        setup_interface(new)
+    elif old["interface"]["allowed_ips"] != new["interface"]["allowed_ips"]:
+        update_routes(old, new)
 
 
 def handshakes() -> dict[str, int]:
@@ -133,6 +282,11 @@ class Mesh:
     def _remove(self, p: dict) -> None:
         sh("wg", "set", IFACE, "peer", p["public_key"], "remove", check=False)
 
+    def clear(self) -> None:
+        for st in self.state.values():
+            self._remove(st["peer"])
+        self.state.clear()
+
     def reconcile(self, desired: list[dict]) -> tuple[list[int], list[int]]:
         now = time.time()
         hs = handshakes()
@@ -145,7 +299,11 @@ class Mesh:
         direct, relayed = [], []
         for pid, p in wanted.items():
             st = self.state.get(pid)
-            if st is None or (st["mode"] == "relayed" and now >= st["retry_at"]) or st["peer"]["public_key"] != p["public_key"]:
+            if st is not None and st["peer"]["public_key"] != p["public_key"]:
+                self._remove(st["peer"])  # the device got a new key: drop the old WireGuard peer
+                log(f"mesh: {p['name']} changed its key")
+                st = None
+            if st is None or (st["mode"] == "relayed" and now >= st["retry_at"]):
                 st = {"peer": p, "mode": "trying", "idx": 0, "since": now, "retry_at": 0}
                 self.state[pid] = st
                 self._add(p, p["endpoints"][0])
@@ -177,42 +335,82 @@ class Mesh:
         return direct, relayed
 
 
+class Agent:
+    def __init__(self, api: Api) -> None:
+        self.api = api
+        self.cfg: dict | None = None
+        self.mesh = Mesh()
+        self.stopping = False
+
+    def sync_config(self) -> None:
+        """Fetch /config on start and whenever the server publishes a new revision."""
+        if self.cfg is not None:
+            version = self.api.authed("GET", "/config/version")
+            if version["current_revision"] == self.cfg["revision"]:
+                return
+        new = self.api.authed("GET", "/config")
+        if self.cfg is not None and hub_signature(self.cfg) != hub_signature(new):
+            self.mesh.clear()  # a new key or hub: mesh peers are set up again on the new interface
+        apply_config(self.cfg, new)
+        self.cfg = new
+        log(f"config revision {new['revision']} applied")
+
+    def tick(self) -> None:
+        self.sync_config()
+        assert self.cfg is not None
+        peer_id = self.cfg["metadata"]["peer_id"]
+        self.api.authed("POST", "/status", {"peer_id": peer_id, "applied_revision": self.cfg["revision"],
+                                            "tunnel_status": "connected"})
+        self.api.authed("POST", "/mesh/candidates", {"peer_id": peer_id, "listen_port": PORT,
+                                                      "local_endpoints": local_endpoints()})
+        m = self.api.authed("GET", f"/mesh?peer_id={peer_id}")
+        direct, relayed = self.mesh.reconcile(m["peers"] if m["enabled"] else [])
+        self.api.authed("POST", "/mesh/status", {"peer_id": peer_id, "direct": direct, "relayed": relayed})
+
+    def stop(self, *_args) -> None:
+        self.stopping = True
+
+    def shutdown(self) -> None:
+        log("stopping: closing the session and removing the tunnel")
+        try:
+            self.api.authed("POST", "/disconnect")
+        except Exception as e:  # noqa: BLE001 — best effort on the way out
+            log(f"disconnect failed: {e}")
+        self.mesh.clear()
+        teardown()
+
+    def run(self, sleep=time.sleep) -> None:
+        login_until_ok(self.api, sleep)
+        while not self.stopping:
+            try:
+                self.tick()
+            except PinMismatch:
+                raise
+            except ApiError as e:
+                if e.code in (401, 409):  # session lost and refresh refused: start over
+                    login_until_ok(self.api, sleep)
+                else:
+                    log(f"server error {e}")
+            except Exception as e:  # noqa: BLE001 — keep the tunnel up whatever happens
+                log(f"error: {e}")
+            if not self.stopping:
+                sleep(TICK)
+        self.shutdown()
+
+
 def main() -> int:
-    if not URL.startswith("http") or "NETLOOM_USER" not in os.environ:
+    if not BASE.startswith("http") or "NETLOOM_USER" not in os.environ:
         print(__doc__)
         return 2
-    api = Api()
-    while True:
-        try:
-            api.login()
-            break
-        except urllib.error.HTTPError as e:  # type: ignore[attr-defined]
-            # 409: the server still sees this user's previous session as active (single-session rule).
-            wait = 30 if e.code == 409 else 10
-            log(f"login rejected ({e.code}), retrying in {wait}s")
-            time.sleep(wait)
-        except OSError as e:
-            log(f"server unreachable ({e}), retrying in 10s")
-            time.sleep(10)
-    cfg = api.call("GET", "/config")
-    peer_id = cfg["metadata"]["peer_id"]
-    setup_interface(cfg)
-    mesh = Mesh()
-    while True:
-        try:
-            api.call("POST", "/status", {"peer_id": peer_id, "applied_revision": cfg["revision"], "tunnel_status": "connected"})
-            api.call("POST", "/mesh/candidates", {"peer_id": peer_id, "listen_port": PORT, "local_endpoints": local_endpoints()})
-            m = api.call("GET", f"/mesh?peer_id={peer_id}")
-            direct, relayed = mesh.reconcile(m["peers"] if m["enabled"] else [])
-            api.call("POST", "/mesh/status", {"peer_id": peer_id, "direct": direct, "relayed": relayed})
-        except urllib.error.HTTPError as e:  # type: ignore[attr-defined]
-            if e.code == 401:
-                api.login()
-            else:
-                log(f"server error {e.code}")
-        except Exception as e:  # noqa: BLE001 — keep the tunnel up whatever happens
-            log(f"error: {e}")
-        time.sleep(TICK)
+    agent = Agent(Api())
+    signal.signal(signal.SIGTERM, agent.stop)
+    signal.signal(signal.SIGINT, agent.stop)
+    try:
+        agent.run()
+    except PinMismatch as e:
+        log(f"refusing to talk to the server: {e}")
+        return 3
+    return 0
 
 
 if __name__ == "__main__":

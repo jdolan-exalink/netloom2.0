@@ -15,6 +15,10 @@ class ClientLoginRequest(BaseModel):
     auth_method: str = "auto"  # "auto", "local", "ad"
 
 
+class ClientRefreshRequest(BaseModel):
+    refresh_token: str = Field(..., min_length=1)
+
+
 class ClientLoginResponse(BaseModel):
     access_token: str
     refresh_token: str
