@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { QueryState } from "@/components/ui/page-state";
 import { Loader2, Plus, Shield, ShieldAlert } from "lucide-react";
 import { usersApi, groupsApi, type UserDetail } from "@/api/users";
 import { networksApi } from "@/api/networks";
@@ -59,10 +60,11 @@ export function UsersPage() {
   const [actionError, setActionError] = useState("");
 
   // ── Queries ──────────────────────────────────────────────────────────────
-  const { data: users = [], isLoading: usersLoading } = useQuery({
+  const usersQuery = useQuery({
     queryKey: ["users"],
     queryFn: () => usersApi.list().then((r) => r.data),
   });
+  const users = usersQuery.data ?? [];
 
   const { data: groups = [] } = useQuery({
     queryKey: ["groups"],
@@ -247,17 +249,15 @@ export function UsersPage() {
 
       {/* ── List ───────────────────────────────────────────────────────────── */}
       <section className="min-w-0 overflow-hidden rounded-m3-xl border border-outline-variant bg-surface-1">
-        {usersLoading ? (
-          <div className="flex items-center justify-center py-12">
-            <Loader2 className="h-6 w-6 animate-spin text-primary" aria-hidden />
-          </div>
-        ) : shown.length === 0 ? (
+        <QueryState query={usersQuery}>
+        {shown.length === 0 ? (
           <p className="px-6 py-12 text-center text-sm text-on-surface-variant">
             {users.length === 0 ? "Todavía no hay personas. Creá la primera." : "No hay personas que coincidan"}
           </p>
         ) : (
           <UsersTable users={shown} selectedId={liveSelected?.id ?? null} onSelect={(u) => openDetail(u)} onAction={handleRowAction} />
         )}
+        </QueryState>
       </section>
 
       {/* ── Detail popup ───────────────────────────────────────────────────── */}

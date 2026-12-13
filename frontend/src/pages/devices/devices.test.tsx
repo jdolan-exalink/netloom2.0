@@ -337,7 +337,26 @@ describe("Resumen y acciones rápidas", () => {
     renderPage();
     await screen.findByText("lucia-laptop");
     await userEvent.click(screen.getByRole("switch", { name: "Suspender lucia-laptop" }));
+    // Cutting a tunnel asks first.
+    expect(api.toggle).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole("dialog", { name: "¿Deshabilitar lucia-laptop?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Deshabilitar" }));
     expect(api.toggle).toHaveBeenCalledWith(2);
+  });
+
+  it("shows placeholders while loading, never the empty message", async () => {
+    api.list.mockReturnValue(new Promise(() => {}));
+    renderPage();
+    expect(await screen.findByRole("status")).toHaveTextContent("Cargando…");
+    expect(screen.queryByText(/no hay equipos/i)).not.toBeInTheDocument();
+  });
+
+  it("shows the error and lets you retry", async () => {
+    api.list.mockRejectedValue(new Error("Servidor caído"));
+    renderPage();
+    expect(await screen.findByText("No se pudo cargar la información")).toBeInTheDocument();
+    expect(screen.getByText(/Servidor caído/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeInTheDocument();
   });
 
   it("detects the connection type and the route differences", async () => {

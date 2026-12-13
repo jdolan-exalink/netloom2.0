@@ -8,6 +8,7 @@ import { peersApi } from "@/api/peers";
 import { dashboardApi } from "@/api/dashboard";
 import { syncApi } from "@/api/sync";
 import { errorText } from "@/pages/sync/errors";
+import { EmptyState, ErrorState, LoadingRows } from "@/components/ui/page-state";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { Peer } from "@/types/peer";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -22,7 +23,7 @@ import { ResetPasswordDialog } from "./ResetPasswordDialog";
 import { StatusDialog } from "./StatusDialog";
 
 type DeviceDialog = "config" | "edit" | "status" | "resetPassword" | "sync" | null;
-type ConfirmKind = "delete" | "regen";
+type ConfirmKind = "delete" | "regen" | "disable";
 
 function useNow(intervalMs = 15_000): number {
   const [now, setNow] = useState(() => Date.now());
@@ -52,11 +53,12 @@ export function DevicesPage() {
   const [wizard, setWizard] = useState<"roadwarrior" | "branch_office" | null>(null);
   const [addOpen, setAddOpen] = useState(false);
 
-  const { data: peers = [] } = useQuery({
+  const peersQuery = useQuery({
     queryKey: ["peers"],
     queryFn: () => peersApi.list().then((r) => r.data),
     refetchInterval: 15_000,
   });
+  const peers = peersQuery.data ?? [];
   const { data: groups = [] } = useQuery({ queryKey: ["groups"], queryFn: () => groupsApi.list().then((r) => r.data) });
 
   // Public endpoint + traffic per device, for the "Red" column.
@@ -137,7 +139,9 @@ export function DevicesPage() {
         return;
       }
       case "toggle":
-        toggle.mutate(peer.id);
+        // Switching a device off cuts its tunnel: ask first. Switching it on is harmless.
+        if (peer.is_enabled) setConfirm({ peer, kind: "disable" });
+        else toggle.mutate(peer.id);
         return;
       case "regen":
         setConfirm({ peer, kind: "regen" });
@@ -226,10 +230,12 @@ export function DevicesPage() {
       )}
 
       <section className="min-w-0 overflow-hidden rounded-m3-xl border border-outline-variant bg-surface-1">
-        {shown.length === 0 ? (
-          <p className="px-6 py-12 text-center text-sm text-on-surface-variant">
-            {all.length === 0 ? t("devices.emptyAll") : t("devices.empty")}
-          </p>
+        {peersQuery.isLoading ? (
+          <LoadingRows rows={6} />
+        ) : peersQuery.isError ? (
+          <ErrorState message={errorText(peersQuery.error)} onRetry={() => void peersQuery.refetch()} />
+        ) : shown.length === 0 ? (
+          <EmptyState message={all.length === 0 ? t("devices.emptyAll") : t("devices.empty")} />
         ) : (
           <DeviceTable
             peers={shown}
@@ -304,16 +310,17 @@ export function DevicesPage() {
       {confirm && (
         <ConfirmDialog
           open
-          danger={confirm.kind === "delete"}
-          busy={confirm.kind === "delete" ? revoke.isPending : regen.isPending}
-          title={t(confirm.kind === "delete" ? "devices.confirm.deleteTitle" : "devices.confirm.regenTitle", {
-            name: confirm.peer.name,
-          })}
-          body={t(confirm.kind === "delete" ? "devices.confirm.deleteBody" : "devices.confirm.regenBody")}
-          action={t(confirm.kind === "delete" ? "devices.confirm.deleteAction" : "devices.confirm.regenAction")}
-          onConfirm={() =>
-            confirm.kind === "delete" ? revoke.mutate(confirm.peer.id) : regen.mutate(confirm.peer.id)
-          }
+          danger={confirm.kind !== "regen"}
+          busy={{ delete: revoke.isPending, regen: regen.isPending, disable: toggle.isPending }[confirm.kind]}
+          title={t(`devices.confirm.${confirm.kind}Title`, { name: confirm.peer.name })}
+          body={t(`devices.confirm.${confirm.kind}Body`)}
+          action={t(`devices.confirm.${confirm.kind}Action`)}
+          onConfirm={() => {
+            const id = confirm.peer.id;
+            if (confirm.kind === "delete") revoke.mutate(id);
+            else if (confirm.kind === "regen") regen.mutate(id);
+            else toggle.mutate(id, { onSettled: () => setConfirm(null) });
+          }}
           onCancel={() => setConfirm(null)}
         >
           {confirm.kind === "regen" && (

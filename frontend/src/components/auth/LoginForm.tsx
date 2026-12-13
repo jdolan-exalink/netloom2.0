@@ -107,7 +107,7 @@ export function LoginForm() {
             </div>
           </div>
           <h1 className="font-sans text-4xl font-black tracking-tighter text-on-surface">NETLoom VPN</h1>
-          <p className="mt-2 font-sans text-xs uppercase tracking-widest text-outline">WireGuard®</p>
+          <p className="mt-2 font-sans text-xs uppercase tracking-widest text-muted-fg">WireGuard®</p>
         </div>
 
         <Card className="relative overflow-hidden rounded-xl border border-outline-variant/15 p-8 glass-panel kinetic-glow">
@@ -180,7 +180,7 @@ export function LoginForm() {
             </form>
 
             <div className="mt-8 border-t border-outline-variant/10 pt-6 text-center">
-              <p className="inline-flex items-center gap-2 rounded-full border border-outline-variant/30 px-3 py-1 font-mono text-[11px] text-outline">
+              <p className="inline-flex items-center gap-2 rounded-full border border-outline-variant/30 px-3 py-1 font-mono text-[11px] text-muted-fg">
                 v{version ? version.version : "2.0"}
               </p>
             </div>
@@ -191,9 +191,9 @@ export function LoginForm() {
       {/* Footer */}
       <footer className="absolute right-0 bottom-6 left-0 flex flex-col items-center gap-3 px-8 opacity-40 md:flex-row md:justify-between">
         <div className="flex items-center gap-3">
-          <p className="font-sans text-[10px] tracking-widest text-outline uppercase">{t("login.footer")}</p>
+          <p className="font-sans text-[10px] tracking-widest text-muted-fg uppercase">{t("login.footer")}</p>
           <div className="size-1 rounded-full bg-outline-variant" />
-          <p className="font-sans text-[10px] tracking-widest text-outline uppercase">{t("login.rights")}</p>
+          <p className="font-sans text-[10px] tracking-widest text-muted-fg uppercase">{t("login.rights")}</p>
         </div>
         <div className="flex items-center gap-1.5 rounded border border-outline-variant/10 bg-surface-2 px-2 py-1">
           <span className="size-1.5 animate-pulse rounded-full bg-success shadow-[0_0_8px_rgba(0,218,243,0.6)]" />

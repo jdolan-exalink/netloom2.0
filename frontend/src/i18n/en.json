@@ -90,7 +90,13 @@
     "hint": "After saving you will be asked to sign in with the new password."
   },
   "common": {
-    "skipToContent": "Skip to content"
+    "skipToContent": "Skip to content",
+    "cancel": "Cancel",
+    "close": "Close",
+    "loading": "Loading…",
+    "loadError": "Could not load the data",
+    "retry": "Try again",
+    "delete": "Delete"
   },
   "time": {
     "never": "Never",
@@ -371,7 +377,10 @@
       "regenStep2": "Download the configuration again (file, QR or command) and install it on the device.",
       "regenStep3": "Until you apply the new one, this device has no VPN access.",
       "regenAction": "Regenerate keys",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "disableTitle": "Disable {{name}}?",
+      "disableBody": "The tunnel drops right away and the device loses VPN access until you enable it again. Nothing is deleted.",
+      "disableAction": "Disable"
     }
   },
   "map": {

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { QueryState } from "@/components/ui/page-state";
 import { ShieldAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -40,7 +41,8 @@ export function AccessPage() {
   const [draft, setDraft] = useState<Map<string, CellAction>>(new Map());
   const [reviewing, setReviewing] = useState(false);
   const [savedPending, setSavedPending] = useState(false);
-  const { data: m, isLoading } = useQuery({ queryKey: ["access-matrix"], queryFn: () => accessApi.matrix().then((r) => r.data) });
+  const matrixQuery = useQuery({ queryKey: ["access-matrix"], queryFn: () => accessApi.matrix().then((r) => r.data) });
+  const m = matrixQuery.data;
 
   const changes = useMemo(() => {
     if (!m) return [];
@@ -72,7 +74,7 @@ export function AccessPage() {
     setSavedPending(pendingApply);
   }
 
-  if (isLoading || !m) return <p className="text-sm text-on-surface-variant">…</p>;
+  if (!m) return <QueryState query={matrixQuery} rows={6}>{null}</QueryState>;
 
   const base = serverState(m);
   const value = (g: number, n: number): CellAction => draft.get(key(g, n)) ?? base.get(key(g, n)) ?? "none";
