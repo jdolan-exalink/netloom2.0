@@ -56,8 +56,10 @@ def revoke_token(
     token = db.query(ApiToken).filter(ApiToken.id == token_id).first()
     if not token:
         raise HTTPException(status_code=404, detail="Token no encontrado")
-    # Someone else's token: only a full administrator (role "admin", once roles exist).
-    if token.user_id != user.id and getattr(user, "role", "admin") != "admin":
+    # Someone else's token: only a full administrator (role "admin", once roles exist),
+    # of the token's organization unless they are a superadmin.
+    if token.user_id != user.id and (getattr(user, "role", "admin") != "admin"
+                                     or (not user.is_superadmin and token.org_id != user.org_id)):
         raise HTTPException(status_code=404, detail="Token no encontrado")
     api_token_service.revoke_token(db, token)
     audit_log(db, "api_token.revoke", user_id=user.id, target_type="api_token", target_id=token.id,

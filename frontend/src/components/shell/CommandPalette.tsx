@@ -8,7 +8,7 @@ import { peersApi } from "@/api/peers";
 import { usersApi } from "@/api/users";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { NAV_SECTIONS } from "./nav";
+import { FULL_ACCESS, visibleSections, type NavAccess } from "./nav";
 
 interface Item {
   id: string;
@@ -28,7 +28,7 @@ const LIMIT = 8;
 const KIND_ORDER: Record<Item["kind"], number> = { page: 0, device: 1, person: 2, network: 3 };
 
 /** Ctrl K / ⌘K: jump to any page, device, person or network. */
-export function CommandPalette() {
+export function CommandPalette({ access = FULL_ACCESS }: { access?: NavAccess }) {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -48,10 +48,10 @@ export function CommandPalette() {
   }, []);
 
   // The body (and its queries) only exists while open.
-  return open ? <PaletteBody onClose={() => setOpen(false)} /> : null;
+  return open ? <PaletteBody access={access} onClose={() => setOpen(false)} /> : null;
 }
 
-function PaletteBody({ onClose }: { onClose: () => void }) {
+function PaletteBody({ onClose, access }: { onClose: () => void; access: NavAccess }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [q, setQ] = useState("");
@@ -64,7 +64,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
   const networks = useQuery({ queryKey: ["networks"], queryFn: () => networksApi.list().then((r) => r.data) });
 
   const items = useMemo<Item[]>(() => {
-    const pages: Item[] = NAV_SECTIONS.flatMap((s) =>
+    const pages: Item[] = visibleSections(access).flatMap((s) =>
       s.routes.map((r) => ({
         id: `page:${r.path}`,
         label: t(r.labelKey),
@@ -101,7 +101,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
       kind: "network" as const,
     }));
     return [...pages, ...devices, ...people, ...nets];
-  }, [peers.data, users.data, networks.data, t]);
+  }, [peers.data, users.data, networks.data, t, access]);
 
   const results = useMemo(() => {
     const needle = fold(q.trim());

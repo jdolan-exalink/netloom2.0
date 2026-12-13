@@ -37,6 +37,7 @@ class OverlayCreate(BaseModel):
     enabled: bool = True
     isolated: bool = True
     description: str | None = Field(None, max_length=500)
+    org_id: int | None = None  # organization that owns it (superadmin; default: the active one)
 
     _dns = field_validator("dns")(classmethod(lambda cls, v: _clean_dns(v)))
     _endpoint = field_validator("endpoint")(classmethod(lambda cls, v: _clean_endpoint(v)))
@@ -60,6 +61,7 @@ class OverlayUpdate(BaseModel):
 
 class OverlayResponse(BaseModel):
     id: int
+    org_id: int = 1
     name: str
     interface_name: str
     subnet: str
@@ -81,7 +83,7 @@ class OverlayResponse(BaseModel):
     @classmethod
     def build(cls, overlay, *, peer_count: int = 0, default_endpoint: str = "", is_up: bool | None = None):
         return cls(
-            id=overlay.id, name=overlay.name, interface_name=overlay.interface_name, subnet=overlay.subnet,
+            id=overlay.id, org_id=overlay.org_id, name=overlay.name, interface_name=overlay.interface_name, subnet=overlay.subnet,
             address=overlay.address, listen_port=overlay.listen_port, public_key=overlay.public_key,
             mtu=overlay.mtu, dns=overlay.dns, endpoint=overlay.endpoint,
             effective_endpoint=overlay.endpoint or default_endpoint, enabled=overlay.enabled,

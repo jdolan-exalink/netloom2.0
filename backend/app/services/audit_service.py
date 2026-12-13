@@ -50,8 +50,12 @@ def log(
     ip_address: str | None = None,
     actor_device_id: int | None = None,
     changes: dict | None = None,
+    org_id: int | None = None,
 ) -> None:
+    if org_id is None:
+        org_id = _org_of(db, target_type, target_id, user_id, actor_device_id)
     entry = AuditLog(
+        org_id=org_id,
         action=action,
         user_id=user_id,
         target_type=target_type,
@@ -65,13 +69,52 @@ def log(
     db.commit()
 
 
+_TARGETS = {
+    "peer": ("app.models.peer", "Peer"),
+    "user": ("app.models.user", "User"),
+    "device": ("app.models.device", "Device"),
+    "policy": ("app.models.group", "Policy"),
+    "group": ("app.models.group", "PeerGroup"),
+    "network": ("app.models.network", "Network"),
+    "ip_group": ("app.models.ip_group", "IpGroup"),
+    "enrollment_key": ("app.models.enrollment_key", "EnrollmentKey"),
+    "dns_record": ("app.models.dns_record", "DnsRecord"),
+    "overlay": ("app.models.overlay", "Overlay"),
+    "api_token": ("app.models.api_token", "ApiToken"),
+}
+
+
+def _org_of(db: Session, target_type, target_id, user_id, actor_device_id) -> int:
+    """The organization an entry belongs to: its target's, else the actor's, else Default."""
+    import importlib
+
+    from app.models.organization import DEFAULT_ORG_ID
+
+    candidates = []
+    if target_type in _TARGETS and target_id is not None:
+        candidates.append((_TARGETS[target_type], target_id))
+    if actor_device_id is not None:
+        candidates.append((_TARGETS["device"], actor_device_id))
+    if user_id is not None:
+        candidates.append((_TARGETS["user"], user_id))
+    for (module, name), obj_id in candidates:
+        model = getattr(importlib.import_module(module), name)
+        obj = db.get(model, obj_id)
+        if obj is not None and getattr(obj, "org_id", None):
+            return obj.org_id
+    return DEFAULT_ORG_ID
+
+
 def list_logs(
     db: Session,
     limit: int = 100,
     offset: int = 0,
     target_type: str | None = None,
+    org_id: int | None = None,
 ) -> list[AuditLog]:
     query = db.query(AuditLog).order_by(AuditLog.timestamp.desc())
+    if org_id is not None:
+        query = query.filter(AuditLog.org_id == org_id)
     if target_type:
         query = query.filter(AuditLog.target_type == target_type)
     return query.offset(offset).limit(limit).all()

@@ -9,8 +9,11 @@ def list_policies(
     db: Session,
     source_group_id: int | None = None,
     dest_group_id: int | None = None,
+    scope=None,
 ) -> list[Policy]:
-    query = db.query(Policy)
+    from app.services.tenancy import scoped
+
+    query = scoped(db.query(Policy), Policy, scope)
     if source_group_id:
         query = query.filter(Policy.source_group_id == source_group_id)
     if dest_group_id:
@@ -18,7 +21,28 @@ def list_policies(
     return query.order_by(Policy.position, Policy.id).all()
 
 
-def create_policy(db: Session, data: PolicyCreate) -> Policy:
+def policy_org(db: Session, source_group_id, dest_group_id, dest_ip_group_id, scope=None) -> int:
+    """A policy lives in its source group's organization; every referenced object must be there too."""
+    from fastapi import HTTPException
+
+    from app.models.ip_group import IpGroup
+
+    source = db.get(PeerGroup, source_group_id) if source_group_id is not None else None
+    if source is None or (scope is not None and not scope.sees(source.org_id)):
+        raise HTTPException(status_code=404, detail="Group not found")
+    if dest_group_id is not None:
+        dest = db.get(PeerGroup, dest_group_id)
+        if dest is None or dest.org_id != source.org_id:
+            raise HTTPException(status_code=404, detail="Group not found")
+    if dest_ip_group_id is not None:
+        resource = db.get(IpGroup, dest_ip_group_id)
+        if resource is None or resource.org_id != source.org_id:
+            raise HTTPException(status_code=404, detail="IP Group not found")
+    return source.org_id
+
+
+def create_policy(db: Session, data: PolicyCreate, scope=None) -> Policy:
+    org_id = policy_org(db, data.source_group_id, data.dest_group_id, data.dest_ip_group_id, scope)
     # Check for existing policy with same source/dest/direction
     existing = db.query(Policy).filter(
         Policy.source_group_id == data.source_group_id,
@@ -43,6 +67,7 @@ def create_policy(db: Session, data: PolicyCreate) -> Policy:
         action=data.action,
         enabled=data.enabled,
         position=max_pos + 1,
+        org_id=org_id,
     )
     db.add(policy)
     db.commit()
@@ -52,6 +77,12 @@ def create_policy(db: Session, data: PolicyCreate) -> Policy:
 
 def update_policy(db: Session, policy: Policy, data: PolicyUpdate) -> Policy:
     updates = data.model_dump(exclude_none=True)
+    policy_org(db, updates.get("source_group_id", policy.source_group_id),
+               updates.get("dest_group_id", policy.dest_group_id),
+               updates.get("dest_ip_group_id", policy.dest_ip_group_id))
+    if db.get(PeerGroup, updates.get("source_group_id", policy.source_group_id)).org_id != policy.org_id:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=404, detail="Group not found")
     for key, value in updates.items():
         setattr(policy, key, value)
     db.commit()
@@ -59,8 +90,10 @@ def update_policy(db: Session, policy: Policy, data: PolicyUpdate) -> Policy:
     return policy
 
 
-def delete_policy(db: Session, policy_id: int) -> bool:
-    policy = db.query(Policy).filter(Policy.id == policy_id).first()
+def delete_policy(db: Session, policy_id: int, scope=None) -> bool:
+    from app.services.tenancy import scoped
+
+    policy = scoped(db.query(Policy), Policy, scope).filter(Policy.id == policy_id).first()
     if not policy:
         return False
     db.delete(policy)
@@ -68,10 +101,12 @@ def delete_policy(db: Session, policy_id: int) -> bool:
     return True
 
 
-def get_policy_matrix(db: Session) -> PolicyMatrixResponse:
-    source_groups = db.query(PeerGroup).order_by(PeerGroup.name).all()
-    dest_groups = db.query(PeerGroup).order_by(PeerGroup.name).all()
-    policies = db.query(Policy).all()
+def get_policy_matrix(db: Session, scope=None) -> PolicyMatrixResponse:
+    from app.services.tenancy import scoped
+
+    source_groups = scoped(db.query(PeerGroup), PeerGroup, scope).order_by(PeerGroup.name).all()
+    dest_groups = list(source_groups)
+    policies = scoped(db.query(Policy), Policy, scope).all()
 
     # Build lookup: (source_group_id, dest_group_id, direction) -> policy
     policy_map: dict[tuple[int, int, str], Policy] = {

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.models.organization import org_id_column
 from app.database import Base
 
 if TYPE_CHECKING:
@@ -17,6 +18,7 @@ class RouterTarget(Base):
     __tablename__ = "router_targets"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    org_id: Mapped[int] = org_id_column()  # tenant (organizations.id), see docs/MULTITENANT.md
     peer_id: Mapped[int] = mapped_column(Integer, ForeignKey("peers.id", ondelete="CASCADE"), unique=True, nullable=False)
     vendor: Mapped[str] = mapped_column(String, nullable=False)  # 'mikrotik' | 'opnsense'
     host: Mapped[str] = mapped_column(String, nullable=False)

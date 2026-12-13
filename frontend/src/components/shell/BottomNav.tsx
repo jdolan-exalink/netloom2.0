@@ -1,17 +1,18 @@
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
-import { NAV_SECTIONS, type NavSection } from "./nav";
+import { FULL_ACCESS, visibleSections, type NavAccess, type NavSection } from "./nav";
 
-export function BottomNav({ active }: { active: NavSection }) {
+export function BottomNav({ active, access = FULL_ACCESS }: { active: NavSection; access?: NavAccess }) {
   const { t } = useTranslation();
+  const sections = visibleSections(access);
   return (
     <nav
       aria-label={t("nav.label")}
       data-shell-region="bottom-nav"
       className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-7 border-t border-outline-variant bg-surface pb-[env(safe-area-inset-bottom)]"
     >
-      {NAV_SECTIONS.map((s) => {
+      {sections.map((s) => {
         const current = s.id === active.id;
         const Icon = s.icon;
         return (

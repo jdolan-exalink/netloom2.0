@@ -5,6 +5,7 @@ from datetime import datetime
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.models.organization import org_id_column
 from app.database import Base
 
 
@@ -18,6 +19,7 @@ class EnrollmentKey(Base):
     __tablename__ = "enrollment_keys"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    org_id: Mapped[int] = org_id_column()  # tenant (organizations.id), see docs/MULTITENANT.md
     name: Mapped[str] = mapped_column(String, nullable=False)
     key_hash: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     key_prefix: Mapped[str] = mapped_column(String, nullable=False)  # first chars, to recognise it in the list

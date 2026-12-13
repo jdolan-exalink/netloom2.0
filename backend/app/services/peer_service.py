@@ -16,6 +16,7 @@ from app.services.policy_compiler import compile_allowed_cidrs
 from app.utils.ip_utils import get_next_available_ip
 from app.utils.wg_keygen import safe_generate_keypair
 from app.config import settings
+from app.models.organization import DEFAULT_ORG_ID
 
 logger = logging.getLogger(__name__)
 
@@ -32,9 +33,24 @@ def _assign_groups(db: Session, peer_id: int, group_ids: list[int]) -> None:
         db.add(PeerGroupMember(peer_id=peer_id, group_id=group_id))
 
 
-def _ensure_all_group(db: Session) -> int:
-    """Ensure the 'All' group exists and return its ID."""
-    return ensure_all_group(db).id
+def _ensure_all_group(db: Session, org_id: int = DEFAULT_ORG_ID) -> int:
+    """Ensure the organization's 'All' group exists and return its ID."""
+    return ensure_all_group(db, org_id).id
+
+
+def _check_groups(db: Session, group_ids, org_id: int) -> None:
+    """Groups named in a request must exist in the peer's organization."""
+    wanted = {g for g in (group_ids or []) if g is not None}
+    if not wanted:
+        return
+    found = {row[0] for row in db.query(PeerGroup.id).filter(PeerGroup.id.in_(wanted), PeerGroup.org_id == org_id).all()}
+    if found != wanted:
+        raise ValueError("Grupo no encontrado")
+
+
+def _check_network(db: Session, network_id, org_id: int) -> None:
+    if network_id and not db.query(Network).filter(Network.id == network_id, Network.org_id == org_id).first():
+        raise ValueError(f"Network {network_id} not found")
 
 
 def _ensure_all_to_all_policy(db: Session, group_id: int) -> None:
@@ -50,6 +66,7 @@ def _ensure_all_to_all_policy(db: Session, group_id: int) -> None:
             dest_group_id=group_id,
             direction="both",
             action="allow",
+            org_id=db.get(PeerGroup, group_id).org_id,
         ))
 
 
@@ -60,19 +77,20 @@ def _create_branch_group_and_policies(db: Session, peer: Peer) -> int:
     Returns the new group ID.
     """
     group_name = f"{peer.name}-lan"
-    
-    existing = db.query(PeerGroup).filter(PeerGroup.name == group_name).first()
+    org_id = peer.org_id or DEFAULT_ORG_ID
+
+    existing = db.query(PeerGroup).filter(PeerGroup.name == group_name, PeerGroup.org_id == org_id).first()
     if existing:
         db.add(PeerGroupMember(peer_id=peer.id, group_id=existing.id))
         return existing.id
     
-    group = PeerGroup(name=group_name, description=f"Auto-created for branch office '{peer.name}'")
+    group = PeerGroup(name=group_name, description=f"Auto-created for branch office '{peer.name}'", org_id=org_id)
     db.add(group)
     db.flush()
     
     db.add(PeerGroupMember(peer_id=peer.id, group_id=group.id))
     
-    all_group_id = _ensure_all_group(db)
+    all_group_id = _ensure_all_group(db, org_id)
     
     _ensure_all_to_all_policy(db, all_group_id)
     
@@ -81,18 +99,21 @@ def _create_branch_group_and_policies(db: Session, peer: Peer) -> int:
         dest_group_id=group.id,
         direction="both",
         action="allow",
+        org_id=org_id,
     ))
     db.add(Policy(
         source_group_id=group.id,
         dest_group_id=all_group_id,
         direction="both",
         action="allow",
+        org_id=org_id,
     ))
     db.add(Policy(
         source_group_id=group.id,
         dest_group_id=group.id,
         direction="both",
         action="allow",
+        org_id=org_id,
     ))
     
     return group.id
@@ -129,11 +150,12 @@ def _create_peer_networks(db: Session, peer: Peer, remote_subnets: list[str] | N
             network_type="lan",
             is_default=False,
             peer_id=peer.id,
+            org_id=peer.org_id or DEFAULT_ORG_ID,
         )
         db.add(network)
 
 
-def _validate_remote_subnets(db, subnets, peer_id=None):
+def _validate_remote_subnets(db, subnets, peer_id=None, org_id=None):
     import ipaddress
     from app.models.server_config import ServerConfig
     cfg = db.query(ServerConfig).first()
@@ -151,19 +173,23 @@ def _validate_remote_subnets(db, subnets, peer_id=None):
         for network in db.query(Network).all():
             if network.peer_id == peer_id and peer_id is not None:
                 continue
-            if network.peer_id is None and network.gateway_ip is None and target == ipaddress.ip_network(network.subnet):
+            same_org = org_id is None or network.org_id == org_id
+            if (same_org and network.peer_id is None and network.gateway_ip is None
+                    and target == ipaddress.ip_network(network.subnet)):
                 continue  # A previously registered, unassigned LAN can be claimed by its router.
             if target.overlaps(ipaddress.ip_network(network.subnet)):
+                if not same_org:  # never name another organization's network
+                    raise ValueError("La subred se solapa con una red existente")
                 raise ValueError(f"La subred se solapa con {network.name}")
 
 
-def _resolve_overlay(db: Session, overlay_id: int | None):
-    """The extra overlay a new peer joins (None: the default overlay, wg0)."""
+def _resolve_overlay(db: Session, overlay_id: int | None, org_id: int | None = None):
+    """The extra overlay a new peer joins (None: the default overlay, wg0, shared by every organization)."""
     if not overlay_id:
         return None
     from app.models.overlay import Overlay
     overlay = db.get(Overlay, overlay_id)
-    if overlay is None:
+    if overlay is None or (org_id is not None and overlay.org_id != org_id):
         raise ValueError(f"Red VPN {overlay_id} no encontrada")
     return overlay
 
@@ -175,11 +201,15 @@ def _allocate_ip(db: Session, overlay) -> str:
     return allocate_ip(db, overlay)
 
 
-def _resolve_login_user(db: Session, username: str, password: str | None) -> tuple[User, bool]:
-    """Return a local login account and whether it was created now."""
+def _resolve_login_user(db: Session, username: str, password: str | None,
+                        org_id: int = DEFAULT_ORG_ID) -> tuple[User, bool]:
+    """Return a local login account of the organization and whether it was created now."""
     normalized = username.strip().lower()
     user = db.query(User).filter(User.username == normalized).first()
     if user:
+        if user.org_id != org_id:
+            # Usernames are global: never reveal or link an account of another organization.
+            raise ValueError("Ese nombre de usuario no está disponible")
         if not user.is_active:
             raise ValueError("El usuario existe pero está desactivado")
         return user, False
@@ -193,30 +223,33 @@ def _resolve_login_user(db: Session, username: str, password: str | None) -> tup
         is_admin=False,
         must_change_password=True,
         auth_source="local",
+        org_id=org_id,
     )
     db.add(user)
     db.flush()
-    grant_default_all_group(db, user.id)
+    grant_default_all_group(db, user.id, org_id)
     return user, True
 
 
-def create_roadwarrior(db: Session, data: RoadWarriorCreate, created_by: int, owner_user_id: int | None = None) -> Peer:
+def create_roadwarrior(db: Session, data: RoadWarriorCreate, created_by: int, owner_user_id: int | None = None,
+                       org_id: int | None = None) -> Peer:
+    """org_id None: the owner's organization (or Default without an owner)."""
     owner_user = None
     owner_created = False
     if owner_user_id is not None:
         owner_user = db.query(User).filter(User.id == owner_user_id).first()
-        if not owner_user:
+        if not owner_user or (org_id is not None and owner_user.org_id != org_id):
             raise ValueError("Usuario no encontrado")
-    elif data.username:
-        owner_user, owner_created = _resolve_login_user(db, data.username, data.password)
+        org_id = owner_user.org_id
+    org_id = org_id or DEFAULT_ORG_ID
+    if owner_user is None and data.username:
+        owner_user, owner_created = _resolve_login_user(db, data.username, data.password, org_id)
 
     network_id = data.network_id or None
-    if network_id:
-        network = db.query(Network).filter(Network.id == network_id).first()
-        if not network:
-            raise ValueError(f"Network {network_id} not found")
+    _check_network(db, network_id, org_id)
+    _check_groups(db, data.group_ids, org_id)
 
-    overlay = _resolve_overlay(db, getattr(data, "overlay_id", None))
+    overlay = _resolve_overlay(db, getattr(data, "overlay_id", None), org_id)
     assigned_ip = _allocate_ip(db, overlay)
     private_key, public_key = safe_generate_keypair()
 
@@ -235,6 +268,7 @@ def create_roadwarrior(db: Session, data: RoadWarriorCreate, created_by: int, ow
         persistent_keepalive=data.persistent_keepalive,
         is_enabled=True,
         created_by=created_by,
+        org_id=org_id,
     )
     db.add(peer)
     db.flush()
@@ -248,7 +282,7 @@ def create_roadwarrior(db: Session, data: RoadWarriorCreate, created_by: int, ow
         group_ids = []
 
     if not group_ids and owner_user is None:
-        all_group_id = _ensure_all_group(db)
+        all_group_id = _ensure_all_group(db, org_id)
         group_ids.append(all_group_id)
         _ensure_all_to_all_policy(db, all_group_id)
 
@@ -263,15 +297,14 @@ def create_roadwarrior(db: Session, data: RoadWarriorCreate, created_by: int, ow
     return peer
 
 
-def create_branch_office(db: Session, data: BranchOfficeCreate, created_by: int) -> Peer:
-    _validate_remote_subnets(db, data.remote_subnets)
+def create_branch_office(db: Session, data: BranchOfficeCreate, created_by: int, org_id: int | None = None) -> Peer:
+    org_id = org_id or DEFAULT_ORG_ID
+    _validate_remote_subnets(db, data.remote_subnets, org_id=org_id)
     network_id = data.network_id or None
-    if network_id:
-        network = db.query(Network).filter(Network.id == network_id).first()
-        if not network:
-            raise ValueError(f"Network {network_id} not found")
+    _check_network(db, network_id, org_id)
+    _check_groups(db, data.group_ids, org_id)
 
-    overlay = _resolve_overlay(db, getattr(data, "overlay_id", None))
+    overlay = _resolve_overlay(db, getattr(data, "overlay_id", None), org_id)
     assigned_ip = _allocate_ip(db, overlay)
     private_key, public_key = safe_generate_keypair()
 
@@ -290,6 +323,7 @@ def create_branch_office(db: Session, data: BranchOfficeCreate, created_by: int)
         persistent_keepalive=data.persistent_keepalive,
         is_enabled=True,
         created_by=created_by,
+        org_id=org_id,
     )
     db.add(peer)
     db.flush()
@@ -313,36 +347,46 @@ def create_branch_office(db: Session, data: BranchOfficeCreate, created_by: int)
     return peer
 
 
-def list_peers(db: Session, peer_type: str | None = None) -> list[Peer]:
-    query = db.query(Peer)
+def list_peers(db: Session, peer_type: str | None = None, scope=None) -> list[Peer]:
+    from app.services.tenancy import scoped
+
+    query = scoped(db.query(Peer), Peer, scope)
     if peer_type:
         query = query.filter(Peer.peer_type == peer_type)
     return query.order_by(Peer.name).all()
 
 
-def get_peer(db: Session, peer_id: int) -> Peer | None:
-    return db.query(Peer).filter(Peer.id == peer_id).first()
+def get_peer(db: Session, peer_id: int, scope=None) -> Peer | None:
+    """The peer, or None when it does not exist or belongs to another organization than `scope`."""
+    from app.services.tenancy import scoped
+
+    return scoped(db.query(Peer), Peer, scope).filter(Peer.id == peer_id).first()
 
 
 def update_peer(db: Session, peer: Peer, data: PeerUpdate) -> Peer:
     update_data = data.model_dump(exclude_none=True)
     username = update_data.pop("username", None)
     password = update_data.pop("password", None)
+    org_id = peer.org_id or DEFAULT_ORG_ID
+    if "user_id" in update_data and update_data["user_id"] is not None:
+        owner = db.get(User, update_data["user_id"])
+        if owner is None or owner.org_id != org_id:
+            raise ValueError("Usuario no encontrado")
     if username:
-        owner, _ = _resolve_login_user(db, username, password)
+        owner, _ = _resolve_login_user(db, username, password, org_id)
         peer.user_id = owner.id
 
     # The LAN association is optional, and an explicit null clears it (exclude_none drops it).
     if "network_id" in data.model_fields_set:
         update_data["network_id"] = data.network_id
-        if data.network_id is not None and not db.query(Network).filter(Network.id == data.network_id).first():
-            raise ValueError(f"Network {data.network_id} not found")
+        if data.network_id is not None:
+            _check_network(db, data.network_id, org_id)
 
     if "remote_subnets" in update_data:
         new_subnets = update_data.pop("remote_subnets")
         if peer.peer_type != "branch_office":
             raise ValueError("Sólo las sucursales pueden anunciar subredes")
-        _validate_remote_subnets(db, new_subnets, peer.id)
+        _validate_remote_subnets(db, new_subnets, peer.id, org_id=org_id)
         old_subnets = json.loads(peer.remote_subnets) if peer.remote_subnets else []
         
         peer.remote_subnets = json.dumps(new_subnets)
@@ -372,6 +416,7 @@ def update_peer(db: Session, peer: Peer, data: PeerUpdate) -> Peer:
                     network_type="lan",
                     is_default=False,
                     peer_id=peer.id,
+                    org_id=org_id,
                 ))
     
     if "overlay_id" in data.model_fields_set:
@@ -406,7 +451,7 @@ def _move_to_overlay(db: Session, peer: Peer, overlay_id: int | None) -> None:
     cfg = db.query(ServerConfig).first()
     if overlay_id is not None and cfg and cfg.exit_peer_id == peer.id:
         raise ValueError("Este equipo es la salida a internet: quitalo de ahí antes de moverlo de red")
-    overlay = _resolve_overlay(db, overlay_id)
+    overlay = _resolve_overlay(db, overlay_id, peer.org_id)
     from app.services.overlay_service import allocate_ip
     peer.assigned_ip = allocate_ip(db, overlay, exclude_peer_id=peer.id) if overlay else get_next_available_ip(
         settings.subnet, _get_used_ips(db, exclude_peer_id=peer.id))
@@ -486,6 +531,7 @@ def regenerate_keys(db: Session, peer: Peer) -> Peer:
 
 
 def upsert_override(db: Session, peer: Peer, data: PeerOverrideCreate) -> PeerOverride:
+    _check_network(db, data.network_id, peer.org_id)
     existing = db.query(PeerOverride).filter(
         PeerOverride.peer_id == peer.id,
         PeerOverride.network_id == data.network_id,

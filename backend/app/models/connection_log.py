@@ -2,6 +2,7 @@ from datetime import datetime
 from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.models.organization import org_id_column
 from app.database import Base
 
 
@@ -10,6 +11,7 @@ class ConnectionLog(Base):
     __tablename__ = "connection_logs"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    org_id: Mapped[int] = org_id_column()  # tenant (organizations.id), see docs/MULTITENANT.md
     timestamp: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
     peer_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("peers.id", ondelete="CASCADE"), nullable=True)
     peer_name: Mapped[str | None] = mapped_column(String, nullable=True)

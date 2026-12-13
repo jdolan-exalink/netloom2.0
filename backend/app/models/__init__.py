@@ -1,3 +1,4 @@
+from app.models.organization import Organization
 from app.models.user import User
 from app.models.server_config import ServerConfig
 from app.models.overlay import Overlay
@@ -19,6 +20,7 @@ from app.models.alert import Alert
 from app.models.api_token import ApiToken
 
 __all__ = [
+    "Organization",
     "User",
     "ServerConfig",
     "Overlay",

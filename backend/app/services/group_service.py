@@ -4,16 +4,27 @@ from app.models.group import PeerGroup, PeerGroupMember
 from app.schemas.group import PeerGroupCreate, PeerGroupUpdate
 
 
-def list_groups(db: Session) -> list[PeerGroup]:
-    return db.query(PeerGroup).order_by(PeerGroup.name).all()
+def list_groups(db: Session, scope=None) -> list[PeerGroup]:
+    from app.services.tenancy import scoped
+
+    return scoped(db.query(PeerGroup), PeerGroup, scope).order_by(PeerGroup.name).all()
 
 
-def get_group(db: Session, group_id: int) -> PeerGroup | None:
-    return db.query(PeerGroup).filter(PeerGroup.id == group_id).first()
+def get_group(db: Session, group_id: int, scope=None) -> PeerGroup | None:
+    from app.services.tenancy import scoped
+
+    return scoped(db.query(PeerGroup), PeerGroup, scope).filter(PeerGroup.id == group_id).first()
 
 
-def create_group(db: Session, data: PeerGroupCreate) -> PeerGroup:
-    group = PeerGroup(**data.model_dump())
+def create_group(db: Session, data: PeerGroupCreate, org_id: int | None = None) -> PeerGroup:
+    from fastapi import HTTPException
+
+    from app.models.organization import DEFAULT_ORG_ID
+
+    org_id = org_id or DEFAULT_ORG_ID
+    if db.query(PeerGroup).filter(PeerGroup.name == data.name, PeerGroup.org_id == org_id).first():
+        raise HTTPException(status_code=409, detail="Ya existe un grupo con ese nombre")
+    group = PeerGroup(**data.model_dump(), org_id=org_id)
     db.add(group)
     db.commit()
     db.refresh(group)
@@ -21,6 +32,11 @@ def create_group(db: Session, data: PeerGroupCreate) -> PeerGroup:
 
 
 def update_group(db: Session, group: PeerGroup, data: PeerGroupUpdate) -> PeerGroup:
+    new_name = data.model_dump(exclude_none=True).get("name")
+    if new_name and new_name != group.name and db.query(PeerGroup).filter(
+            PeerGroup.name == new_name, PeerGroup.org_id == group.org_id, PeerGroup.id != group.id).first():
+        from fastapi import HTTPException
+        raise HTTPException(status_code=409, detail="Ya existe un grupo con ese nombre")
     for key, value in data.model_dump(exclude_none=True).items():
         setattr(group, key, value)
     db.commit()
@@ -34,6 +50,11 @@ def delete_group(db: Session, group: PeerGroup) -> None:
 
 
 def add_members(db: Session, group_id: int, peer_ids: list[int]) -> int:
+    from app.models.peer import Peer
+    from app.services.tenancy import require_org_refs
+
+    group = db.get(PeerGroup, group_id)
+    require_org_refs(db, Peer, peer_ids, group.org_id, "Peer not found")
     added = 0
     for peer_id in peer_ids:
         existing = db.query(PeerGroupMember).filter(

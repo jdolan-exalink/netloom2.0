@@ -4,7 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.dependencies import require_admin
+from app.dependencies import current_org, require_admin
+from app.services.tenancy import OrgScope, get_scoped_or_404, scoped
 from app.models.enrollment_key import EnrollmentKey
 from app.models.user import User
 from app.schemas.enrollment import EnrollmentKeyCreate, EnrollmentKeyCreated, EnrollmentKeyResponse
@@ -45,15 +46,16 @@ def install_info(db: Session = Depends(get_db), _: User = Depends(require_admin)
 
 
 @router.get("", response_model=list[EnrollmentKeyResponse])
-def list_keys(db: Session = Depends(get_db), _: User = Depends(require_admin)):
-    keys = db.query(EnrollmentKey).order_by(EnrollmentKey.created_at.desc(), EnrollmentKey.id.desc()).all()
+def list_keys(db: Session = Depends(get_db), _: User = Depends(require_admin), org: OrgScope = Depends(current_org)):
+    keys = scoped(db.query(EnrollmentKey), EnrollmentKey, org).order_by(EnrollmentKey.created_at.desc(), EnrollmentKey.id.desc()).all()
     return [enrollment_service.to_dict(k) for k in keys]
 
 
 @router.post("", response_model=EnrollmentKeyCreated, status_code=status.HTTP_201_CREATED)
-def create_key(body: EnrollmentKeyCreate, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def create_key(body: EnrollmentKeyCreate, db: Session = Depends(get_db), admin: User = Depends(require_admin),
+               org: OrgScope = Depends(current_org)):
     try:
-        key, raw = enrollment_service.create_key(db, body, admin.id)
+        key, raw = enrollment_service.create_key(db, body, admin.id, org_id=org.target())
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
     audit_log(db, "enrollment_key.create", user_id=admin.id, target_type="enrollment_key", target_id=key.id,
@@ -62,9 +64,8 @@ def create_key(body: EnrollmentKeyCreate, db: Session = Depends(get_db), admin: 
 
 
 @router.delete("/{key_id}", status_code=status.HTTP_204_NO_CONTENT)
-def revoke_key(key_id: int, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
-    key = db.query(EnrollmentKey).filter(EnrollmentKey.id == key_id).first()
-    if not key:
-        raise HTTPException(status_code=404, detail="Clave no encontrada")
+def revoke_key(key_id: int, db: Session = Depends(get_db), admin: User = Depends(require_admin),
+               org: OrgScope = Depends(current_org)):
+    key = get_scoped_or_404(db, EnrollmentKey, key_id, org, "Clave no encontrada")
     enrollment_service.revoke_key(db, key)
     audit_log(db, "enrollment_key.revoke", user_id=admin.id, target_type="enrollment_key", target_id=key.id)

@@ -43,8 +43,10 @@ class OverlayConflict(ValueError):
 
 # ── lookups ───────────────────────────────────────────────────────────────────
 
-def list_overlays(db: Session) -> list[Overlay]:
-    return db.query(Overlay).order_by(Overlay.id).all()
+def list_overlays(db: Session, scope=None) -> list[Overlay]:
+    from app.services.tenancy import scoped
+
+    return scoped(db.query(Overlay), Overlay, scope).order_by(Overlay.id).all()
 
 
 def get_overlay(db: Session, overlay_id: int) -> Overlay | None:
@@ -78,11 +80,13 @@ def peer_count(db: Session, overlay_id: int) -> int:
     return db.query(Peer).filter(Peer.overlay_id == overlay_id).count()
 
 
-def counts_by_overlay(db: Session) -> dict[int | None, int]:
+def counts_by_overlay(db: Session, scope=None) -> dict[int | None, int]:
     from sqlalchemy import func
 
+    from app.services.tenancy import scoped
+
     rows = (
-        db.query(Peer.overlay_id, func.count(Peer.id))
+        scoped(db.query(Peer.overlay_id, func.count(Peer.id)), Peer, scope)
         .filter(Peer.peer_type != "server")
         .group_by(Peer.overlay_id)
         .all()
@@ -270,7 +274,7 @@ def _validate_name(db: Session, name: str, overlay_id: int | None = None) -> str
 
 # ── CRUD ──────────────────────────────────────────────────────────────────────
 
-def create_overlay(db: Session, data) -> Overlay:
+def create_overlay(db: Session, data, org_id: int | None = None) -> Overlay:
     from app.utils.ip_utils import get_server_ip
     from app.utils.wg_keygen import safe_generate_keypair
 
@@ -293,6 +297,7 @@ def create_overlay(db: Session, data) -> Overlay:
         enabled=data.enabled,
         isolated=data.isolated,
         description=data.description,
+        org_id=org_id or 1,
     )
     db.add(overlay)
     db.commit()

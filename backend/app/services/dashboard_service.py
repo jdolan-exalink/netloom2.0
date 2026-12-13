@@ -2,11 +2,12 @@ from sqlalchemy.orm import Session
 
 from app.models.peer import Peer
 from app.schemas.dashboard import DashboardStats, OverlayCount, PeerStatusItem, TrafficItem
+from app.services.tenancy import scoped
 from app.services.wg_service import get_peer_statuses
 
 
-def get_stats(db: Session) -> DashboardStats:
-    peers = db.query(Peer).filter(Peer.peer_type != "server").all()
+def get_stats(db: Session, scope=None) -> DashboardStats:
+    peers = scoped(db.query(Peer), Peer, scope).filter(Peer.peer_type != "server").all()
     statuses = get_peer_statuses()
 
     online = 0
@@ -25,7 +26,7 @@ def get_stats(db: Session) -> DashboardStats:
 
     enabled = [p for p in peers if p.is_enabled]
     return DashboardStats(
-        overlays=_overlay_counts(db, enabled),
+        overlays=_overlay_counts(db, enabled, scope),
         total_peers=len(enabled),
         online_peers=online,
         offline_peers=len(enabled) - online,
@@ -36,11 +37,11 @@ def get_stats(db: Session) -> DashboardStats:
     )
 
 
-def _overlay_counts(db: Session, enabled: list[Peer]) -> list[OverlayCount]:
+def _overlay_counts(db: Session, enabled: list[Peer], scope=None) -> list[OverlayCount]:
     from app.config import settings
     from app.models.overlay import Overlay
 
-    overlays = db.query(Overlay).order_by(Overlay.id).all()
+    overlays = scoped(db.query(Overlay), Overlay, scope).order_by(Overlay.id).all()
     if not overlays:
         return []
     counts: dict[int | None, int] = {}
@@ -52,8 +53,8 @@ def _overlay_counts(db: Session, enabled: list[Peer]) -> list[OverlayCount]:
     return out
 
 
-def get_peers_status(db: Session) -> list[PeerStatusItem]:
-    peers = db.query(Peer).filter(Peer.peer_type != "server").order_by(Peer.name).all()
+def get_peers_status(db: Session, scope=None) -> list[PeerStatusItem]:
+    peers = scoped(db.query(Peer), Peer, scope).filter(Peer.peer_type != "server").order_by(Peer.name).all()
     statuses = get_peer_statuses()
 
     result = []
@@ -77,8 +78,8 @@ def get_peers_status(db: Session) -> list[PeerStatusItem]:
     return result
 
 
-def get_traffic(db: Session) -> list[TrafficItem]:
-    peers = db.query(Peer).filter(Peer.is_enabled == True, Peer.peer_type != "server").all()
+def get_traffic(db: Session, scope=None) -> list[TrafficItem]:
+    peers = scoped(db.query(Peer), Peer, scope).filter(Peer.is_enabled == True, Peer.peer_type != "server").all()
     statuses = get_peer_statuses()
 
     result = []

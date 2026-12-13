@@ -1,3 +1,4 @@
+from app.services.tenancy import OrgScope
 from datetime import datetime, timezone
 import json
 import pytest
@@ -101,9 +102,9 @@ def test_manual_ack_rejects_old_revision(db, synced):
     from app.schemas.peer import ConfigAppliedRequest
     users, peers = synced
     peer = peers[0]
-    acknowledge_manual_config(peer.id, ConfigAppliedRequest(revision=peer.config_revision), db, users[0])
+    acknowledge_manual_config(peer.id, ConfigAppliedRequest(revision=peer.config_revision), db, users[0], OrgScope(users[0], None))
     old = peer.config_revision
     db.add(Network(name="Nueva", subnet="192.168.208.0/24")); db.commit(); sync_service.refresh_revisions(db)
     with pytest.raises(HTTPException):
-        acknowledge_manual_config(peer.id, ConfigAppliedRequest(revision=old), db, users[0])
+        acknowledge_manual_config(peer.id, ConfigAppliedRequest(revision=old), db, users[0], OrgScope(users[0], None))
     assert sync_service.sync_state(peer)[0] != "green"

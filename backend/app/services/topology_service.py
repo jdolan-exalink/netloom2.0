@@ -36,7 +36,9 @@ def _online(peer: Peer, statuses: dict[str, PeerStatus]) -> tuple[bool, int]:
     return bool(peer.is_enabled and st.is_online), int(st.last_handshake or 0)
 
 
-def build_topology(db: Session, statuses: dict[str, PeerStatus]) -> Topology:
+def build_topology(db: Session, statuses: dict[str, PeerStatus], scope=None) -> Topology:
+    from app.services.tenancy import scoped
+
     cfg = db.query(ServerConfig).first()
     server = TopologyServer(
         endpoint=cfg.endpoint if cfg else "",
@@ -44,9 +46,9 @@ def build_topology(db: Session, statuses: dict[str, PeerStatus]) -> Topology:
         firewall_enabled=bool(cfg.firewall_enabled) if cfg else False,
     )
 
-    networks = db.query(Network).order_by(Network.name).all()
+    networks = scoped(db.query(Network), Network, scope).order_by(Network.name).all()
     net_objs = [(n.id, ipaddress.ip_network(n.subnet, strict=False)) for n in networks]
-    peers = db.query(Peer).options(joinedload(Peer.user)).filter(Peer.revoked_at.is_(None)).order_by(Peer.name).all()
+    peers = scoped(db.query(Peer), Peer, scope).options(joinedload(Peer.user)).filter(Peer.revoked_at.is_(None)).order_by(Peer.name).all()
     memberships = effective_groups(db)
 
     def reached(cidrs: list[str]) -> list[int]:
@@ -75,7 +77,7 @@ def build_topology(db: Session, statuses: dict[str, PeerStatus]) -> Topology:
         ))
 
     groups: list[TopologyGroup] = []
-    for g in db.query(PeerGroup).order_by(PeerGroup.name).all():
+    for g in scoped(db.query(PeerGroup), PeerGroup, scope).order_by(PeerGroup.name).all():
         members = [d for d in devices if g.id in d.group_ids]
         reach = sorted({n for d in members for n in d.reach})
         groups.append(TopologyGroup(id=g.id, name=g.name, device_ids=[d.id for d in members], reach=reach))

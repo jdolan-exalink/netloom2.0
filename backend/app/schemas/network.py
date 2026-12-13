@@ -63,6 +63,7 @@ class NetworkResponse(BaseModel):
     gateway_ip: str | None = None
     peer_count: int = 0
     peers: list[dict] = []
+    org_id: int = 1
 
     model_config = {"from_attributes": True}
 

@@ -2,7 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.dependencies import require_admin
+from app.dependencies import current_org, require_admin
+from app.services.tenancy import OrgScope
 from app.models.user import User
 from app.schemas.group import (
     AddMembersRequest,
@@ -30,8 +31,9 @@ def _apply_group_changes(db: Session) -> None:
 def list_groups(
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
-    groups = group_service.list_groups(db)
+    groups = group_service.list_groups(db, org)
     result = []
     for g in groups:
         count = group_service.get_member_count(db, g.id)
@@ -46,8 +48,9 @@ def get_group(
     group_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
-    group = group_service.get_group(db, group_id)
+    group = group_service.get_group(db, group_id, org)
     if not group:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Group not found")
     count = group_service.get_member_count(db, group_id)
@@ -61,8 +64,9 @@ def create_group(
     body: PeerGroupCreate,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
-    group = group_service.create_group(db, body)
+    group = group_service.create_group(db, body, org.target())
     _apply_group_changes(db)
     resp = PeerGroupResponse.model_validate(group)
     resp.member_count = 0
@@ -75,8 +79,9 @@ def update_group(
     body: PeerGroupUpdate,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
-    group = group_service.get_group(db, group_id)
+    group = group_service.get_group(db, group_id, org)
     if not group:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Group not found")
     group = group_service.update_group(db, group, body)
@@ -92,8 +97,9 @@ def delete_group(
     group_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
-    group = group_service.get_group(db, group_id)
+    group = group_service.get_group(db, group_id, org)
     if not group:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Group not found")
     group_service.delete_group(db, group)
@@ -106,8 +112,9 @@ def add_members(
     body: AddMembersRequest,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
-    group = group_service.get_group(db, group_id)
+    group = group_service.get_group(db, group_id, org)
     if not group:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Group not found")
     added = group_service.add_members(db, group_id, body.peer_ids)
@@ -121,7 +128,10 @@ def remove_member(
     peer_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
+    if not group_service.get_group(db, group_id, org):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
     removed = group_service.remove_member(db, group_id, peer_id)
     if not removed:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
@@ -133,8 +143,9 @@ def get_group_members(
     group_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
-    group = group_service.get_group(db, group_id)
+    group = group_service.get_group(db, group_id, org)
     if not group:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Group not found")
     return group_service.get_members(db, group_id)
@@ -147,9 +158,10 @@ def get_group_networks(
     group_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     """List all networks assigned to a group."""
-    group = group_service.get_group(db, group_id)
+    group = group_service.get_group(db, group_id, org)
     if not group:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Group not found")
     
@@ -178,13 +190,14 @@ def assign_network_to_group(
     body: GroupNetworkAssignmentCreate,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     """Assign a network to a group with allow/deny action."""
-    group = group_service.get_group(db, group_id)
+    group = group_service.get_group(db, group_id, org)
     if not group:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Group not found")
     
-    network = db.query(Network).filter(Network.id == body.network_id).first()
+    network = db.query(Network).filter(Network.id == body.network_id, Network.org_id == group.org_id).first()
     if not network:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Network not found")
     
@@ -223,8 +236,11 @@ def remove_network_from_group(
     network_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     """Remove a network assignment from a group."""
+    if not group_service.get_group(db, group_id, org):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Network assignment not found")
     assignment = db.query(GroupNetworkAccess).filter(
         GroupNetworkAccess.group_id == group_id,
         GroupNetworkAccess.network_id == network_id,

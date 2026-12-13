@@ -89,6 +89,7 @@ def _utc_iso(dt):
 
 class PeerResponse(BaseModel):
     id: int
+    org_id: int = 1
     name: str
     peer_type: str
     device_type: str | None
@@ -144,6 +145,7 @@ class PeerResponse(BaseModel):
 
         return cls(
             id=peer.id,
+            org_id=getattr(peer, "org_id", None) or 1,
             name=peer.name,
             peer_type=peer.peer_type,
             device_type=peer.device_type,

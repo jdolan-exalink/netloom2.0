@@ -2,7 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.dependencies import require_admin
+from app.dependencies import current_org, require_admin
+from app.services.tenancy import OrgScope, get_scoped_or_404, scoped
 from app.models.ip_group import IpGroup, IpGroupEntry
 from app.models.network import Network
 from app.models.user import User
@@ -40,6 +41,7 @@ def _entry_response(entry: IpGroupEntry) -> IpGroupEntryResponse:
 def _group_response(group: IpGroup) -> IpGroupResponse:
     return IpGroupResponse(
         id=group.id,
+        org_id=group.org_id,
         name=group.name,
         network_id=group.network_id,
         network_name=group.network.name if group.network else None,
@@ -81,8 +83,9 @@ def list_ip_groups(
     network_id: int | None = None,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
-    query = db.query(IpGroup)
+    query = scoped(db.query(IpGroup), IpGroup, org)
     if network_id is not None:
         query = query.filter(IpGroup.network_id == network_id)
     return [_group_response(g) for g in query.all()]
@@ -93,10 +96,9 @@ def get_ip_group(
     ip_group_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
-    g = db.query(IpGroup).filter(IpGroup.id == ip_group_id).first()
-    if not g:
-        raise HTTPException(status_code=404, detail="IP Group not found")
+    g = get_scoped_or_404(db, IpGroup, ip_group_id, org, "IP Group not found")
     return _group_response(g)
 
 
@@ -105,11 +107,11 @@ def create_ip_group(
     body: IpGroupCreate,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
-    network = db.query(Network).filter(Network.id == body.network_id).first()
-    if not network:
-        raise HTTPException(status_code=404, detail="Network not found")
+    network = get_scoped_or_404(db, Network, body.network_id, org, "Network not found")
 
+    # Resource names stay unique across organizations (see docs/MULTITENANT.md).
     existing = db.query(IpGroup).filter(IpGroup.name == body.name).first()
     if existing:
         raise HTTPException(status_code=400, detail=f"IP Group '{body.name}' already exists")
@@ -118,6 +120,7 @@ def create_ip_group(
         name=body.name,
         network_id=body.network_id,
         description=body.description,
+        org_id=network.org_id,
     )
     db.add(ip_group)
     db.flush()
@@ -142,12 +145,15 @@ def update_ip_group(
     body: IpGroupUpdate,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
-    g = db.query(IpGroup).filter(IpGroup.id == ip_group_id).first()
-    if not g:
-        raise HTTPException(status_code=404, detail="IP Group not found")
+    g = get_scoped_or_404(db, IpGroup, ip_group_id, org, "IP Group not found")
 
     update_data = body.model_dump(exclude_unset=True)
+    if update_data.get("network_id") is not None:
+        net = db.get(Network, update_data["network_id"])
+        if net is None or net.org_id != g.org_id:
+            raise HTTPException(status_code=404, detail="Network not found")
     for key, value in update_data.items():
         setattr(g, key, value)
 
@@ -161,10 +167,9 @@ def delete_ip_group(
     ip_group_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
-    g = db.query(IpGroup).filter(IpGroup.id == ip_group_id).first()
-    if not g:
-        raise HTTPException(status_code=404, detail="IP Group not found")
+    g = get_scoped_or_404(db, IpGroup, ip_group_id, org, "IP Group not found")
 
     from app.models.group import Policy
     policies_using = db.query(Policy).filter(Policy.dest_ip_group_id == ip_group_id).count()
@@ -182,10 +187,9 @@ def add_entry(
     body: IpGroupEntryCreate,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
-    g = db.query(IpGroup).filter(IpGroup.id == ip_group_id).first()
-    if not g:
-        raise HTTPException(status_code=404, detail="IP Group not found")
+    g = get_scoped_or_404(db, IpGroup, ip_group_id, org, "IP Group not found")
 
     if _find_duplicate(db, ip_group_id, body):
         raise HTTPException(status_code=400, detail=f"{body.ip_address} ya está en este recurso")
@@ -206,7 +210,9 @@ def update_entry(
     body: IpGroupEntryUpdate,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
+    get_scoped_or_404(db, IpGroup, ip_group_id, org, "Entry not found")
     entry = db.query(IpGroupEntry).filter(
         IpGroupEntry.id == entry_id,
         IpGroupEntry.ip_group_id == ip_group_id,
@@ -241,7 +247,9 @@ def delete_entry(
     entry_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
+    get_scoped_or_404(db, IpGroup, ip_group_id, org, "Entry not found")
     entry = db.query(IpGroupEntry).filter(
         IpGroupEntry.id == entry_id,
         IpGroupEntry.ip_group_id == ip_group_id,

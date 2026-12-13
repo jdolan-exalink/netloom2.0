@@ -4,7 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.dependencies import require_admin
+from app.dependencies import current_org, require_admin
+from app.services.tenancy import OrgScope, get_scoped_or_404, scoped
 from app.models.user import User
 from app.models.device import Device
 from app.schemas.device import (
@@ -25,9 +26,10 @@ def list_devices(
     limit: int = Query(100, ge=1, le=1000),
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     """List all registered devices."""
-    query = db.query(Device)
+    query = scoped(db.query(Device), Device, org)
     
     if user_id is not None:
         query = query.filter(Device.user_id == user_id)
@@ -44,11 +46,10 @@ def get_device(
     device_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     """Get device details."""
-    device = db.query(Device).filter(Device.id == device_id).first()
-    if not device:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device not found")
+    device = get_scoped_or_404(db, Device, device_id, org, "Device not found")
     return device
 
 
@@ -59,11 +60,10 @@ def update_device(
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     """Update device details."""
-    device = db.query(Device).filter(Device.id == device_id).first()
-    if not device:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device not found")
+    device = get_scoped_or_404(db, Device, device_id, org, "Device not found")
     
     update_data = body.model_dump(exclude_unset=True)
     for field, value in update_data.items():

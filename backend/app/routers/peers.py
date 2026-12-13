@@ -6,7 +6,8 @@ import json
 import re
 
 from app.database import get_db
-from app.dependencies import require_admin
+from app.dependencies import current_org, require_admin
+from app.services.tenancy import OrgScope
 from app.models.network import Network
 from app.models.user import User
 from app.schemas.peer import (
@@ -49,10 +50,11 @@ def list_peers(
     peer_type: str | None = None,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     from app.services.wg_service import get_peer_statuses
 
-    peers = peer_service.list_peers(db, peer_type=peer_type)
+    peers = peer_service.list_peers(db, peer_type=peer_type, scope=org)
     wg_statuses = get_peer_statuses()
 
     result = []
@@ -67,10 +69,11 @@ def get_peer(
     peer_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     from app.services.wg_service import get_peer_statuses
 
-    peer = peer_service.get_peer(db, peer_id)
+    peer = peer_service.get_peer(db, peer_id, org)
     if not peer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
 
@@ -85,6 +88,7 @@ def create_roadwarrior(
     body: RoadWarriorCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     if body.username and not current_user.is_admin:
         raise HTTPException(
@@ -92,7 +96,7 @@ def create_roadwarrior(
             detail="Solo un administrador puede crear o vincular usuarios",
         )
     try:
-        peer = peer_service.create_roadwarrior(db, body, created_by=current_user.id)
+        peer = peer_service.create_roadwarrior(db, body, created_by=current_user.id, org_id=org.org_id)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     audit_log(db, "peer.create", user_id=current_user.id, target_type="peer", target_id=peer.id,
@@ -105,9 +109,10 @@ def create_branch_office(
     body: BranchOfficeCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     try:
-        peer = peer_service.create_branch_office(db, body, created_by=current_user.id)
+        peer = peer_service.create_branch_office(db, body, created_by=current_user.id, org_id=org.target())
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     audit_log(db, "peer.create", user_id=current_user.id, target_type="peer", target_id=peer.id, details={"name": peer.name, "type": "branch_office"})
@@ -120,13 +125,14 @@ def update_peer(
     body: PeerUpdate,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     if body.username and not current_user.is_admin:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Solo un administrador puede crear o vincular usuarios",
         )
-    peer = peer_service.get_peer(db, peer_id)
+    peer = peer_service.get_peer(db, peer_id, org)
     if not peer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
     before = audit_snapshot(peer, PEER_AUDIT_FIELDS)
@@ -147,14 +153,18 @@ def update_peer_groups(
     body: AddMembersRequest,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     """Replace all group memberships for a peer with the given list."""
     from app.models.group import PeerGroupMember
     from app.services.peer_service import _bump_config_changed
-    peer = peer_service.get_peer(db, peer_id)
+    peer = peer_service.get_peer(db, peer_id, org)
     if not peer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
 
+    from app.models.group import PeerGroup
+    from app.services.tenancy import require_org_refs
+    require_org_refs(db, PeerGroup, body.peer_ids, peer.org_id, "Group not found")
     db.query(PeerGroupMember).filter(PeerGroupMember.peer_id == peer_id).delete()
 
     for gid in body.peer_ids:
@@ -191,18 +201,21 @@ def revoke_peer(
     peer_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
-    peer = peer_service.get_peer(db, peer_id)
+    peer = peer_service.get_peer(db, peer_id, org)
     if not peer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
     _protect_system_peer(peer)
+    peer_org = peer.org_id
     try:
         peer_service.revoke_peer(db, peer)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Failed to revoke peer: {str(e)}")
-    audit_log(db, "peer.revoke", user_id=current_user.id, target_type="peer", target_id=peer_id, details={"name": peer.name})
+    audit_log(db, "peer.revoke", user_id=current_user.id, target_type="peer", target_id=peer_id, details={"name": peer.name},
+              org_id=peer_org)
     return {"message": f"Peer '{peer.name}' deleted successfully"}
 
 
@@ -211,8 +224,9 @@ def toggle_peer(
     peer_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
-    peer = peer_service.get_peer(db, peer_id)
+    peer = peer_service.get_peer(db, peer_id, org)
     if not peer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
     _protect_system_peer(peer)
@@ -225,8 +239,9 @@ def regenerate_keys(
     peer_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
-    peer = peer_service.get_peer(db, peer_id)
+    peer = peer_service.get_peer(db, peer_id, org)
     if not peer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
     _protect_system_peer(peer)
@@ -248,8 +263,9 @@ def download_config(
     peer_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
-    peer = peer_service.get_peer(db, peer_id)
+    peer = peer_service.get_peer(db, peer_id, org)
     if not peer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
     _require_server_key(peer)
@@ -276,9 +292,10 @@ def download_mikrotik_config(
     peer_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     """Download MikroTik RouterOS CLI commands for WinBox terminal."""
-    peer = peer_service.get_peer(db, peer_id)
+    peer = peer_service.get_peer(db, peer_id, org)
     if not peer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
     _require_server_key(peer)
@@ -304,9 +321,10 @@ def download_opnsense_config(
     peer_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     """Shell script for the router: a site runs it as a router, a client as a roadwarrior."""
-    peer = peer_service.get_peer(db, peer_id)
+    peer = peer_service.get_peer(db, peer_id, org)
     if not peer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
     _require_server_key(peer)
@@ -349,8 +367,9 @@ def get_qrcode(
     peer_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
-    peer = peer_service.get_peer(db, peer_id)
+    peer = peer_service.get_peer(db, peer_id, org)
     if not peer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
     _require_server_key(peer)
@@ -370,8 +389,9 @@ def get_permissions(
     peer_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
-    peer = peer_service.get_peer(db, peer_id)
+    peer = peer_service.get_peer(db, peer_id, org)
     if not peer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
     return compile_override_summary(db, peer_id)
@@ -383,8 +403,9 @@ def upsert_override(
     body: PeerOverrideCreate,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
-    peer = peer_service.get_peer(db, peer_id)
+    peer = peer_service.get_peer(db, peer_id, org)
     if not peer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
     return peer_service.upsert_override(db, peer, body)
@@ -396,7 +417,10 @@ def delete_override(
     network_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
+    if not peer_service.get_peer(db, peer_id, org):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Override not found")
     deleted = peer_service.delete_override(db, peer_id, network_id)
     if not deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Override not found")
@@ -407,6 +431,7 @@ def get_sync_status(
     peer_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     """
     Return sync status for a peer.
@@ -417,7 +442,7 @@ def get_sync_status(
     from app.models.server_config import ServerConfig
     from app.services.wg_service import get_peer_statuses
 
-    peer = peer_service.get_peer(db, peer_id)
+    peer = peer_service.get_peer(db, peer_id, org)
     if not peer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
 
@@ -446,10 +471,10 @@ def get_sync_status(
 
 
 @router.post("/{peer_id}/config/ack")
-def acknowledge_manual_config(peer_id: int, body: ConfigAppliedRequest, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def acknowledge_manual_config(peer_id: int, body: ConfigAppliedRequest, db: Session = Depends(get_db), user: User = Depends(require_admin), org: OrgScope = Depends(current_org)):
     """Explicit operator confirmation for routers without a managed sync client."""
     from datetime import datetime, timezone
-    peer = peer_service.get_peer(db, peer_id)
+    peer = peer_service.get_peer(db, peer_id, org)
     if not peer or peer.is_system:
         raise HTTPException(404, "Peer no encontrado")
     if body.revision != peer.config_revision or body.revision <= 0:
@@ -463,11 +488,11 @@ def acknowledge_manual_config(peer_id: int, body: ConfigAppliedRequest, db: Sess
 
 
 @router.get("/{peer_id}/config/update-mikrotik")
-def mikrotik_update(peer_id: int, interface: str, db: Session = Depends(get_db), _: User = Depends(require_admin)):
+def mikrotik_update(peer_id: int, interface: str, db: Session = Depends(get_db), _: User = Depends(require_admin), org: OrgScope = Depends(current_org)):
     import re
     if not re.fullmatch(r"[a-zA-Z0-9_-]{1,32}", interface):
         raise HTTPException(422, "Nombre de interfaz inválido")
-    peer = peer_service.get_peer(db, peer_id)
+    peer = peer_service.get_peer(db, peer_id, org)
     if not peer or peer.peer_type != "branch_office":
         raise HTTPException(404, "Sucursal no encontrada")
     cfg = _get_server_config(db, peer)

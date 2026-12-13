@@ -1,6 +1,6 @@
 import axios from "axios";
 import { getCookie } from "@/lib/utils";
-import { MFA_SETUP_EVENT } from "@/lib/roles";
+import { MFA_SETUP_EVENT, ORG_HEADER, getActiveOrg } from "@/lib/roles";
 
 const client = axios.create({
   baseURL: "/api",
@@ -15,6 +15,13 @@ client.interceptors.request.use((config) => {
       config.headers["x-csrf-token"] = csrf;
     }
   }
+  return config;
+});
+
+// Superadmin's active organization (the server ignores it for everyone else).
+client.interceptors.request.use((config) => {
+  const org = getActiveOrg();
+  if (org !== null) config.headers[ORG_HEADER] = String(org);
   return config;
 });
 

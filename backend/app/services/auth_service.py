@@ -249,6 +249,7 @@ def create_admin_user(db: Session) -> None:
         password_hash=hash_password(settings.admin_password),
         must_change_password=True,
         is_admin=True,
+        is_superadmin=True,  # the bootstrap account administers the whole installation
     )
     db.add(user)
     db.commit()

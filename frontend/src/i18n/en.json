@@ -28,7 +28,8 @@
       "access": "Matrix",
       "gateways": "Gateways and DNS",
       "systemTokens": "API tokens",
-      "overlays": "VPN networks"
+      "overlays": "VPN networks",
+      "systemOrganizations": "Organizations"
     },
     "context": "{{section}} sections",
     "collapse": "Hide panel",
@@ -53,7 +54,8 @@
       "peers": "",
       "access": "",
       "gateways": "",
-      "overlays": ""
+      "overlays": "",
+      "systemOrganizations": "Organizations (tenants) sharing this server."
     }
   },
   "user": {

@@ -2,10 +2,11 @@ import { Network } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
-import { NAV_SECTIONS, type NavSection } from "./nav";
+import { FULL_ACCESS, visibleSections, type NavAccess, type NavSection } from "./nav";
 
-export function NavRail({ active }: { active: NavSection }) {
+export function NavRail({ active, access = FULL_ACCESS }: { active: NavSection; access?: NavAccess }) {
   const { t } = useTranslation();
+  const sections = visibleSections(access);
   return (
     <nav
       aria-label={t("nav.label")}
@@ -15,7 +16,7 @@ export function NavRail({ active }: { active: NavSection }) {
       <div className="mb-3 flex size-10 items-center justify-center rounded-m3-md bg-primary text-on-primary" aria-hidden>
         <Network className="size-5" strokeWidth={2.2} />
       </div>
-      {NAV_SECTIONS.map((s, i) => {
+      {sections.map((s, i) => {
         const current = s.id === active.id;
         const Icon = s.icon;
         return (
@@ -26,7 +27,7 @@ export function NavRail({ active }: { active: NavSection }) {
             className={cn(
               "group flex w-15 flex-col items-center gap-1 rounded-m3-md py-1 text-[11px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-primary",
               current ? "text-on-primary-container" : "text-on-surface-variant hover:text-on-surface",
-              i === NAV_SECTIONS.length - 1 && "mt-auto",
+              i === sections.length - 1 && "mt-auto",
             )}
           >
             <span

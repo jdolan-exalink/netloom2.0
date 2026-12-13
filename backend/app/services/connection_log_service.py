@@ -20,8 +20,12 @@ def log_connection(
     source_ip: str | None = None,
     duration_ms: int | None = None,
 ) -> ConnectionLog:
-    """Log a WireGuard connection event."""
+    """Log a WireGuard connection event (in the device's organization; system events: Default)."""
+    from app.models.organization import DEFAULT_ORG_ID
+
+    owner = db.get(Peer, peer_id) if peer_id is not None else None
     entry = ConnectionLog(
+        org_id=owner.org_id if owner is not None and owner.org_id else DEFAULT_ORG_ID,
         peer_id=peer_id,
         peer_name=peer_name,
         peer_ip=peer_ip,
@@ -45,9 +49,10 @@ def list_logs(
     event_type: str | None = None,
     severity: str | None = None,
     peer_id: int | None = None,
+    scope=None,
 ) -> list[ConnectionLog]:
     """List connection logs with optional filters."""
-    query = db.query(ConnectionLog).order_by(ConnectionLog.timestamp.desc())
+    query = scope_logs(db.query(ConnectionLog), scope).order_by(ConnectionLog.timestamp.desc())
     if event_type:
         query = query.filter(ConnectionLog.event_type == event_type)
     if severity:
@@ -57,23 +62,34 @@ def list_logs(
     return query.offset(offset).limit(limit).all()
 
 
-def get_stats(db: Session) -> dict:
+def scope_logs(query, scope):
+    """Organization admins see their devices' events; system events are for superadmins."""
+    if scope is None:
+        return query
+    if scope.org_id is not None:
+        query = query.filter(ConnectionLog.org_id == scope.org_id)
+    if not scope.is_superadmin:
+        query = query.filter(ConnectionLog.peer_id.isnot(None))
+    return query
+
+
+def get_stats(db: Session, scope=None) -> dict:
     """Get connection statistics and health overview."""
     # Count by type
-    type_counts = db.query(
+    type_counts = scope_logs(db.query(
         ConnectionLog.event_type,
         func.count(ConnectionLog.id)
-    ).group_by(ConnectionLog.event_type).all()
+    ), scope).group_by(ConnectionLog.event_type).all()
 
     # Count by severity
-    severity_counts = db.query(
+    severity_counts = scope_logs(db.query(
         ConnectionLog.severity,
         func.count(ConnectionLog.id)
-    ).group_by(ConnectionLog.severity).all()
+    ), scope).group_by(ConnectionLog.severity).all()
 
     # Recent errors (last 24h)
     cutoff = datetime.now() - timedelta(hours=24)
-    recent_errors = db.query(ConnectionLog).filter(
+    recent_errors = scope_logs(db.query(ConnectionLog), scope).filter(
         ConnectionLog.severity.in_(["error", "critical"]),
         ConnectionLog.timestamp >= cutoff,
     ).order_by(ConnectionLog.timestamp.desc()).limit(20).all()
@@ -96,11 +112,14 @@ def get_stats(db: Session) -> dict:
     from app.services import wg_service  # local import: wg_service imports this module
 
     statuses = wg_service.get_peer_statuses()
-    enabled = db.query(Peer).filter(Peer.peer_type != "server", Peer.is_enabled == True).all()  # noqa: E712
+    peers_q = db.query(Peer).filter(Peer.peer_type != "server", Peer.is_enabled == True)  # noqa: E712
+    if scope is not None and scope.org_id is not None:
+        peers_q = peers_q.filter(Peer.org_id == scope.org_id)
+    enabled = peers_q.all()
     online = sum(1 for p in enabled if (st := statuses.get(p.public_key)) and st.is_online)
 
     return {
-        "total_events": db.query(ConnectionLog).count(),
+        "total_events": scope_logs(db.query(ConnectionLog), scope).count(),
         "online_peers": online,
         "offline_peers": len(enabled) - online,
         "events_by_type": {row[0]: row[1] for row in type_counts},

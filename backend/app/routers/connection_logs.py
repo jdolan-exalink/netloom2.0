@@ -2,7 +2,8 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.dependencies import require_admin
+from app.dependencies import current_org, require_admin
+from app.services.tenancy import OrgScope
 from app.models.user import User
 from app.schemas.connection_log import ConnectionLogResponse, ConnectionStats
 from app.services import connection_log_service
@@ -19,10 +20,11 @@ def list_connection_logs(
     peer_id: int | None = Query(None),
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     return connection_log_service.list_logs(
         db, limit=limit, offset=offset,
-        event_type=event_type, severity=severity, peer_id=peer_id,
+        event_type=event_type, severity=severity, peer_id=peer_id, scope=org,
     )
 
 
@@ -30,8 +32,9 @@ def list_connection_logs(
 def get_connection_stats(
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
-    return connection_log_service.get_stats(db)
+    return connection_log_service.get_stats(db, scope=org)
 
 
 @router.post("/sync")

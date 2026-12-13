@@ -417,7 +417,8 @@ def mfa_reset(user_id: int, db: Session = Depends(get_db), admin: User = Depends
     if admin.role != "admin":
         raise HTTPException(status_code=403, detail="Tu rol no permite hacer este cambio")
     user = db.get(User, user_id)
-    if not user:
+    # Organization admins only reach their organization's accounts, and never a superadmin's.
+    if not user or (not admin.is_superadmin and (user.org_id != admin.org_id or user.is_superadmin)):
         raise HTTPException(status_code=404, detail="User not found")
     _clear_mfa(user)
     db.commit()

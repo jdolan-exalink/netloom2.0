@@ -5,6 +5,7 @@ from datetime import datetime
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.models.organization import org_id_column
 from app.database import Base
 
 
@@ -13,6 +14,7 @@ class IpGroup(Base):
     __tablename__ = "ip_groups"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    org_id: Mapped[int] = org_id_column()  # tenant (organizations.id), see docs/MULTITENANT.md
     name: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     network_id: Mapped[int] = mapped_column(Integer, ForeignKey("networks.id", ondelete="CASCADE"), nullable=False)
     description: Mapped[str | None] = mapped_column(String, nullable=True)

@@ -5,6 +5,7 @@ from app.database import get_db
 from app.models.user import User
 from app.services import api_token_service
 from app.services.auth_service import DASHBOARD, verify_token
+from app.services.tenancy import ORG_HEADER, OrgScope, resolve_scope
 
 
 def get_current_user(
@@ -86,7 +87,7 @@ def require_admin_account(
         )
     from app.services.rbac import allowed
 
-    if not allowed(current_user.role, request.method, request.url.path):
+    if not allowed(current_user.role, request.method, request.url.path, superadmin=bool(current_user.is_superadmin)):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tu rol no permite hacer este cambio")
     return current_user
 
@@ -102,9 +103,34 @@ def require_admin(
         )
     from app.services.rbac import allowed
 
-    if not allowed(current_user.role, request.method, request.url.path):
+    if not allowed(current_user.role, request.method, request.url.path, superadmin=bool(current_user.is_superadmin)):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Tu rol no permite hacer este cambio",
         )
     return current_user
+
+
+def require_superadmin(current_user: User = Depends(require_admin)) -> User:
+    """Global (system-wide) administration: organizations, server, backups, SSO, ..."""
+    if not current_user.is_superadmin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Superadmin privileges required")
+    return current_user
+
+
+def current_org(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+) -> OrgScope:
+    """The organization the request works in (docs/MULTITENANT.md). Used behind require_admin.
+
+    Superadmins choose it with the X-Netloom-Org header (absent: every organization);
+    everyone else always works in their own organization and the header is ignored.
+    """
+    return resolve_scope(db, current_user, request.headers.get(ORG_HEADER))
+
+
+def scope_for(request: Request, db: Session, user: User) -> OrgScope:
+    """The same scope, for endpoints that authenticate with get_current_user only."""
+    return resolve_scope(db, user, request.headers.get(ORG_HEADER))

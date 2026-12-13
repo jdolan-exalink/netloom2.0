@@ -16,6 +16,7 @@ class PeerGroupResponse(BaseModel):
     name: str
     description: str | None
     member_count: int = 0
+    org_id: int = 1
 
     model_config = {"from_attributes": True}
 

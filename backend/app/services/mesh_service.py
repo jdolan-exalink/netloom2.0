@@ -126,7 +126,8 @@ def peers_for(db: Session, me: Peer, statuses: dict[str, PeerStatus], now: datet
     out: list[MeshPeer] = []
     others = (
         db.query(Peer)
-        .filter(Peer.id != me.id, Peer.is_enabled == True, Peer.revoked_at.is_(None), Peer.peer_type != "server")  # noqa: E712
+        .filter(Peer.id != me.id, Peer.is_enabled == True, Peer.revoked_at.is_(None), Peer.peer_type != "server",  # noqa: E712
+                Peer.org_id == me.org_id)  # multitenancy: never pair devices of two organizations
         .all()
     )
     for other in others:
@@ -134,6 +135,8 @@ def peers_for(db: Session, me: Peer, statuses: dict[str, PeerStatus], now: datet
             continue
         if other.overlay_id != me.overlay_id:
             continue  # multi-network: direct links only inside one overlay
+        if other.org_id != me.org_id:
+            continue  # multitenancy (also checked in the query): firewall on or off
         reported = _utc(other.mesh_reported_at)
         if reported is None or now - reported > CANDIDATE_TTL:
             continue

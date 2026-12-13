@@ -13,6 +13,8 @@ interface Props {
   selectedId: number | null;
   onSelect: (user: UserDetail, tab?: "resumen" | "cuenta") => void;
   onAction: (user: UserDetail, action: UserRowAction) => void;
+  /** Organization column: only when a superadmin manages more than one. */
+  showOrg?: boolean;
 }
 
 function IconButton({ label, onClick, children, tone, disabled }: { label: string; onClick: () => void; children: React.ReactNode; tone?: "danger"; disabled?: boolean }) {
@@ -33,7 +35,7 @@ function IconButton({ label, onClick, children, tone, disabled }: { label: strin
   );
 }
 
-export function UsersTable({ users, selectedId, onSelect, onAction }: Props) {
+export function UsersTable({ users, selectedId, onSelect, onAction, showOrg = false }: Props) {
   const { t } = useTranslation();
   const th = "px-3 py-3.5 text-left text-[11px] font-bold uppercase tracking-[0.1em] text-muted-fg";
 
@@ -43,6 +45,7 @@ export function UsersTable({ users, selectedId, onSelect, onAction }: Props) {
         <thead>
           <tr className="border-b border-outline-variant">
             <th scope="col" className={cn(th, "pl-5")}>{t("people.table.person")}</th>
+            {showOrg && <th scope="col" className={th}>{t("organizations.column")}</th>}
             <th scope="col" className={th}>{t("people.table.status")}</th>
             <th scope="col" className={th}>{t("people.table.role")}</th>
             <th scope="col" className={th}>{t("people.table.groups")}</th>
@@ -85,6 +88,9 @@ export function UsersTable({ users, selectedId, onSelect, onAction }: Props) {
                   </button>
                 </td>
 
+                {showOrg && (
+                  <td className="px-3 text-[13px] text-on-surface-variant">{user.org_name ?? "—"}</td>
+                )}
                 <td className="px-3">
                   <span
                     className={cn(

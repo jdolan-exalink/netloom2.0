@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
-from app.dependencies import get_current_user, require_admin
+from app.dependencies import current_org, get_current_user, require_admin
+from app.services.tenancy import OrgScope, scoped
 from app.models.user import User
 from app.models.user_group import UserGroup
 from app.models.group import PeerGroup
@@ -34,6 +35,16 @@ from app.services import wg_service
 router = APIRouter(prefix="/api/v1/users", tags=["users-v1"])
 
 logger = logging.getLogger(__name__)
+
+
+def _target(db: Session, user_id: int, org: OrgScope, current_user: User | None = None) -> User:
+    """A user of the request's organization (404 otherwise). Only superadmins may change superadmins."""
+    user = scoped(db.query(User), User, org).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    if current_user is not None and user.is_superadmin and not current_user.is_superadmin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Sólo un superadministrador puede modificar esta cuenta")
+    return user
 
 
 def _set_owned_peers_enabled(db: Session, user_id: int, enabled: bool) -> int:
@@ -77,12 +88,13 @@ def list_users(
     limit: int = Query(100, ge=1, le=1000),
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     """List users (with their groups) with optional filtering and search.
 
     Machine identities created by enrollment keys are not people: they show up as devices.
     """
-    query = db.query(User).filter(User.auth_source != "machine")
+    query = scoped(db.query(User), User, org).filter(User.auth_source != "machine")
     
     if search:
         search_pattern = f"%{search}%"
@@ -127,6 +139,7 @@ def create_user(
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     """Create a new user."""
     if body.password != body.password_confirm:
@@ -146,6 +159,15 @@ def create_user(
         if existing_email:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already exists")
     
+    # Organization: superadmins may pick one (default: the active one, else Default);
+    # everyone else always creates accounts in their own organization.
+    if (body.org_id is not None or body.is_superadmin) and not current_user.is_superadmin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Superadmin privileges required")
+    target_org = org.target(body.org_id)
+    from app.models.organization import Organization
+    if db.get(Organization, target_org) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found")
+
     user = User(
         username=username,
         email=body.email,
@@ -153,11 +175,13 @@ def create_user(
         is_active=body.is_active,
         is_admin=body.is_admin,
         must_change_password=True,
+        org_id=target_org,
+        is_superadmin=bool(body.is_superadmin and body.is_admin),
     )
     db.add(user)
     db.flush()
-    # Default access: everyone belongs to the "All" group unless an admin changes it.
-    grant_default_all_group(db, user.id)
+    # Default access: everyone belongs to their organization's "All" group unless an admin changes it.
+    grant_default_all_group(db, user.id, target_org)
     db.commit()
     db.refresh(user)
     
@@ -178,11 +202,10 @@ def get_user(
     user_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     """Get user details including assigned groups."""
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    user = _target(db, user_id, org)
     
     # Get user's groups
     user_groups = (
@@ -207,11 +230,14 @@ def update_user(
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     """Update user details."""
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    user = _target(db, user_id, org, current_user)
+    if body.is_superadmin is not None and not current_user.is_superadmin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Superadmin privileges required")
+    if body.is_superadmin is False and user_id == current_user.id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot remove your own superadmin status")
     
     # Prevent self-deactivation
     if user_id == current_user.id and body.is_active is False:
@@ -257,6 +283,7 @@ def disable_user(
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     """Deactivate a user and invalidate all their sessions."""
     if user_id == current_user.id:
@@ -265,9 +292,7 @@ def disable_user(
             detail="Cannot deactivate your own account",
         )
     
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    user = _target(db, user_id, org, current_user)
     
     if user.username == "admin":
         raise HTTPException(
@@ -304,11 +329,10 @@ def enable_user(
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     """Reactivate a user."""
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    user = _target(db, user_id, org, current_user)
     
     if user.is_active:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="User is already active")
@@ -338,11 +362,10 @@ def reset_password(
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     """Admin reset of user password."""
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    user = _target(db, user_id, org, current_user)
     
     user.password_hash = hash_password(body.new_password)
     user.must_change_password = True
@@ -377,9 +400,9 @@ def change_user_password(
     if user_id != current_user.id and not (current_user.is_admin and current_user.role == "admin"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
     
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    from app.dependencies import scope_for
+    org = scope_for(request, db, current_user)
+    user = _target(db, user_id, org, current_user if user_id != current_user.id else None)
     
     # Verify current password (only for self-change)
     if user_id == current_user.id:
@@ -426,11 +449,10 @@ def get_user_groups(
     user_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     """Get groups assigned to a user."""
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    user = _target(db, user_id, org)
     
     groups = (
         db.query(PeerGroup)
@@ -452,14 +474,13 @@ def assign_user_groups(
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     """Assign groups to a user (replaces existing assignments)."""
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    user = _target(db, user_id, org, current_user)
     
-    # Validate all groups exist
-    groups = db.query(PeerGroup).filter(PeerGroup.id.in_(body.group_ids)).all()
+    # Validate all groups exist (in the user's organization)
+    groups = db.query(PeerGroup).filter(PeerGroup.id.in_(body.group_ids), PeerGroup.org_id == user.org_id).all()
     if len(groups) != len(body.group_ids):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="One or more groups not found")
     
@@ -499,13 +520,12 @@ def remove_user_group(
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     """Remove a group assignment from a user."""
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    user = _target(db, user_id, org, current_user)
     
-    group = db.query(PeerGroup).filter(PeerGroup.id == group_id).first()
+    group = db.query(PeerGroup).filter(PeerGroup.id == group_id, PeerGroup.org_id == user.org_id).first()
     if not group:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Group not found")
     
@@ -543,11 +563,10 @@ def get_user_networks(
     user_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     """List all networks assigned to a user."""
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    user = _target(db, user_id, org)
     
     assignments = db.query(UserNetworkAccess).filter(
         UserNetworkAccess.user_id == user_id
@@ -575,13 +594,12 @@ def assign_network_to_user(
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     """Assign a network to a user with allow/deny action."""
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    user = _target(db, user_id, org, current_user)
     
-    network = db.query(Network).filter(Network.id == body.network_id).first()
+    network = db.query(Network).filter(Network.id == body.network_id, Network.org_id == user.org_id).first()
     if not network:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Network not found")
     
@@ -631,8 +649,10 @@ def remove_network_from_user(
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     """Remove a network assignment from a user."""
+    _target(db, user_id, org, current_user)
     assignment = db.query(UserNetworkAccess).filter(
         UserNetworkAccess.user_id == user_id,
         UserNetworkAccess.network_id == network_id,

@@ -12,6 +12,11 @@ export interface User {
   totp_enabled?: boolean;
   /** The server requires MFA and this account has none yet: set it up before anything else. */
   mfa_setup_required?: boolean;
+  /** Organization of the account (multitenant servers). */
+  org_id?: number;
+  org_name?: string;
+  /** Manages every organization and the global system settings. */
+  is_superadmin?: boolean;
 }
 
 export interface MfaSetupResponse {

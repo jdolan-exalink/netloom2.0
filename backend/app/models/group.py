@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.models.organization import org_id_column
 from app.database import Base
 
 if TYPE_CHECKING:
@@ -47,9 +48,12 @@ class GroupNetworkAccess(Base):
 
 class PeerGroup(Base):
     __tablename__ = "peer_groups"
+    # Group names are unique inside an organization (every organization has its own "All").
+    __table_args__ = (UniqueConstraint("org_id", "name", name="uq_peer_groups_org_name"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    name: Mapped[str] = mapped_column(String, unique=True, nullable=False)
+    org_id: Mapped[int] = org_id_column()  # tenant (organizations.id), see docs/MULTITENANT.md
+    name: Mapped[str] = mapped_column(String, nullable=False)
     description: Mapped[str | None] = mapped_column(String, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
@@ -96,6 +100,7 @@ class Policy(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    org_id: Mapped[int] = org_id_column()  # always the source group's organization
     source_group_id: Mapped[int] = mapped_column(Integer, ForeignKey("peer_groups.id", ondelete="CASCADE"), nullable=False)
     dest_group_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("peer_groups.id", ondelete="CASCADE"), nullable=True)
     dest_ip_group_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("ip_groups.id", ondelete="CASCADE"), nullable=True)

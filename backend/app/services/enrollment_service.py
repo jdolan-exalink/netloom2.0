@@ -51,12 +51,18 @@ def to_dict(key: EnrollmentKey) -> dict:
         "tunnel_mode": key.tunnel_mode, "device_type": key.device_type, "expires_at": key.expires_at,
         "revoked_at": key.revoked_at, "last_used_at": key.last_used_at, "created_at": key.created_at,
         "status": status_of(key),
+        "org_id": key.org_id,
     }
 
 
-def create_key(db: Session, data, created_by: int | None) -> tuple[EnrollmentKey, str]:
+def create_key(db: Session, data, created_by: int | None, org_id: int | None = None) -> tuple[EnrollmentKey, str]:
+    """The key enrolls machines into `org_id`; its groups must be of that organization."""
+    from app.models.organization import DEFAULT_ORG_ID
+
+    org_id = org_id or DEFAULT_ORG_ID
     if data.group_ids:
-        found = {g for (g,) in db.query(PeerGroup.id).filter(PeerGroup.id.in_(data.group_ids))}
+        found = {g for (g,) in db.query(PeerGroup.id).filter(PeerGroup.id.in_(data.group_ids),
+                                                               PeerGroup.org_id == org_id)}
         missing = sorted(set(data.group_ids) - found)
         if missing:
             raise ValueError(f"Grupos inexistentes: {missing}")
@@ -72,6 +78,7 @@ def create_key(db: Session, data, created_by: int | None) -> tuple[EnrollmentKey
         device_type=data.device_type,
         expires_at=_now() + timedelta(hours=data.expires_in_hours) if data.expires_in_hours else None,
         created_by=created_by,
+        org_id=org_id,
     )
     db.add(key)
     db.commit()
@@ -132,16 +139,19 @@ def consume(db: Session, raw: str, hostname: str, os_type: str | None = None) ->
         must_change_password=False,
         onboarding_completed=True,
         auth_source=MACHINE,
+        org_id=key.org_id,  # the machine joins the key's organization
     )
     db.add(user)
     db.flush()
 
-    group_ids = json.loads(key.group_ids or "[]")
+    # Only groups still in the key's organization (a group could have been deleted/recreated).
+    group_ids = [gid for (gid,) in db.query(PeerGroup.id).filter(
+        PeerGroup.id.in_(json.loads(key.group_ids or "[]") or [-1]), PeerGroup.org_id == key.org_id)]
     if group_ids:
         for gid in group_ids:
             db.add(UserGroup(user_id=user.id, group_id=gid))
     else:
-        grant_default_all_group(db, user.id)
+        grant_default_all_group(db, user.id, key.org_id)
     db.flush()
 
     peer = create_roadwarrior(
@@ -150,6 +160,7 @@ def consume(db: Session, raw: str, hostname: str, os_type: str | None = None) ->
                           tunnel_mode=key.tunnel_mode, persistent_keepalive=25),
         created_by=key.created_by or user.id,
         owner_user_id=user.id,
+        org_id=key.org_id,
     )
     if os_type:
         peer.os = os_type[:20]

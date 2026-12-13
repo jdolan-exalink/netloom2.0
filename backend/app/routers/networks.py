@@ -2,7 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.dependencies import require_admin
+from app.dependencies import current_org, require_admin
+from app.services.tenancy import OrgScope
 from app.models.user import User
 from app.schemas.network import (
     NetworkCreate,
@@ -30,6 +31,7 @@ def _apply_network_changes(db):
 def apply_changes(
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     """Apply pending network changes to WireGuard config."""
     _apply_network_changes(db)
@@ -40,8 +42,9 @@ def apply_changes(
 def list_networks(
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
-    return network_service.list_networks_with_peers(db)
+    return network_service.list_networks_with_peers(db, org)
 
 
 @router.get("/{network_id}", response_model=NetworkResponse)
@@ -49,8 +52,9 @@ def get_network(
     network_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
-    network = network_service.get_network(db, network_id)
+    network = network_service.get_network(db, network_id, org)
     if not network:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Network not found")
     return network
@@ -61,14 +65,15 @@ def create_network(
     body: NetworkCreate,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
-    has_conflict, conflicting = network_service.check_conflict(db, body.subnet)
+    has_conflict, conflicting = network_service.check_conflict(db, body.subnet, org_id=org.target())
     if has_conflict:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Subnet overlaps with existing network '{conflicting}'",
         )
-    result = network_service.create_network(db, body)
+    result = network_service.create_network(db, body, org_id=org.target())
     _apply_network_changes(db)
     return result
 
@@ -79,8 +84,9 @@ def update_network(
     body: NetworkUpdate,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
-    network = network_service.get_network(db, network_id)
+    network = network_service.get_network(db, network_id, org)
     if not network:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Network not found")
     result = network_service.update_network(db, network, body)
@@ -93,8 +99,9 @@ def delete_network(
     network_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
-    network = network_service.get_network(db, network_id)
+    network = network_service.get_network(db, network_id, org)
     if not network:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Network not found")
     network_service.delete_network(db, network)
@@ -107,9 +114,10 @@ def assign_peers(
     body: NetworkPeersUpdate,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     """Assign peers to a network. Replaces existing assignments."""
-    network = network_service.get_network(db, network_id)
+    network = network_service.get_network(db, network_id, org)
     if not network:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Network not found")
     result = network_service.assign_peers_to_network(db, network, body.peer_ids)
@@ -123,9 +131,10 @@ def add_peer(
     peer_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     """Add a single peer to a network."""
-    network = network_service.get_network(db, network_id)
+    network = network_service.get_network(db, network_id, org)
     if not network:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Network not found")
     result = network_service.add_peer_to_network(db, network, peer_id)
@@ -139,9 +148,10 @@ def remove_peer(
     peer_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
     """Remove a peer from a network."""
-    network = network_service.get_network(db, network_id)
+    network = network_service.get_network(db, network_id, org)
     if not network:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Network not found")
     result = network_service.remove_peer_from_network(db, network, peer_id)
@@ -154,8 +164,9 @@ def check_conflict(
     body: SubnetConflictCheck,
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
 ):
-    has_conflict, conflicting = network_service.check_conflict(db, body.subnet, body.exclude_id)
+    has_conflict, conflicting = network_service.check_conflict(db, body.subnet, body.exclude_id, org_id=org.target())
     return SubnetConflictResponse(
         has_conflict=has_conflict,
         conflicting_network=conflicting,
