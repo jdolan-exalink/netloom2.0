@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.dependencies import get_current_user
+from app.dependencies import require_admin_account
 from app.models.user import User
 from app.schemas.onboarding import OnboardingRequest, OnboardingResponse
 from app.services.onboarding_service import complete_onboarding
@@ -14,7 +14,7 @@ router = APIRouter(prefix="/api/onboarding", tags=["onboarding"])
 def complete_onboarding_endpoint(
     body: OnboardingRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_admin_account),
 ):
     """
     Complete the initial server setup wizard.
@@ -34,7 +34,7 @@ def complete_onboarding_endpoint(
 @router.get("/status")
 def onboarding_status(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_admin_account),
 ):
     """Check if onboarding has been completed."""
     return {
@@ -46,7 +46,7 @@ def onboarding_status(
 @router.post("/reset")
 def reset_onboarding(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_admin_account),
 ):
     """Reset onboarding to allow re-running the setup wizard. Admin only."""
     if not current_user.is_admin:

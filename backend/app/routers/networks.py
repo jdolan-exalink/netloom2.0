@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.dependencies import require_password_changed
+from app.dependencies import require_admin
 from app.models.user import User
 from app.schemas.network import (
     NetworkCreate,
@@ -29,7 +29,7 @@ def _apply_network_changes(db):
 @router.post("/apply", status_code=status.HTTP_200_OK)
 def apply_changes(
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Apply pending network changes to WireGuard config."""
     _apply_network_changes(db)
@@ -39,7 +39,7 @@ def apply_changes(
 @router.get("", response_model=list[NetworkResponse])
 def list_networks(
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     return network_service.list_networks_with_peers(db)
 
@@ -48,7 +48,7 @@ def list_networks(
 def get_network(
     network_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     network = network_service.get_network(db, network_id)
     if not network:
@@ -60,7 +60,7 @@ def get_network(
 def create_network(
     body: NetworkCreate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     has_conflict, conflicting = network_service.check_conflict(db, body.subnet)
     if has_conflict:
@@ -78,7 +78,7 @@ def update_network(
     network_id: int,
     body: NetworkUpdate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     network = network_service.get_network(db, network_id)
     if not network:
@@ -92,7 +92,7 @@ def update_network(
 def delete_network(
     network_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     network = network_service.get_network(db, network_id)
     if not network:
@@ -106,7 +106,7 @@ def assign_peers(
     network_id: int,
     body: NetworkPeersUpdate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Assign peers to a network. Replaces existing assignments."""
     network = network_service.get_network(db, network_id)
@@ -122,7 +122,7 @@ def add_peer(
     network_id: int,
     peer_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Add a single peer to a network."""
     network = network_service.get_network(db, network_id)
@@ -138,7 +138,7 @@ def remove_peer(
     network_id: int,
     peer_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Remove a peer from a network."""
     network = network_service.get_network(db, network_id)
@@ -153,7 +153,7 @@ def remove_peer(
 def check_conflict(
     body: SubnetConflictCheck,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     has_conflict, conflicting = network_service.check_conflict(db, body.subnet, body.exclude_id)
     return SubnetConflictResponse(

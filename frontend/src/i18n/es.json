@@ -72,7 +72,8 @@
     "lastUser": "Último usuario",
     "footer": "© 2026 NetLoom Systems",
     "rights": "Todos los derechos reservados",
-    "online": "Sistema en línea"
+    "online": "Sistema en línea",
+    "notAdmin": "Este usuario no es administrador. Conectate desde la app de NetLoom en tu equipo."
   },
   "changePassword": {
     "title": "Cambiar contraseña",

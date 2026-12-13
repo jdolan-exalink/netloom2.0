@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.dependencies import require_password_changed
+from app.dependencies import require_admin
 from app.models.group import Policy
 from app.models.user import User
 from app.schemas.policy import PolicyCreate, PolicyUpdate, PolicyMatrixResponse, PolicyResponse
@@ -18,7 +18,7 @@ router = APIRouter(prefix="/api/policies", tags=["policies"])
 
 
 @router.get("/preview")
-def preview_permissions(db: Session = Depends(get_db), _: User = Depends(require_password_changed)):
+def preview_permissions(db: Session = Depends(get_db), _: User = Depends(require_admin)):
     from app.models.peer import Peer
     from app.services.policy_compiler import compile_access
     rows = []
@@ -36,7 +36,7 @@ def preview_permissions(db: Session = Depends(get_db), _: User = Depends(require
 
 @router.get("/firewall-rules")
 def get_firewall_rules(
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Return live iptables NETLOOM-FWD rules for the UI."""
     return iptables_service.get_fwd_rules()
@@ -47,7 +47,7 @@ def list_policies(
     source_group_id: int | None = None,
     dest_group_id: int | None = None,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     return policy_service.list_policies(db, source_group_id=source_group_id, dest_group_id=dest_group_id)
 
@@ -55,7 +55,7 @@ def list_policies(
 @router.get("/matrix", response_model=PolicyMatrixResponse)
 def get_policy_matrix(
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     return policy_service.get_policy_matrix(db)
 
@@ -64,7 +64,7 @@ def get_policy_matrix(
 def create_policy(
     body: PolicyCreate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     policy = policy_service.create_policy(db, body)
     _apply_instant(db)
@@ -75,7 +75,7 @@ def create_policy(
 def reorder_policies(
     ids: list[int],
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Update policy positions from an ordered list of IDs (index = position)."""
     for idx, policy_id in enumerate(ids):
@@ -90,7 +90,7 @@ def update_policy(
     policy_id: int,
     body: PolicyUpdate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     policy = db.query(Policy).filter(Policy.id == policy_id).first()
     if not policy:
@@ -104,7 +104,7 @@ def update_policy(
 def delete_policy(
     policy_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     deleted = policy_service.delete_policy(db, policy_id)
     if not deleted:

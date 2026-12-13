@@ -79,14 +79,14 @@ def test_create_user_stores_the_login_in_lowercase(db):
 
 def test_admin_can_create_remote_user_that_then_logs_in(client, db, monkeypatch):
     """End-to-end: alta de usuario remoto + login local con esas credenciales."""
-    from app.dependencies import require_password_changed
+    from app.dependencies import require_admin
     from app.main import app
 
     admin = User(username="root", password_hash=hash_password("adminpass"), is_admin=True,
                  must_change_password=False)
     db.add(admin)
     db.commit()
-    app.dependency_overrides[require_password_changed] = lambda: admin
+    app.dependency_overrides[require_admin] = lambda: admin
     client.cookies.set("csrf_token", "t")
     client.headers["x-csrf-token"] = "t"
     try:
@@ -98,11 +98,14 @@ def test_admin_can_create_remote_user_that_then_logs_in(client, db, monkeypatch)
         assert created.status_code == 201, created.text
         assert created.json()["owner"] == "juan"
 
-        login = client.post("/api/auth/login", json={"username": "juan", "password": "secret123"})
+        # Device owners sign in through the client API, never the admin dashboard.
+        login = client.post("/api/v1/client/login", json={"username": "juan", "password": "secret123"})
         assert login.status_code == 200, login.text
         assert login.json()["access_token"]
+        dashboard = client.post("/api/auth/login", json={"username": "juan", "password": "secret123"})
+        assert dashboard.status_code == 403
     finally:
-        app.dependency_overrides.pop(require_password_changed, None)
+        app.dependency_overrides.pop(require_admin, None)
 
 
 def _all_group_id(db) -> int:

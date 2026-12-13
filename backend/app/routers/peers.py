@@ -6,7 +6,7 @@ import json
 import re
 
 from app.database import get_db
-from app.dependencies import require_password_changed, require_admin
+from app.dependencies import require_admin
 from app.models.network import Network
 from app.models.user import User
 from app.schemas.peer import (
@@ -43,7 +43,7 @@ def _get_server_config(db):
 def list_peers(
     peer_type: str | None = None,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     from app.services.wg_service import get_peer_statuses
 
@@ -61,7 +61,7 @@ def list_peers(
 def get_peer(
     peer_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     from app.services.wg_service import get_peer_statuses
 
@@ -79,7 +79,7 @@ def get_peer(
 def create_roadwarrior(
     body: RoadWarriorCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_password_changed),
+    current_user: User = Depends(require_admin),
 ):
     if body.username and not current_user.is_admin:
         raise HTTPException(
@@ -99,7 +99,7 @@ def create_roadwarrior(
 def create_branch_office(
     body: BranchOfficeCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_password_changed),
+    current_user: User = Depends(require_admin),
 ):
     try:
         peer = peer_service.create_branch_office(db, body, created_by=current_user.id)
@@ -114,7 +114,7 @@ def update_peer(
     peer_id: int,
     body: PeerUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_password_changed),
+    current_user: User = Depends(require_admin),
 ):
     if body.username and not current_user.is_admin:
         raise HTTPException(
@@ -136,7 +136,7 @@ def update_peer_groups(
     peer_id: int,
     body: AddMembersRequest,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Replace all group memberships for a peer with the given list."""
     from app.models.group import PeerGroupMember
@@ -180,7 +180,7 @@ def _opnsense_nat_sources(db: Session, peer) -> list[str]:
 def revoke_peer(
     peer_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_password_changed),
+    current_user: User = Depends(require_admin),
 ):
     peer = peer_service.get_peer(db, peer_id)
     if not peer:
@@ -200,7 +200,7 @@ def revoke_peer(
 def toggle_peer(
     peer_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     peer = peer_service.get_peer(db, peer_id)
     if not peer:
@@ -214,7 +214,7 @@ def toggle_peer(
 def regenerate_keys(
     peer_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     peer = peer_service.get_peer(db, peer_id)
     if not peer:
@@ -228,7 +228,7 @@ def regenerate_keys(
 def download_config(
     peer_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     peer = peer_service.get_peer(db, peer_id)
     if not peer:
@@ -255,7 +255,7 @@ def download_config(
 def download_mikrotik_config(
     peer_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Download MikroTik RouterOS CLI commands for WinBox terminal."""
     peer = peer_service.get_peer(db, peer_id)
@@ -282,7 +282,7 @@ def download_mikrotik_config(
 def download_opnsense_config(
     peer_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Shell script for the router: a site runs it as a router, a client as a roadwarrior."""
     peer = peer_service.get_peer(db, peer_id)
@@ -326,7 +326,7 @@ def download_opnsense_config(
 def get_qrcode(
     peer_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     peer = peer_service.get_peer(db, peer_id)
     if not peer:
@@ -346,7 +346,7 @@ def get_qrcode(
 def get_permissions(
     peer_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     peer = peer_service.get_peer(db, peer_id)
     if not peer:
@@ -359,7 +359,7 @@ def upsert_override(
     peer_id: int,
     body: PeerOverrideCreate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     peer = peer_service.get_peer(db, peer_id)
     if not peer:
@@ -372,7 +372,7 @@ def delete_override(
     peer_id: int,
     network_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     deleted = peer_service.delete_override(db, peer_id, network_id)
     if not deleted:
@@ -383,7 +383,7 @@ def delete_override(
 def get_sync_status(
     peer_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """
     Return sync status for a peer.
@@ -440,7 +440,7 @@ def acknowledge_manual_config(peer_id: int, body: ConfigAppliedRequest, db: Sess
 
 
 @router.get("/{peer_id}/config/update-mikrotik")
-def mikrotik_update(peer_id: int, interface: str, db: Session = Depends(get_db), _: User = Depends(require_password_changed)):
+def mikrotik_update(peer_id: int, interface: str, db: Session = Depends(get_db), _: User = Depends(require_admin)):
     import re
     if not re.fullmatch(r"[a-zA-Z0-9_-]{1,32}", interface):
         raise HTTPException(422, "Nombre de interfaz inválido")

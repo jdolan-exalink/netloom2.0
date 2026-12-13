@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.dependencies import require_password_changed
+from app.dependencies import require_admin
 from app.models.user import User
 from app.schemas.group import (
     AddMembersRequest,
@@ -29,7 +29,7 @@ def _apply_group_changes(db: Session) -> None:
 @router.get("", response_model=list[PeerGroupResponse])
 def list_groups(
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     groups = group_service.list_groups(db)
     result = []
@@ -45,7 +45,7 @@ def list_groups(
 def get_group(
     group_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     group = group_service.get_group(db, group_id)
     if not group:
@@ -60,7 +60,7 @@ def get_group(
 def create_group(
     body: PeerGroupCreate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     group = group_service.create_group(db, body)
     _apply_group_changes(db)
@@ -74,7 +74,7 @@ def update_group(
     group_id: int,
     body: PeerGroupUpdate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     group = group_service.get_group(db, group_id)
     if not group:
@@ -91,7 +91,7 @@ def update_group(
 def delete_group(
     group_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     group = group_service.get_group(db, group_id)
     if not group:
@@ -105,7 +105,7 @@ def add_members(
     group_id: int,
     body: AddMembersRequest,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     group = group_service.get_group(db, group_id)
     if not group:
@@ -120,7 +120,7 @@ def remove_member(
     group_id: int,
     peer_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     removed = group_service.remove_member(db, group_id, peer_id)
     if not removed:
@@ -132,7 +132,7 @@ def remove_member(
 def get_group_members(
     group_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     group = group_service.get_group(db, group_id)
     if not group:
@@ -146,7 +146,7 @@ def get_group_members(
 def get_group_networks(
     group_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """List all networks assigned to a group."""
     group = group_service.get_group(db, group_id)
@@ -177,7 +177,7 @@ def assign_network_to_group(
     group_id: int,
     body: GroupNetworkAssignmentCreate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Assign a network to a group with allow/deny action."""
     group = group_service.get_group(db, group_id)
@@ -222,7 +222,7 @@ def remove_network_from_group(
     group_id: int,
     network_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_password_changed),
+    _: User = Depends(require_admin),
 ):
     """Remove a network assignment from a group."""
     assignment = db.query(GroupNetworkAccess).filter(

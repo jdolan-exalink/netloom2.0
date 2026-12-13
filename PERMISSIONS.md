@@ -1,5 +1,9 @@
 # Permisos y rutas de NetLoom
 
+## Quién usa cada API
+
+El panel (`/api/*`) es solo para administradores: todo endpoint exige `is_admin` y un usuario común no puede iniciar sesión ahí. Los dueños de equipos (usuarios remotos, usuarios de AD) usan solo la API de clientes (`/api/v1/client/*`, puerto 7772). Quedan abiertos únicamente el login, `refresh`, `logout`, `me`, el cambio de la propia contraseña, `/api/version` y `/api/system/health`. `tests/test_authorization.py` recorre todas las rutas y falla si aparece una sin protección.
+
 ## Transporte y autorización
 
 Las rutas indican por dónde viaja un paquete. Los permisos determinan si el hub lo puede reenviar. No deben confundirse: un cliente puede tener una ruta hacia una red y tener el acceso denegado por el firewall del servidor.
@@ -16,7 +20,7 @@ Se combinan los grupos directos del peer y los asignados al usuario. Al gestiona
 
 ### Recursos
 
-Un recurso agrupa destinos para usarlos como destino de una regla grupo → recurso. Cada entrada puede ser una IP o subred completa (todos los puertos) o una IP limitada a un puerto o rango TCP/UDP. Las entradas con puerto generan reglas ACCEPT específicas en iptables; sin puerto generan un ACCEPT para la IP o subred completa. Una denegación sobre un recurso bloquea el destino completo, con todos sus puertos.
+Un recurso agrupa destinos para usarlos como destino de una regla grupo → recurso. Cada entrada puede ser una IP o subred completa (todos los puertos) o una IP limitada a un puerto o rango TCP/UDP. Las entradas con puerto generan reglas ACCEPT específicas en iptables; sin puerto generan un ACCEPT para la IP o subred completa. Una denegación sobre un recurso bloquea el destino completo, con todos sus puertos. El mesh solo ofrece un enlace directo hacia destinos abiertos en todos los puertos; el acceso limitado a algunos puertos sigue pasando por el hub, donde lo filtra el firewall.
 
 ## Precedencia
 

@@ -68,7 +68,9 @@ export function LoginForm() {
       writeLastUser(data.username.trim());
       navigate(user.must_change_password ? "/change-password" : "/", { replace: true });
     } catch (err: any) {
-      setError(err?.response?.data?.detail ?? t("login.error"));
+      setError(
+        err?.response?.status === 403 ? t("login.notAdmin") : err?.response?.data?.detail ?? t("login.error"),
+      );
     }
   };
 
