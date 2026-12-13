@@ -66,6 +66,12 @@ User-Agent: MyApp/1.0 (Windows NT 10.0)
 - `device_id`: ID of the auto-provisioned (or existing) device for this user
 - `requires_registration`: always `false` — peer is created automatically on first login
 
+### Renewing the Session
+
+`POST /api/v1/client/refresh` with `{"refresh_token": "..."}` returns the same body as `/login`, with a new access token and a **new** refresh token (the old one is revoked). Use it when a call returns 401. Logging in again while the device is connected is refused with 409 (single-session rule); refresh is not.
+
+`POST /api/v1/client/disconnect` frees that single session, so the next `/login` is accepted immediately.
+
 ### Using the Token
 
 Include the `access_token` in all subsequent requests:

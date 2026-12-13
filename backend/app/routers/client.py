@@ -15,6 +15,7 @@ from app.models.config_revision import ConfigRevision
 from app.schemas.client import (
     ClientLoginRequest,
     ClientLoginResponse,
+    ClientRefreshRequest,
     FullConfigResponse,
     WireGuardServerConfig,
     WireGuardPeerConfig,
@@ -362,6 +363,35 @@ def client_login(
     )
 
 
+@router.post("/refresh", response_model=ClientLoginResponse)
+def client_refresh(body: ClientRefreshRequest, request: Request, db: Session = Depends(get_db)):
+    """Swap a refresh token for a new access token (and a new refresh token).
+
+    Agents renew their session here instead of logging in again, so the
+    single-session check never refuses a device that is already connected.
+    """
+    record = verify_refresh_token(db, body.refresh_token)
+    exc = HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired refresh token")
+    if not record:
+        raise exc
+    user = db.query(User).filter(User.id == record.user_id, User.is_active == True).first()  # noqa: E712
+    if not user:
+        raise exc
+    revoke_refresh_token(db, body.refresh_token)
+    peer = (
+        db.query(Peer)
+        .filter(Peer.user_id == user.id, Peer.is_enabled == True, Peer.peer_type == "roadwarrior")  # noqa: E712
+        .first()
+    )
+    return ClientLoginResponse(
+        access_token=create_access_token(user.id),
+        refresh_token=create_refresh_token(db, user.id, user_agent=request.headers.get("user-agent")),
+        expires_in=60 * settings.access_token_expire_minutes,
+        device_id=peer.id if peer else None,
+        requires_registration=False,
+    )
+
+
 @router.get("/config", response_model=FullConfigResponse)
 def get_full_config(
     request: Request,
@@ -495,8 +525,8 @@ def report_client_disconnect(
         .first()
     )
     if peer:
-        # Clear the last-seen timestamp so the connection check passes on next login
-        peer.last_config_downloaded_at = None
+        # Clear the presence timestamp so the single-session check lets the next login in.
+        peer.last_seen_at = None
         db.commit()
 
     log_connection(
