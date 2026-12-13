@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.sql.expression import false as sa_false
 
 from app.database import Base
 
@@ -36,6 +37,9 @@ class Peer(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Set when the device was switched off because its owner's account was disabled,
+    # so re-enabling the account brings back only those devices.
+    disabled_with_owner: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
     created_by: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id"), nullable=True)
     last_config_hash: Mapped[str | None] = mapped_column(String, nullable=True)  # Hash of last downloaded config
     desired_config_hash: Mapped[str | None] = mapped_column(String, nullable=True)

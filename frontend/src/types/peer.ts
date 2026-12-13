@@ -58,6 +58,9 @@ export interface RoadWarriorCreate {
   dns?: string;
   group_ids: number[];
   persistent_keepalive: number;
+  /** Local login account created (or linked) in the NetLoom database. */
+  username?: string;
+  password?: string;
 }
 
 export interface BranchOfficeCreate {
@@ -71,8 +74,8 @@ export interface BranchOfficeCreate {
 }
 
 export interface PermissionSummary {
-  group_policies: Array<{ zone_id: number; zone_name: string; action: string; source: string; group_id: number }>;
-  overrides: Array<{ zone_id: number; zone_name: string; action: string; source: string; reason: string | null }>;
+  group_policies: Array<{ source_group_id: number; dest_group_id: number; action: string; direction: string }>;
+  overrides: Array<{ network_id: number; network_name: string; subnet: string; action: "allow" | "deny" }>;
   final_cidrs: string[];
 }
 

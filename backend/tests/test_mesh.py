@@ -130,3 +130,28 @@ def test_client_api_mesh_rejects_someone_elses_device(client, db, lab):
     db.commit()
     h = {"Authorization": f"Bearer {create_access_token(u.id)}"}
     assert client.get(f"/api/v1/client/mesh?peer_id={lab['a'].id}", headers=h).status_code == 404
+
+
+def test_port_limited_access_keeps_going_through_the_hub(db, lab):
+    """A direct link skips the hub firewall, so access limited to some ports never gets one."""
+    from app.models.group import Policy
+    from app.models.ip_group import IpGroup, IpGroupEntry
+
+    lab["cfg"].firewall_enabled = True
+    vpn = Network(name="VPN", subnet="100.169.0.0/16", network_type="vpn")
+    g1, g2 = PeerGroup(name="Uno"), PeerGroup(name="Dos")
+    db.add_all([vpn, g1, g2])
+    db.commit()
+    a_host, b_host = IpGroup(name="ana-host", network_id=vpn.id), IpGroup(name="beto-host", network_id=vpn.id)
+    db.add_all([a_host, b_host])
+    db.commit()
+    db.add_all([
+        PeerGroupMember(peer_id=lab["a"].id, group_id=g1.id),
+        PeerGroupMember(peer_id=lab["b"].id, group_id=g2.id),
+        IpGroupEntry(ip_group_id=b_host.id, ip_address="100.169.0.12", protocol="tcp", port_start=22, port_end=22),
+        IpGroupEntry(ip_group_id=a_host.id, ip_address="100.169.0.11"),
+        Policy(source_group_id=g1.id, dest_ip_group_id=b_host.id, action="allow", direction="outbound"),
+        Policy(source_group_id=g2.id, dest_ip_group_id=a_host.id, action="allow", direction="outbound"),
+    ])
+    db.commit()
+    assert mesh_service.peers_for(db, lab["a"], lab["statuses"], now=NOW) == []

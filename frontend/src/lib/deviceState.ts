@@ -16,7 +16,8 @@ export interface DeviceState {
 /** Same window the backend uses for WireGuard (ONLINE_THRESHOLD_SECONDS). */
 export const CONNECTED_WINDOW_S = 180;
 
-const CONFIG: Record<Peer["sync_status"], ConfigState> = { green: "applied", yellow: "pending", red: "error" };
+// A device that never downloaded its config is pending, not an error.
+const CONFIG: Record<Peer["sync_status"], ConfigState> = { green: "applied", yellow: "pending", red: "pending" };
 
 export function deviceState(peer: Peer, nowMs: number): DeviceState {
   const seenMs = peer.last_seen_at ? Date.parse(peer.last_seen_at) : NaN;

@@ -76,6 +76,9 @@ export function AccessCheck() {
             <strong>{r.allowed ? t("access.check.allowed") : t("access.check.blocked")}</strong>
             {r.via.length > 0 && <> · {t("access.check.by", { via: r.via.map((v) => t(`access.via.${v.kind}`, { name: v.name })).join(", ") })}</>}
             <span className="block">{t(`access.check.reason.${r.reason}`)}</span>
+            {(r.ports?.length ?? 0) > 0 && (
+              <span className="block">{t("access.check.ports", { ports: (r.ports ?? []).join(", ") })}</span>
+            )}
             {r.network_name && <span className="block text-xs text-on-surface-variant">{t("access.check.network", { name: r.network_name })}</span>}
           </span>
         </div>

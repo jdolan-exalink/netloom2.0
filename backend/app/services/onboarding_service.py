@@ -12,7 +12,7 @@ automatically get access to all networks (allow-all default).
 
 from sqlalchemy.orm import Session
 
-from app.models.group import PeerGroup
+from app.models.group import GroupNetworkAccess, PeerGroup
 from app.models.network import Network
 from app.models.user import User
 from app.schemas.onboarding import OnboardingRequest
@@ -43,6 +43,9 @@ def complete_onboarding(db: Session, user: User, data: OnboardingRequest) -> dic
     )
     db.add(group)
     db.flush()  # Get group.id
+
+    # The server LAN is reachable for everyone by default (tighten later in Firewall).
+    db.add(GroupNetworkAccess(group_id=group.id, network_id=network.id, action="allow"))
 
     # Step 3: Mark onboarding as completed
     user.onboarding_completed = True

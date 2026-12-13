@@ -52,15 +52,15 @@ describe("AppShell", () => {
     renderAt("/peers");
     const rail = screen.getByRole("navigation", { name: "Navegación principal" });
     expect(within(rail).getAllByRole("link").map((a) => a.textContent)).toEqual([
-      "Mapa", "Equipos", "Sitios", "Personas", "Accesos", "Actividad", "Ajustes",
+      "Mapa", "Equipos", "Sitios", "Personas", "Firewall", "Actividad", "Ajustes",
     ]);
   });
 
   it("marks the section of a deep-linked old route and lists its sibling pages", () => {
     renderAt("/ip-groups");
     const rail = screen.getByRole("navigation", { name: "Navegación principal" });
-    expect(within(rail).getByRole("link", { name: "Accesos" })).toHaveAttribute("aria-current", "page");
-    const ctx = screen.getByRole("navigation", { name: "Secciones de Accesos" });
+    expect(within(rail).getByRole("link", { name: "Firewall" })).toHaveAttribute("aria-current", "page");
+    const ctx = screen.getByRole("navigation", { name: "Secciones de Firewall" });
     expect(within(ctx).getByRole("link", { name: "Reglas" })).toHaveAttribute("href", "/policies");
     expect(within(ctx).getByRole("link", { name: "Recursos" })).toHaveAttribute("aria-current", "page");
   });
@@ -74,11 +74,21 @@ describe("AppShell", () => {
   it("switches theme and language from the user menu", async () => {
     renderAt("/peers");
     await userEvent.click(screen.getByRole("button", { name: "Menú de usuario" }));
-    await userEvent.click(screen.getByRole("radio", { name: "Claro" }));
-    expect(document.documentElement.dataset.theme).toBe("light");
+    await userEvent.click(screen.getByRole("radio", { name: "Dracula" }));
+    expect(document.documentElement.dataset.theme).toBe("dracula");
     await userEvent.click(screen.getByRole("radio", { name: "English" }));
     const rail = screen.getByRole("navigation", { name: "Main navigation" });
     expect(within(rail).getByRole("link", { name: "Devices" })).toBeInTheDocument();
+  });
+
+  it("opens the panel with the account identity first", async () => {
+    renderAt("/peers");
+    await userEvent.click(screen.getByRole("button", { name: "Menú de usuario" }));
+    const panel = screen.getByRole("dialog", { name: "Menú de usuario" });
+    // The name leads the panel; preferences and actions come after it.
+    expect(within(panel).getByText("admin")).toBeInTheDocument();
+    expect(within(panel).getByText("Administrador")).toBeInTheDocument();
+    expect(within(panel).getByRole("link", { name: "Cambiar contraseña" })).toBeInTheDocument();
   });
 
   it("returns focus to the user menu button when closed with Escape", async () => {

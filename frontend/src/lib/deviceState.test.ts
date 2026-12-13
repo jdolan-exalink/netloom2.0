@@ -40,7 +40,7 @@ describe("deviceState", () => {
   it("config maps sync_status", () => {
     expect(deviceState(peer({ sync_status: "green" }), NOW).config).toBe("applied");
     expect(deviceState(peer({ sync_status: "yellow" }), NOW).config).toBe("pending");
-    expect(deviceState(peer({ sync_status: "red" }), NOW).config).toBe("error");
+    expect(deviceState(peer({ sync_status: "red" }), NOW).config).toBe("pending");
   });
 });
 

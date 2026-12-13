@@ -138,7 +138,12 @@ class MikroTikDriver:
 
     # -- planning --------------------------------------------------------------
     def plan(self, d: DesiredTunnel, s: MikroTikState, create: bool) -> list[str]:
-        """Commands that bring the router to the desired state. Pure: no I/O."""
+        """Commands that bring the router to the desired state. Pure: no I/O.
+
+        Every object this plan is about to create is removed first (scoped to the
+        NetLoom marker), so re-running a deploy never leaves duplicates behind
+        even when the state read missed a stale entry.
+        """
         q = lambda v: f'"{v}"'  # noqa: E731 - values are validated in DesiredTunnel.validate
         cmds: list[str] = []
         allowed = ",".join(d.allowed_ips)
@@ -154,9 +159,11 @@ class MikroTikDriver:
             if create and ("X" in s.interface.get("_flags", "") or s.interface.get("disabled") == "yes"):
                 cmds.append(f"/interface wireguard enable [find name={q(d.interface)}]")
         if not any(_same_ip(a, d.address) for a in s.addresses):
+            cmds.append(f"/ip address remove [find interface={q(d.interface)} comment={q(d.marker)}]")
             cmds.append(f"/ip address add address={d.address} interface={q(d.interface)} comment={q(d.marker)}")
         psk = f" preshared-key={q(d.preshared_key)}" if d.preshared_key else ""
         if not s.server_peer:
+            cmds.append(f"/interface wireguard peers remove [find interface={q(d.interface)} comment={q(d.marker)}]")
             cmds.append(
                 f"/interface wireguard peers add interface={q(d.interface)} public-key={q(d.server_public_key)}"
                 f" endpoint-address={d.endpoint_host} endpoint-port={d.endpoint_port} allowed-address={allowed}"
@@ -182,6 +189,7 @@ class MikroTikDriver:
         have = self._route_dsts(s)
         for dst in d.routes:
             if dst not in have:
+                cmds.append(f"/ip route remove [find comment={q(d.marker)} dst-address={dst}]")
                 cmds.append(f"/ip route add dst-address={dst} gateway={q(d.interface)} comment={q(d.marker)}")
         if create and not s.in_lan_list:
             cmds.append(

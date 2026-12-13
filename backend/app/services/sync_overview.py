@@ -1,10 +1,12 @@
 """Who has the current configuration: clients (app or manual) and routers (SSH)."""
 from __future__ import annotations
 
+import json
 from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
+from app.models.config_revision import ConfigRevision
 from app.models.peer import Peer
 from app.models.router_target import RouterTarget
 
@@ -13,6 +15,38 @@ def _iso(dt: datetime | None) -> str | None:
     if not dt:
         return None
     return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).isoformat()
+
+
+def _applied_routes(db: Session, peer_id: int, revision: int | None) -> set[str]:
+    """Routes recorded in the revision the device actually applied."""
+    if revision is None:
+        return set()
+    row = (
+        db.query(ConfigRevision)
+        .filter(ConfigRevision.peer_id == peer_id, ConfigRevision.revision_number == revision)
+        .order_by(ConfigRevision.id.desc())
+        .first()
+    )
+    if not row or not row.changes:
+        return set()
+    try:
+        return set(json.loads(row.changes).get("allowed_ips") or [])
+    except (TypeError, ValueError):
+        return set()
+
+
+def route_diff(db: Session, peer: Peer, applied_revision: int | None, current_revision: int) -> tuple[list[str], list[str]]:
+    """Routes the device should have minus the ones in the revision it applied.
+
+    Same revision means same routes, so the compiler only runs when there is drift.
+    """
+    if applied_revision is not None and applied_revision == current_revision:
+        return [], []
+    from app.services.policy_compiler import compile_client_allowed_ips
+
+    desired = set(compile_client_allowed_ips(db, peer.id))
+    applied = _applied_routes(db, peer.id, applied_revision)
+    return sorted(desired - applied), sorted(applied - desired)
 
 
 def router_dict(t: RouterTarget) -> dict:
@@ -92,6 +126,8 @@ def build(db: Session) -> dict:
         channel = channel_for(peer, target)
         state, message = state_for(peer, channel, target)
         status = wg.get(peer.public_key)
+        applied_rev = target.applied_revision if target else peer.applied_config_revision
+        missing_routes, extra_routes = route_diff(db, peer, applied_rev, peer.config_revision)
         items.append({
             "peer_id": peer.id,
             "name": peer.name,
@@ -107,6 +143,8 @@ def build(db: Session) -> dict:
             "last_seen_at": _iso(peer.last_seen_at),
             "online": bool(status and status.is_online),
             "router": router_dict(target) if target else None,
+            "missing_routes": missing_routes,
+            "extra_routes": extra_routes,
         })
     counts: dict[str, int] = {}
     for item in items:

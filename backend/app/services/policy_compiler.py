@@ -11,7 +11,7 @@ Compiles groups/policies into a concrete list of allowed CIDRs for a given peer.
   - `outbound`: source group can reach dest group's networks
   - `inbound`: dest group can reach source group's networks
   - `both`: bidirectional access
-- **IP Group Policies**: source group → specific IPs (not entire networks)
+- **Resource Policies**: source group → specific destinations (IPs/CIDRs, optionally a TCP/UDP port or port range)
 
 Precedence (deny-first):
   1. deny_override     (peer_overrides action='deny') — always wins
@@ -28,6 +28,7 @@ Precedence (deny-first):
 import json
 import logging
 import ipaddress
+from dataclasses import dataclass, field
 from sqlalchemy.orm import Session
 
 from app.models.group import PeerGroupMember, Policy, GroupNetworkAccess
@@ -41,15 +42,93 @@ from app.models.user_group import UserGroup
 logger = logging.getLogger(__name__)
 
 
-def compile_allowed_cidrs(db: Session, peer_id: int, force_policies: bool = False) -> list[str]:
-    """
-    Return the list of CIDRs this peer is allowed to reach,
-    based on group-to-group policies and peer-level overrides.
+@dataclass(frozen=True)
+class PortRule:
+    """A destination restricted to one TCP/UDP port or port range."""
 
-    When firewall is DISABLED (default), returns ALL networks for everyone.
+    destination: str  # host (/32) or CIDR
+    protocol: str  # 'tcp' or 'udp'
+    port_start: int
+    port_end: int
+
+    @property
+    def label(self) -> str:
+        if self.port_start == self.port_end:
+            ports = str(self.port_start)
+        else:
+            ports = f"{self.port_start}-{self.port_end}"
+        return f"{self.destination} {self.protocol}/{ports}"
+
+    def matches(self, ip: str) -> bool:
+        try:
+            return ipaddress.ip_address(ip) in ipaddress.ip_network(self.destination, strict=False)
+        except ValueError:
+            return False
+
+
+@dataclass
+class AccessRules:
+    """What a peer may reach: whole destinations and port-restricted ones."""
+
+    full: set[str] = field(default_factory=set)
+    port_allow: set[PortRule] = field(default_factory=set)
+
+    @property
+    def reachable(self) -> set[str]:
+        """Destinations the peer can reach on at least one port."""
+        return self.full | {rule.destination for rule in self.port_allow}
+
+    @property
+    def port_labels(self) -> list[str]:
+        return sorted(rule.label for rule in self.port_allow)
+
+
+def _normalize_destination(ip_address: str) -> str:
+    """Hosts become /32, subnets keep their prefix (legacy rows have no prefix)."""
+    try:
+        if "/" not in ip_address:
+            return f"{ipaddress.ip_network(ip_address, strict=False).network_address}/32"
+        return str(ipaddress.ip_network(ip_address, strict=False))
+    except ValueError:
+        return ip_address
+
+
+def _resource_destinations(db: Session, ip_group_id: int) -> list[tuple[str, str | None, int | None, int | None]]:
+    """(destination, protocol, port_start, port_end) for every entry of a resource.
+
+    Entries without a port expand to a full destination (protocol None).
+    `both` expands to one rule per protocol.
+    """
+    out: list[tuple[str, str | None, int | None, int | None]] = []
+    for entry in db.query(IpGroupEntry).filter(IpGroupEntry.ip_group_id == ip_group_id).all():
+        destination = _normalize_destination(entry.ip_address)
+        if entry.port_start is None or entry.port_end is None:
+            out.append((destination, None, None, None))
+            continue
+        protocol = entry.protocol or "tcp"
+        protocols = ("tcp", "udp") if protocol == "both" else (protocol,)
+        for proto in protocols:
+            out.append((destination, proto, entry.port_start, entry.port_end))
+    return out
+
+
+def _inside_any(destination: str, ranges) -> bool:
+    try:
+        net = ipaddress.ip_network(destination, strict=False)
+    except ValueError:
+        return False
+    return any(net.subnet_of(r) for r in ranges)
+
+
+def compile_access(db: Session, peer_id: int, force_policies: bool = False) -> AccessRules:
+    """
+    Return the concrete firewall rules for a peer: destinations open on every
+    port plus the port-restricted rules coming from resources.
+
+    When firewall is DISABLED (default), every network is open for everyone.
     When firewall is ENABLED, applies group policies (deny-first precedence).
     Only policies with enabled=True are evaluated.
-    
+
     force_policies: when True, ignores firewall_enabled and always applies policies
     """
     # Step 0: Check global firewall switch — when OFF, allow everything
@@ -59,7 +138,7 @@ def compile_allowed_cidrs(db: Session, peer_id: int, force_policies: bool = Fals
         all_networks = db.query(Network).all()
         cidrs = sorted({n.subnet for n in all_networks})
         logger.info(f"Peer {peer_id}: firewall disabled — ALLOW-ALL, CIDRs: {cidrs}")
-        return cidrs
+        return AccessRules(full=set(cidrs))
 
     # Step 1: Collect the peer's group IDs
     memberships = db.query(PeerGroupMember).filter(
@@ -127,13 +206,26 @@ def compile_allowed_cidrs(db: Session, peer_id: int, force_policies: bool = Fals
         and not group_deny_networks
     ):
         logger.info(f"Peer {peer_id}: no access assignments — deny by default")
-        return []
+        return AccessRules()
 
     # Step 4: Collect group-level policies
     allowed_network_ids: set[int] = set(direct_allow_networks)
     blocked_network_ids: set[int] = set()
-    allowed_ips: set[str] = set()
-    blocked_ips: set[str] = set()
+    allowed_full: set[str] = set()
+    blocked_full: set[str] = set()
+    allowed_port_rules: set[PortRule] = set()
+
+    def collect_resource_policy(policy: Policy) -> None:
+        """A group -> resource rule: full IPs open everything, ports restrict."""
+        for destination, protocol, port_start, port_end in _resource_destinations(db, policy.dest_ip_group_id):
+            if policy.action == "allow":
+                if protocol is None:
+                    allowed_full.add(destination)
+                else:
+                    allowed_port_rules.add(PortRule(destination, protocol, port_start, port_end))
+            else:
+                # A deny blocks the destination on every port.
+                blocked_full.add(destination)
 
     if group_ids:
         # Outbound policies: peer's group can reach dest group's networks
@@ -152,12 +244,7 @@ def compile_allowed_cidrs(db: Session, peer_id: int, force_policies: bool = Fals
         
         for p in outbound_policies:
             if p.dest_ip_group_id:
-                # IP group policy: resolve to individual IPs
-                ips = _get_ip_group_cidrs(db, p.dest_ip_group_id)
-                if p.action == "allow":
-                    allowed_ips.update(ips)
-                elif p.action == "deny":
-                    blocked_ips.update(ips)
+                collect_resource_policy(p)
             elif p.dest_group_id:
                 dest_member_networks = _get_group_networks(db, p.dest_group_id)
                 if p.action == "allow":
@@ -167,11 +254,7 @@ def compile_allowed_cidrs(db: Session, peer_id: int, force_policies: bool = Fals
         
         for p in inbound_policies:
             if p.dest_ip_group_id:
-                ips = _get_ip_group_cidrs(db, p.dest_ip_group_id)
-                if p.action == "allow":
-                    allowed_ips.update(ips)
-                elif p.action == "deny":
-                    blocked_ips.update(ips)
+                collect_resource_policy(p)
             elif p.dest_group_id:
                 source_member_networks = _get_group_networks(db, p.source_group_id)
                 if p.action == "allow":
@@ -229,10 +312,10 @@ def compile_allowed_cidrs(db: Session, peer_id: int, force_policies: bool = Fals
     # Apply denies by address range, including /32 exceptions inside broader allows.
     denied_network_ids = override_deny_networks | user_deny_networks | group_deny_networks | blocked_network_ids
     denied_ranges = [ipaddress.ip_network(n.subnet) for n in db.query(Network).filter(Network.id.in_(denied_network_ids)).all()]
-    for ip in allowed_ips:
-        if ip not in blocked_ips and not any(ipaddress.ip_network(ip).subnet_of(net) for net in denied_ranges):
+    for ip in allowed_full:
+        if ip not in blocked_full and not _inside_any(ip, denied_ranges):
             final_cidrs.add(ip)
-    for blocked in blocked_ips:
+    for blocked in blocked_full:
         block = ipaddress.ip_network(blocked)
         remaining = set()
         for cidr in final_cidrs:
@@ -243,11 +326,19 @@ def compile_allowed_cidrs(db: Session, peer_id: int, force_policies: bool = Fals
                 remaining.update(str(part) for part in net.address_exclude(block))
         final_cidrs = remaining
 
-    if not final_network_ids and not allowed_ips:
+    # Port rules survive only where their destination is still reachable.
+    blocked_ranges = [ipaddress.ip_network(b, strict=False) for b in blocked_full]
+    port_allow = {
+        rule for rule in allowed_port_rules
+        if not _inside_any(rule.destination, denied_ranges)
+        and not _inside_any(rule.destination, blocked_ranges)
+    }
+
+    if not final_network_ids and not allowed_full and not port_allow:
         peer = db.query(Peer).filter(Peer.id == peer_id).first()
         peer_name = peer.name if peer else f"peer-{peer_id}"
         logger.warning(f"Peer {peer_name} ({peer_id}): BLOCKED - no networks allowed (groups: {group_ids})")
-        return []
+        return AccessRules()
 
     cidrs = sorted(final_cidrs)
     
@@ -255,14 +346,20 @@ def compile_allowed_cidrs(db: Session, peer_id: int, force_policies: bool = Fals
     peer_name = peer.name if peer else f"peer-{peer_id}"
     
     logger.info(f"Peer {peer_name} ({peer_id}): ALLOWED networks: {cidrs}")
+    if port_allow:
+        logger.info(f"Peer {peer_name} ({peer_id}): ALLOWED ports: {sorted(rule.label for rule in port_allow)}")
     if blocked_network_ids:
         blocked_nets = db.query(Network).filter(Network.id.in_(blocked_network_ids)).all()
         logger.warning(f"Peer {peer_name} ({peer_id}): BLOCKED networks: {[(n.name, n.subnet) for n in blocked_nets]}")
-    if blocked_ips:
-        logger.warning(f"Peer {peer_name} ({peer_id}): BLOCKED IPs: {blocked_ips}")
-    logger.info(f"Peer {peer_name} ({peer_id}): Final CIDRs: {cidrs}")
+    if blocked_full:
+        logger.warning(f"Peer {peer_name} ({peer_id}): BLOCKED destinations: {blocked_full}")
     
-    return cidrs
+    return AccessRules(full=set(cidrs), port_allow=port_allow)
+
+
+def compile_allowed_cidrs(db: Session, peer_id: int, force_policies: bool = False) -> list[str]:
+    """Destinations this peer may reach on every port (ports live in compile_access)."""
+    return sorted(compile_access(db, peer_id, force_policies=force_policies).full)
 
 
 def _get_group_networks(db: Session, group_id: int) -> set[int]:
@@ -281,14 +378,6 @@ def _get_group_networks(db: Session, group_id: int) -> set[int]:
         network_ids.update(row[0] for row in owned)
     
     return network_ids
-
-
-def _get_ip_group_cidrs(db: Session, ip_group_id: int) -> set[str]:
-    """Get all individual IP addresses from an IP group as /32 CIDRs."""
-    entries = db.query(IpGroupEntry).filter(
-        IpGroupEntry.ip_group_id == ip_group_id
-    ).all()
-    return {f"{e.ip_address}/32" for e in entries}
 
 
 def compile_peer_routes(db: Session, peer_id: int) -> list[str]:

@@ -50,7 +50,7 @@ export const groupsApi = {
 };
 
 export const policiesApi = {
-  preview: () => client.get<Array<{peer_id: number; name: string; source: string; allowed_cidrs: string[]}>>("/policies/preview"),
+  preview: () => client.get<Array<{peer_id: number; name: string; source: string; allowed_cidrs: string[]; port_rules: string[]}>>("/policies/preview"),
   list: (source_group_id?: number, dest_group_id?: number) =>
     client.get<Policy[]>("/policies", { params: { source_group_id, dest_group_id } }),
   matrix: () => client.get<PolicyMatrix>("/policies/matrix"),

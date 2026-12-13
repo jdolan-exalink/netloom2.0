@@ -53,7 +53,7 @@ describe("design tokens", () => {
     (name) => expect(css).toMatch(new RegExp(`--color-${name}:`)),
   );
 
-  it("ships Dracula (default) and Light, without Ristretto", () => {
+  it("ships Dracula and Light, without Ristretto", () => {
     expect(css).toContain('[data-theme="dracula"]');
     expect(css).toContain('[data-theme="light"]');
     expect(css).not.toContain("ristretto");

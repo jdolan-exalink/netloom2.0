@@ -7,7 +7,7 @@ export function MeshSwitch({ value, onChange }: { value: boolean; onChange: (v: 
       <div>
         <div className="text-sm font-bold text-on-surface">Modo mesh (P2P)</div>
         <p className="mt-0.5 text-xs text-on-surface-variant">
-          Los equipos con el agente NetLoom se conectan directo entre equipos cuando las reglas de Accesos lo permiten en
+          Los equipos con el agente NetLoom se conectan directo entre equipos cuando las reglas de Firewall lo permiten en
           los dos sentidos. Si no hay camino directo, el tráfico sigue pasando por el servidor. Los clientes 1.x no cambian.
         </p>
       </div>

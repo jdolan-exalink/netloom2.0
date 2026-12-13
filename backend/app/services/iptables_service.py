@@ -12,7 +12,7 @@ from app.models.network import Network
 from app.models.peer import Peer
 from app.models.server_config import ServerConfig
 from app.services import connection_log_service
-from app.services.policy_compiler import compile_allowed_cidrs
+from app.services.policy_compiler import compile_access
 
 logger = logging.getLogger(__name__)
 FORWARD_CHAIN = "NETLOOM-FWD"
@@ -57,6 +57,13 @@ def _sources(peer):
     return sources
 
 
+def _dport(rule) -> str:
+    """`--dport 5432` or `--dport 8000:8100` for a PortRule."""
+    if rule.port_start == rule.port_end:
+        return f"--dport {rule.port_start}"
+    return f"--dport {rule.port_start}:{rule.port_end}"
+
+
 def _permissions_from_rules(text):
     result = {}
     for line in text.splitlines():
@@ -93,12 +100,20 @@ def build_rules(db, outbound_iface, server_ip):
     forward += [f"-A {FORWARD_CHAIN} -o {settings.wg_interface} -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT"]
     if firewall_on:
         for peer in peers:
-            allowed = compile_allowed_cidrs(db, peer.id)
+            access = compile_access(db, peer.id)
+            allowed = sorted(access.full)
+            port_rules = sorted(access.port_allow, key=lambda r: r.label)
             for src in _sources(peer):
                 src = str(ipaddress.ip_network(src, strict=False))
-                permissions[src] = set(allowed)
+                # Ports count as reachable for session revocation bookkeeping.
+                permissions[src] = set(access.reachable)
                 for dst in allowed:
                     forward.append(f"-A {FORWARD_CHAIN} -i {settings.wg_interface} -s {src} -d {dst} -j ACCEPT")
+                for rule in port_rules:
+                    forward.append(
+                        f"-A {FORWARD_CHAIN} -i {settings.wg_interface} -s {src} -d {rule.destination} "
+                        f"-p {rule.protocol} {_dport(rule)} -j ACCEPT"
+                    )
                 forward.append(f"-A {FORWARD_CHAIN} -i {settings.wg_interface} -s {src} -j DROP")
         forward.append(f"-A {FORWARD_CHAIN} -i {settings.wg_interface} -j DROP")
     else:

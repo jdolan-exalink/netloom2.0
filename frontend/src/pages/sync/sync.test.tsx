@@ -14,7 +14,8 @@ const router: RouterTarget = {
 };
 const item = (p: Partial<SyncItem>): SyncItem => ({
   peer_id: 1, name: "x", peer_type: "roadwarrior", device_type: "laptop", user: null, channel: "app", state: "in_sync",
-  message: "", config_revision: 4, applied_revision: 4, last_applied_at: null, last_seen_at: null, online: false, router: null, ...p,
+  message: "", config_revision: 4, applied_revision: 4, last_applied_at: null, last_seen_at: null, online: false, router: null,
+  missing_routes: [], extra_routes: [], ...p,
 });
 const ITEMS: SyncItem[] = [
   item({ peer_id: 1, name: "lucia-laptop", user: "lucia" }),
@@ -75,6 +76,21 @@ describe("SyncPage", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Aplicar en el router" }));
     expect(api.sync).toHaveBeenCalledWith(5);
     expect(await screen.findByText(/Aplicado \(1 cambios\)/)).toBeInTheDocument();
+  });
+
+  it("copies the command list so it can be pasted by hand", async () => {
+    const commands = ['/ip route add dst-address=10.2.0.0/16 gateway="netloom" comment="netloom-4"'];
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    api.preview.mockResolvedValue({ data: { ok: true, commands, warnings: [] } });
+
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Sincronizar" }));
+    const dialog = await screen.findByRole("dialog");
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Copiar comandos" }));
+    expect(writeText).toHaveBeenCalledWith(commands.join("\n"));
+    expect(await within(dialog).findByRole("button", { name: "Comandos copiados" })).toBeInTheDocument();
   });
 
   it("creates the SSH target for a site from the dialog", async () => {

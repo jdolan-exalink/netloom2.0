@@ -5,7 +5,7 @@
     "devices": "Equipos",
     "sites": "Sitios",
     "people": "Personas",
-    "access": "Accesos",
+    "access": "Firewall",
     "activity": "Actividad",
     "settings": "Ajustes",
     "sub": {
@@ -14,7 +14,7 @@
       "networks": "Redes de los sitios",
       "routes": "Rutas",
       "sync": "Sincronización",
-      "users": "Usuarios",
+      "users": "Personas",
       "groups": "Grupos",
       "policies": "Reglas",
       "ipGroups": "Recursos",
@@ -31,8 +31,8 @@
       "sync": "Quién tiene la configuración actual: equipos, apps y routers MikroTik / OPNsense gestionados por SSH.",
       "users": "Personas que usan NetLoom: ingreso, grupos y redes asignadas.",
       "groups": "Grupos de equipos y personas. Los accesos se definen por grupo.",
-      "policies": "Reglas entre grupos y hacia recursos (IP sueltas), en orden de evaluación.",
-      "ipGroups": "Recursos: listas de IPs puntuales (servidores, impresoras) que se pueden usar en reglas.",
+      "policies": "Reglas entre grupos y hacia recursos (IPs/CIDR y puertos), en orden de evaluación.",
+      "ipGroups": "Recursos: listas de IPs o subredes, con puertos opcionales, que se usan como destino de una regla.",
       "logs": "Conexiones, desconexiones y cambios: qué pasó y cuándo.",
       "system": "Servidor, seguridad, Active Directory, copias de seguridad y estado del sistema.",
       "dashboard": "",
@@ -43,6 +43,8 @@
   "user": {
     "menu": "Menú de usuario",
     "admin": "Administrador",
+    "member": "Usuario",
+    "account": "Mi cuenta",
     "theme": "Tema",
     "language": "Idioma",
     "changePassword": "Cambiar contraseña",
@@ -55,6 +57,36 @@
   "language": {
     "es": "Español",
     "en": "English"
+  },
+  "login": {
+    "access": "Acceso al sistema",
+    "identity": "Usuario",
+    "usernamePlaceholder": "Tu usuario",
+    "securityKey": "Contraseña",
+    "passwordPlaceholder": "••••••••",
+    "usernameRequired": "Ingresá el usuario",
+    "passwordRequired": "Ingresá la contraseña",
+    "submit": "Ingresar",
+    "submitting": "Ingresando…",
+    "error": "No se pudo ingresar",
+    "lastUser": "Último usuario",
+    "footer": "© 2026 NetLoom Systems",
+    "rights": "Todos los derechos reservados",
+    "online": "Sistema en línea"
+  },
+  "changePassword": {
+    "title": "Cambiar contraseña",
+    "description": "Tenés que elegir una contraseña nueva para seguir",
+    "current": "Contraseña actual",
+    "new": "Nueva contraseña",
+    "confirm": "Confirmar nueva contraseña",
+    "submit": "Guardar contraseña",
+    "required": "Requerido",
+    "minLength": "Mínimo 8 caracteres",
+    "mismatch": "Las contraseñas no coinciden",
+    "error": "No se pudo cambiar la contraseña",
+    "done": "Contraseña actualizada. Ingresá de nuevo con la nueva.",
+    "hint": "Después de guardar te pedimos ingresar con la contraseña nueva."
   },
   "common": {
     "skipToContent": "Saltar al contenido"
@@ -72,6 +104,9 @@
     "add": "Agregar equipo",
     "addUser": "Usuario remoto",
     "addSite": "Sitio (router o servidor)",
+    "addUserHint": "Persona con laptop o celular: se crea su cuenta de acceso y su configuración.",
+    "addSiteHint": "Router o servidor con red propia: genera las rutas y el script para instalarlo.",
+    "addClose": "Cerrar el menú de alta",
     "search": "Buscar equipos",
     "searchPlaceholder": "Buscar por nombre, persona o IP…",
     "filters": {
@@ -79,19 +114,186 @@
       "all": "Todos",
       "connected": "Conectados",
       "disconnected": "Desconectados",
-      "pending": "Sin aplicar"
+      "pending": "Sin aplicar",
+      "sites": "Sitios"
     },
     "col": {
       "device": "Equipo",
       "ip": "IP VPN",
       "groups": "Grupos",
-      "tunnel": "Túnel",
-      "config": "Configuración"
+      "connection": "Conexión",
+      "network": "Red",
+      "routes": "Rutas",
+      "config": "Configuración",
+      "actions": "Acciones"
+    },
+    "lastSeen": "Última conexión",
+    "endpoint": "Desde",
+    "channel": {
+      "wireguard": "Cliente WireGuard",
+      "netloom": "NetLoom",
+      "mikrotik": "Router MikroTik",
+      "opnsense": "Router OPNsense"
+    },
+    "routes": {
+      "ok": "Sin diferencias",
+      "missing_one": "Falta {{count}} ruta",
+      "missing_other": "Faltan {{count}} rutas",
+      "extra_one": "Sobra {{count}} ruta",
+      "extra_other": "Sobran {{count}} rutas"
     },
     "empty": "No hay equipos que coincidan",
     "emptyAll": "Todavía no hay equipos. Agregá el primero.",
     "site": "Sitio",
     "noOwner": "Sin dueño",
+    "suspended": "Suspendido",
+    "mode": {
+      "full": "Túnel completo",
+      "split": "Túnel dividido"
+    },
+    "stats": {
+      "label": "Resumen de equipos",
+      "total": "Equipos",
+      "connected": "Conectados",
+      "pending": "Sin aplicar",
+      "sites": "Sitios"
+    },
+    "actions": {
+      "more": "Más acciones",
+      "closeMenu": "Cerrar el menú de acciones",
+      "status": "Estado y transferencia",
+      "resetPassword": "Restablecer contraseña",
+      "pendingClient": "Descargar revisión {{n}} y confirmar",
+      "pendingRouter": "Sincronizar router · revisión {{n}}"
+    },
+    "delivery": {
+      "title": "Configuración de {{name}}",
+      "description": "Elegí cómo llevar esta configuración al equipo: escaneá el QR, bajá el archivo o copiá el comando del router.",
+      "qrTitle": "Escaneá con la app",
+      "qrHint": "Abrí WireGuard en el celular, tocá + y elegí «Escanear código QR»: el túnel se crea solo.",
+      "qrAlt": "Código QR de la configuración de {{name}}",
+      "qrLoading": "Generando el QR…",
+      "conf": {
+        "title": "Archivo .conf",
+        "hint": "Para WireGuard en Windows, macOS o Linux: descargá el archivo e importalo en la app («Importar túnel»).",
+        "action": "Descargar .conf"
+      },
+      "mikrotik": {
+        "title": "Comando MikroTik",
+        "hint": "Pegalo en la New Terminal del router. Crea el túnel y las rutas; pegarlo otra vez no duplica nada.",
+        "action": "Copiar comando MikroTik"
+      },
+      "opnsense": {
+        "action": "Copiar comando OPNsense",
+        "router": {
+          "title": "OPNsense · router (sitio)",
+          "hint": "Pegalo en Diagnostics › Command Prompt del router: crea el túnel, instala las rutas de la VPN y natea la LAN del sitio hacia el túnel."
+        },
+        "roadwarrior": {
+          "title": "OPNsense · roadwarrior",
+          "hint": "Pegalo en Diagnostics › Command Prompt de OPNsense: instala el túnel de este equipo hacia NetLoom con sus rutas."
+        }
+      },
+      "copied": "Copiado",
+      "downloaded": "Descargado",
+      "copyFailed": "No se pudo copiar al portapapeles",
+      "downloadFailed": "No se pudo descargar la configuración",
+      "qrFailed": "No se pudo generar el código QR",
+      "siteNote": "Los sitios no usan QR: la configuración se instala con el comando o el archivo."
+    },
+    "edit": {
+      "title": "Editar {{name}}",
+      "description": "Todo lo que define al equipo: datos, red, cuenta, grupos y accesos.",
+      "sectionData": "Datos",
+      "sectionNetwork": "Red",
+      "sectionAccount": "Cuenta de acceso",
+      "accountHint": "Si el usuario ya existe se vincula; si no, se crea en NetLoom.",
+      "sectionGroups": "Grupos",
+      "groupsHint": "Los grupos definen a qué redes llega el equipo.",
+      "sectionAccess": "Accesos",
+      "accessHint": "Excepciones por red de este equipo. Tienen prioridad sobre los grupos: permiten o bloquean aunque el grupo diga lo contrario.",
+      "name": "Nombre",
+      "nameRequired": "Ingresá el nombre del equipo.",
+      "descriptionField": "Descripción",
+      "descriptionPlaceholder": "Opcional",
+      "deviceType": "Tipo de equipo",
+      "types": {
+        "laptop": "Laptop / Desktop",
+        "ios": "iOS",
+        "android": "Android",
+        "server": "Servidor",
+        "user": "Usuario",
+        "router": "Router"
+      },
+      "lan": "Red LAN",
+      "lanHint": "Asociala a una red si este equipo pertenece a un sitio.",
+      "noLan": "Ninguna — solo IP VPN",
+      "subnets": "Subredes del sitio",
+      "subnetsHint": "Redes detrás de este router que la VPN debe enrutar.",
+      "subnet": "Subred",
+      "removeSubnet": "Quitar subred",
+      "addSubnet": "Agregar subred",
+      "dns": "DNS",
+      "dnsHint": "Opcional: vacío usa el del servidor.",
+      "tunnelMode": "Modo de túnel",
+      "keepalive": "Keepalive (s)",
+      "username": "Usuario",
+      "password": "Contraseña (solo si es nueva)",
+      "passwordHint": "Mínimo 8 caracteres.",
+      "noGroups": "Sin grupos todavía.",
+      "noOverrides": "Sin excepciones: el equipo accede por sus grupos.",
+      "allow": "Permitir",
+      "deny": "Bloquear",
+      "pickNetwork": "Elegir una red",
+      "accessAction": "Acción de la excepción",
+      "reason": "Motivo",
+      "reasonPlaceholder": "Por qué (opcional)",
+      "addAccess": "Agregar acceso",
+      "removeAccess": "Quitar acceso de",
+      "save": "Guardar",
+      "saving": "Guardando…"
+    },
+    "status": {
+      "title": "Estado de {{name}}",
+      "description": "Conexión y transferencia del equipo: solo lectura.",
+      "tunnel": "Túnel",
+      "client": "Cliente",
+      "config": "Configuración",
+      "down": "Descarga",
+      "up": "Subida",
+      "noTraffic": "Sin transferencia todavía.",
+      "trafficTotal": "Total transferido: {{total}}",
+      "endpoint": "Endpoint público",
+      "ip": "IP VPN",
+      "lastSeen": "Última conexión",
+      "channel": "Canal",
+      "routes": "Rutas",
+      "routeDiff": "{{n}} diferencias",
+      "lastDownload": "Última descarga",
+      "lastApplied": "Última aplicación",
+      "note": "La transferencia es acumulada desde que se instaló el equipo."
+    },
+    "resetPassword": {
+      "title": "Restablecer contraseña de {{name}}",
+      "description": "Se cierran todas las sesiones de la cuenta y se pide una nueva contraseña en el próximo inicio.",
+      "looking": "Buscando la cuenta…",
+      "notFound": "No se encontró una cuenta local con ese usuario.",
+      "external": "La contraseña la maneja Active Directory: restablecela allí.",
+      "new": "Nueva contraseña",
+      "confirm": "Repetir contraseña",
+      "tooShort": "Mínimo 8 caracteres.",
+      "mismatch": "Las contraseñas no coinciden.",
+      "save": "Restablecer",
+      "saving": "Restableciendo…",
+      "done": "Contraseña restablecida",
+      "doneHint": "La persona tendrá que cambiarla en el próximo inicio.",
+      "close": "Cerrar"
+    },
+    "tabs": {
+      "summary": "Resumen",
+      "config": "Configuración",
+      "device": "Equipo"
+    },
     "presence": {
       "yes": "Sí",
       "no": "No",
@@ -120,18 +322,43 @@
       "reachHint": "Calculado a partir de sus grupos y excepciones.",
       "reachNone": "No llega a ninguna red: todo está bloqueado por defecto.",
       "viaGroup": "Grupo {{name}}",
-      "viaOverride": "Excepción del equipo",
+      "viaOverride": "Excepción: {{name}}",
       "loading": "Calculando…",
       "download": "Descargar configuración",
-      "qr": "Código QR",
-      "mikrotik": "Script MikroTik",
       "edit": "Editar",
-      "groups": "Grupos",
       "apply": "Aplicar configuración",
       "regenerate": "Regenerar claves",
       "disable": "Suspender",
       "enable": "Activar",
-      "delete": "Eliminar"
+      "delete": "Eliminar",
+      "meta": {
+        "owner": "Dueño",
+        "os": "Sistema operativo",
+        "ip": "IP VPN",
+        "dns": "DNS",
+        "noDns": "El del sistema",
+        "subnets": "Redes del sitio"
+      },
+      "groupsTitle": "Grupos",
+      "groupsHint": "Los grupos definen a qué redes llega el equipo.",
+      "noGroups": "Sin grupos: sin acceso cuando el firewall está activo.",
+      "configState": "Estado de la configuración",
+      "lastDownload": "Última descarga",
+      "lastApplied": "Última aplicación",
+      "never": "Nunca",
+      "files": "Instalar la configuración",
+      "filesHint": "Abrí las opciones de instalación: bajar el .conf, escanear el QR o copiar el comando del router. Descargar no confirma que se aplicó.",
+      "applySection": "Aplicar y confirmar",
+      "applyHint": "Cuando cambian redes o accesos aparece una revisión nueva. Los routers se sincronizan por SSH; los equipos manuales bajan el archivo y lo confirman.",
+      "applyOpen": "Descargar revisión {{n}} y confirmar",
+      "editSection": "Editar equipo",
+      "editHint": "Datos, red, grupos y accesos en una sola pantalla.",
+      "maintenance": "Mantenimiento",
+      "maintenanceHint": "Acciones que cambian el equipo: pedís confirmación antes de ejecutarlas.",
+      "router": "Router por SSH",
+      "routerHint": "Estado del MikroTik u OPNsense que NetLoom gestiona por SSH para este sitio.",
+      "routerMissing": "Este sitio todavía no tiene un router gestionado por SSH.",
+      "routerOpen": "Ver en Sincronización"
     },
     "confirm": {
       "deleteTitle": "¿Eliminar {{name}}?",
@@ -139,13 +366,11 @@
       "deleteAction": "Eliminar equipo",
       "regenTitle": "¿Regenerar las claves de {{name}}?",
       "regenBody": "La configuración actual deja de funcionar: vas a tener que instalar la nueva en el equipo.",
+      "regenStep1": "Las claves actuales dejan de funcionar al instante: el equipo se desconecta.",
+      "regenStep2": "Descargá de nuevo la configuración (archivo, QR o comando) e instalala en el equipo.",
+      "regenStep3": "Hasta que no apliques la nueva, este equipo queda sin acceso a la VPN.",
       "regenAction": "Regenerar claves",
       "cancel": "Cancelar"
-    },
-    "groupsDialog": {
-      "title": "Grupos de {{name}}",
-      "save": "Guardar",
-      "none": "No hay grupos creados todavía."
     }
   },
   "map": {
@@ -159,7 +384,7 @@
     "firewall": "Firewall",
     "firewallOn": "Activo",
     "firewallOff": "Apagado",
-    "firewallOffBanner": "Firewall desactivado: todos los equipos llegan a todas las redes. Activalo en Ajustes para que las reglas de Accesos se apliquen.",
+    "firewallOffBanner": "Firewall desactivado: todos los equipos llegan a todas las redes. Activalo en Ajustes para que las reglas de Firewall se apliquen.",
     "groupsLabel": "Ver accesos de",
     "allGroups": "Todos",
     "empty": "Todavía no hay equipos ni sitios. Agregá el primero y el mapa se dibuja solo.",
@@ -202,7 +427,7 @@
     "meshOff": "Mesh apagado"
   },
   "access": {
-    "title": "Accesos",
+    "title": "Matriz de acceso",
     "subtitle": "Quién llega a qué, en un solo lugar. Tocá una celda para cambiarla. Lo que no está permitido queda bloqueado.",
     "group": "Grupo",
     "devices_one": "{{count}} equipo",
@@ -252,7 +477,8 @@
         "no_network": "Esa IP no pertenece a ninguna red cargada en NetLoom.",
         "disabled": "El equipo está suspendido."
       },
-      "network": "Red: {{name}}"
+      "network": "Red: {{name}}",
+      "ports": "Solo puertos: {{ports}}"
     },
     "savedPending": "Se guardó, pero todavía no se aplicó a la VPN: el servidor no pudo actualizar WireGuard o el firewall. Revisá el estado del servidor en Ajustes.",
     "via": {

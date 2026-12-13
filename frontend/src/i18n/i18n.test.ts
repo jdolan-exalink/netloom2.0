@@ -19,7 +19,7 @@ describe("translations", () => {
   it("uses the agreed Spanish navigation labels, in order", () => {
     const n = (es as Tree).nav as Tree;
     expect([n.map, n.devices, n.sites, n.people, n.access, n.activity, n.settings]).toEqual([
-      "Mapa", "Equipos", "Sitios", "Personas", "Accesos", "Actividad", "Ajustes",
+      "Mapa", "Equipos", "Sitios", "Personas", "Firewall", "Actividad", "Ajustes",
     ]);
   });
 

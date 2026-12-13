@@ -10,9 +10,13 @@ En split tunnel se distribuyen las redes registradas y el segmento de túneles, 
 
 Con el firewall desactivado, el tráfico WireGuard está permitido. Las políticas guardadas pueden consultarse en la vista previa de Policies, pero no restringen el tráfico hasta activar el firewall. Revisar esa matriz antes de activarlo en una instalación existente.
 
-Con el firewall activo se evalúan todos los peers habilitados, incluso aquellos que no tienen grupos. Sin grupos ni asignaciones explícitas se deniega el acceso. Las redes sin propietario requieren permisos explícitos y no se agregan automáticamente a todos los grupos.
+Con el firewall activo se evalúan todos los peers habilitados, incluso aquellos que no tienen grupos. Sin grupos ni asignaciones explícitas se deniega el acceso. Las redes sin propietario requieren permisos explícitos y no se agregan automáticamente a todos los grupos. Al crear una red nueva se otorga de forma automática un permiso allow al grupo All para esa red; conviene revisar o ajustar ese acceso en la matriz si el firewall está activo.
 
 Se combinan los grupos directos del peer y los asignados al usuario. Al gestionar explícitamente los grupos de un usuario se elimina la membresía All automática histórica de sus roadwarriors; los otros grupos directos del peer se conservan. Puede asignarse All al usuario de forma explícita si ése es el acceso deseado.
+
+### Recursos
+
+Un recurso agrupa destinos para usarlos como destino de una regla grupo → recurso. Cada entrada puede ser una IP o subred completa (todos los puertos) o una IP limitada a un puerto o rango TCP/UDP. Las entradas con puerto generan reglas ACCEPT específicas en iptables; sin puerto generan un ACCEPT para la IP o subred completa. Una denegación sobre un recurso bloquea el destino completo, con todos sus puertos.
 
 ## Precedencia
 

@@ -26,6 +26,14 @@ def synced(db):
     return users, peers
 
 
+def test_new_peer_without_download_is_pending_not_error(db, synced):
+    """Creating a user/device must not show "Con error" before its first download."""
+    _, peers = synced
+    state, message = sync_service.sync_state(peers[0])
+    assert state == "yellow"
+    assert "pendiente" in message.lower()
+
+
 def test_revisions_idempotent_and_new_network_marks_existing_hosts(db, synced):
     _, peers = synced
     previous = [p.config_revision for p in peers]
@@ -54,7 +62,8 @@ def test_heartbeat_is_not_download_or_application_ack(db, synced):
     report_client_status(ClientStatusRequest(peer_id=peer.id, tunnel_status="connected"), request, users[0], db)
     assert peer.last_seen_at is not None
     assert peer.last_config_downloaded_at is None
-    assert sync_service.sync_state(peer)[0] == "red"
+    # Never downloaded is "pending", not an error: a freshly created device is not broken.
+    assert sync_service.sync_state(peer)[0] == "yellow"
     get_full_config(request, users[0], db)
     assert sync_service.sync_state(peer)[0] == "yellow"
     report_client_status(ClientStatusRequest(peer_id=peer.id, tunnel_status="connected", applied_revision=peer.config_revision), request, users[0], db)

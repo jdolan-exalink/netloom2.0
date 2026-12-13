@@ -78,3 +78,27 @@ def test_legacy_http_api_is_off_after_upgrade(fresh_db):
     command.upgrade(cfg, "head")
     with eng.begin() as c:
         assert c.execute(text("SELECT api_http_enabled FROM server_config")).scalar() == 0
+
+
+def test_existing_people_get_the_all_group_on_upgrade(fresh_db):
+    """People created before the default grant must not stay without any access."""
+    from sqlalchemy import text
+
+    db_file, cfg = fresh_db
+    command.upgrade(cfg, "z9a0b1c2d3e4")
+    eng = create_engine(f"sqlite:///{db_file}")
+    with eng.begin() as c:
+        c.execute(text(
+            "INSERT INTO peer_groups (name, description, is_active) VALUES ('All', 'All peers', 1)"
+        ))
+        c.execute(text(
+            "INSERT INTO users (username, password_hash, is_active, is_admin, must_change_password, "
+            "onboarding_completed, failed_login_count, auth_source) "
+            "VALUES ('juan', 'x', 1, 0, 1, 0, 0, 'local')"
+        ))
+    command.upgrade(cfg, "head")
+    with eng.begin() as c:
+        rows = c.execute(text(
+            "SELECT ug.user_id, g.name FROM user_groups ug JOIN peer_groups g ON g.id = ug.group_id"
+        )).all()
+    assert rows == [(1, "All")]

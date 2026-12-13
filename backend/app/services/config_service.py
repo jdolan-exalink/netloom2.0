@@ -12,6 +12,9 @@ from app.models.peer import Peer
 from app.models.server_config import ServerConfig
 from app.utils.ip_utils import format_allowed_ips
 
+# Comment tag for the objects created by the downloadable MikroTik command script.
+MARKER = "netloom-manual"
+
 
 def generate_client_config(
     peer: Peer,
@@ -122,6 +125,8 @@ def generate_mikrotik_manual_commands(
     
     Returns RouterOS CLI commands that can be pasted directly into the terminal.
     Includes:
+    - An initial cleanup of everything this script is about to create, so pasting
+      it twice never duplicates interfaces, addresses, peers or routes
     - WireGuard interface creation
     - IP address assignment
     - Peer configuration
@@ -144,16 +149,24 @@ def generate_mikrotik_manual_commands(
     
     # Generate interface name from peer name (safe characters only)
     iface_name = f"wg-{peer.name.lower().replace(' ', '-').replace('_', '-')}"
-    
+    q = lambda v: f'"{v}"'  # noqa: E731
+
     commands = [
+        f"# === Limpieza previa (evita duplicados si ya se ejecutó) ===",
+        # Routes first: they point at the interface we are about to remove.
+        f"/ip route remove [find gateway={q(iface_name)}]",
+        f"/interface wireguard peers remove [find interface={q(iface_name)}]",
+        f"/ip address remove [find interface={q(iface_name)}]",
+        f"/interface wireguard remove [find name={q(iface_name)}]",
+        f"",
         f"# === WireGuard Interface ===",
-        f"/interface wireguard add name={iface_name} private-key=\"{peer.private_key}\"",
-        f"/ip address add address={peer.assigned_ip} interface={iface_name}",
+        f"/interface wireguard add name={iface_name} private-key=\"{peer.private_key}\" comment={q(MARKER)}",
+        f"/ip address add address={peer.assigned_ip} interface={iface_name} comment={q(MARKER)}",
         f"",
         f"# === WireGuard Peer ===",
-        f"/interface wireguard peers add interface={iface_name} public-key=\"{server_config.public_key}\" endpoint-address={endpoint} endpoint-port={port} allowed-address={allowed_addresses} persistent-keepalive={peer.persistent_keepalive or 25}",
+        f"/interface wireguard peers add interface={iface_name} public-key=\"{server_config.public_key}\" endpoint-address={endpoint} endpoint-port={port} allowed-address={allowed_addresses} persistent-keepalive={peer.persistent_keepalive or 25} comment={q(MARKER)}",
     ]
-    
+
     if peer.dns or server_config.dns:
         dns = peer.dns or server_config.dns
         commands.append(f"/ip dns set servers={dns}")
@@ -167,7 +180,7 @@ def generate_mikrotik_manual_commands(
     vpn_subnet_str = str(vpn_network)
     
     # Route to VPN subnet (so MikroTik can reach other VPN peers)
-    commands.append(f"/ip route add dst-address={vpn_subnet_str} gateway={iface_name}")
+    commands.append(f"/ip route add dst-address={vpn_subnet_str} gateway={iface_name} comment={q(MARKER)}")
     
     # Routes to all allowed networks (zones, other branch offices, etc.)
     for cidr in allowed_cidrs:
@@ -176,7 +189,7 @@ def generate_mikrotik_manual_commands(
             # Skip if this CIDR is the VPN subnet itself or contained within it
             if cidr_network == vpn_network or cidr_network.subnet_of(vpn_network):
                 continue
-            commands.append(f"/ip route add dst-address={cidr} gateway={iface_name}")
+            commands.append(f"/ip route add dst-address={cidr} gateway={iface_name} comment={q(MARKER)}")
         except ValueError:
             # Skip invalid CIDRs
             continue

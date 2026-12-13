@@ -1,7 +1,7 @@
 import json
 from typing import Literal
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from app.utils.ip_utils import is_valid_cidr
 
@@ -14,6 +14,9 @@ class RoadWarriorCreate(BaseModel):
     dns: str | None = None
     group_ids: list[int] = []
     persistent_keepalive: int = 25
+    # Optional local login account for a normal (non-AD) user. Existing usernames are linked.
+    username: str | None = Field(None, min_length=3, max_length=50, pattern=r"^[a-zA-Z0-9_-]+$")
+    password: str | None = Field(None, min_length=8, max_length=128)
 
 
 class BranchOfficeCreate(BaseModel):
@@ -38,10 +41,14 @@ class PeerUpdate(BaseModel):
     name: str | None = None
     description: str | None = None
     device_type: str | None = None
+    network_id: int | None = None
     dns: str | None = None
     persistent_keepalive: int | None = None
     tunnel_mode: Literal["full", "split"] | None = None
     remote_subnets: list[str] | None = None
+    # Link (or create) the local login account that owns this device.
+    username: str | None = Field(None, min_length=3, max_length=50, pattern=r"^[a-zA-Z0-9_-]+$")
+    password: str | None = Field(None, min_length=8, max_length=128)
 
     @field_validator("remote_subnets")
     @classmethod
@@ -95,7 +102,7 @@ class PeerResponse(BaseModel):
     updated_at: str
     revoked_at: str | None
     is_online: bool = False
-    sync_status: str = "green"  # green, yellow, red
+    sync_status: str = "green"  # green = applied, yellow = pending, red = error
     config_revision: int = 0
     applied_config_revision: int | None = None
     last_config_downloaded_at: str | None = None
@@ -109,7 +116,7 @@ class PeerResponse(BaseModel):
     model_config = {"from_attributes": True}
 
     @classmethod
-    def from_orm_peer(cls, peer, db=None, wg_status=None, sync_status="green") -> "PeerResponse":
+    def from_orm_peer(cls, peer, db=None, wg_status=None) -> "PeerResponse":
         remote = json.loads(peer.remote_subnets) if peer.remote_subnets else []
         group_ids: list[int] = []
         if db is not None:
@@ -131,6 +138,7 @@ class PeerResponse(BaseModel):
             peer_type=peer.peer_type,
             device_type=peer.device_type,
             os=getattr(peer, 'os', None),
+            description=getattr(peer, 'description', None),
             public_key=peer.public_key,
             assigned_ip=peer.assigned_ip,
             network_id=peer.network_id,

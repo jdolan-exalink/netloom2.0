@@ -1,9 +1,7 @@
-import axios from "axios";
+import client from "./client";
 
-const api = axios.create({
-  baseURL: "/api",
-  withCredentials: true,
-});
+// Use the shared client so mutating requests get the CSRF header.
+const api = client;
 
 export interface User {
   id: number;
@@ -12,6 +10,7 @@ export interface User {
   is_active: boolean;
   is_admin: boolean;
   must_change_password: boolean;
+  auth_source: string;
   last_login_at: string | null;
   last_failed_login_at: string | null;
   failed_login_count: number;
@@ -64,8 +63,9 @@ export interface UserNetworkAssignment {
 }
 
 export const usersApi = {
+  // The list carries each person's groups so the table can show them as chips.
   list: (params?: { search?: string; is_active?: boolean; is_admin?: boolean }) =>
-    api.get<User[]>("/v1/users", { params }),
+    api.get<UserDetail[]>("/v1/users", { params }),
   
   get: (id: number) =>
     api.get<UserDetail>(`/v1/users/${id}`),

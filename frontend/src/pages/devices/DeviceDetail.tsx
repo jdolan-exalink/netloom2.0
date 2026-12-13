@@ -1,25 +1,26 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Download, KeyRound, Pencil, Power, QrCode, RefreshCw, Router, Trash2, Users } from "lucide-react";
-import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Activity, Download, Pencil, Power, RefreshCw, Trash2 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { peersApi } from "@/api/peers";
+import { syncApi } from "@/api/sync";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { deviceState, formatAgo, type Presence } from "@/lib/deviceState";
 import { cn } from "@/lib/utils";
+import { CHANNEL_LABEL, STATE_LABEL, STATE_VARIANT, VENDOR_LABEL } from "@/pages/sync/labels";
 import type { PeerGroup } from "@/types/network";
 import type { Peer } from "@/types/peer";
-import { ConfirmDialog } from "./ConfirmDialog";
-import { CONFIG_PILL } from "./DeviceTable";
-import { downloadPeerConfigFile } from "./legacyDialogs";
-
-export type DeviceDialog = "qr" | "edit" | "groups" | "sync" | null;
+import { CONFIG_PILL, PRESENCE_DOT, type RowAction } from "./DeviceTable";
+import { DeviceIcon } from "./DeviceIcon";
 
 interface Props {
   peer: Peer;
   groups: PeerGroup[];
   now: number;
-  onClose?: () => void;
-  onOpenDialog: (d: Exclude<DeviceDialog, null>) => void;
-  onRemoved: () => void;
+  /** Every button funnels here: DevicesPage owns dialogs, mutations and confirms. */
+  onAction: (peer: Peer, action: RowAction) => void;
+  embedded?: boolean;
 }
 
 const PRESENCE_TEXT: Record<Presence, string> = {
@@ -39,14 +40,37 @@ function Tile({ label, value, sub, tone }: { label: string; value: string; sub?:
   );
 }
 
-function ActionButton({ icon: Icon, label, onClick, danger }: { icon: typeof Download; label: string; onClick: () => void; danger?: boolean }) {
+function Meta({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <div className="rounded-m3-md bg-surface p-3">
+      <dt className="text-[11px] font-bold text-muted-fg">{label}</dt>
+      <dd className={cn("mt-1 truncate text-[13px] font-semibold text-on-surface", mono && "font-mono")}>{value}</dd>
+    </div>
+  );
+}
+
+function ActionButton({
+  icon: Icon,
+  label,
+  onClick,
+  danger,
+  primary,
+}: {
+  icon: typeof Download;
+  label: string;
+  onClick: () => void;
+  danger?: boolean;
+  primary?: boolean;
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
       className={cn(
-        "flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-semibold",
-        danger ? "border-danger/50 text-danger hover:bg-danger/10" : "border-outline-variant text-on-surface hover:bg-surface-2",
+        "flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none",
+        primary && "border-transparent bg-primary text-on-primary hover:opacity-90",
+        danger && !primary && "border-danger/50 text-danger hover:bg-danger/10",
+        !primary && !danger && "border-outline-variant text-on-surface hover:bg-surface-2",
       )}
     >
       <Icon className="size-4" aria-hidden />
@@ -55,148 +79,280 @@ function ActionButton({ icon: Icon, label, onClick, danger }: { icon: typeof Dow
   );
 }
 
-export function DeviceDetail({ peer, groups, now, onClose, onOpenDialog, onRemoved }: Props) {
+function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <div className="rounded-m3-md border border-outline-variant bg-surface p-3.5">
+      <h3 className="text-sm font-bold text-on-surface">{title}</h3>
+      {hint && <p className="mt-0.5 mb-3 text-xs text-muted-fg">{hint}</p>}
+      <div className={cn(hint ? "" : "mt-2.5")}>{children}</div>
+    </div>
+  );
+}
+
+export function DeviceDetail({ peer, groups, now, onAction, embedded }: Props) {
   const { t } = useTranslation();
-  const qc = useQueryClient();
-  const [confirm, setConfirm] = useState<"delete" | "regen" | null>(null);
   const s = deviceState(peer, now);
   const groupName = new Map(groups.map((g) => [g.id, g.name]));
+  const act = (action: RowAction) => onAction(peer, action);
+  const isSite = peer.peer_type === "branch_office";
+
+  // Sites may also be deployed over SSH (MikroTik / OPNsense): surface it here too.
+  const syncOverview = useQuery({
+    queryKey: ["sync-overview"],
+    queryFn: () => syncApi.overview().then((r) => r.data),
+    enabled: isSite,
+  });
+  const syncItem = syncOverview.data?.items.find((i) => i.peer_id === peer.id);
 
   const perms = useQuery({
     queryKey: ["peer-permissions", peer.id],
     queryFn: () => peersApi.getPermissions(peer.id).then((r) => r.data),
   });
 
-  const refresh = () => {
-    qc.invalidateQueries({ queryKey: ["peers"] });
-    qc.invalidateQueries({ queryKey: ["topology"] });
-  };
-      qc.invalidateQueries({ queryKey: ["topology"] });
-  const revoke = useMutation({
-    mutationFn: () => peersApi.revoke(peer.id),
-    onSuccess: () => {
-      setConfirm(null);
-      refresh();
-      onRemoved();
-    },
-  });
-  const regen = useMutation({
-    mutationFn: () => peersApi.regenerateKeys(peer.id),
-    onSuccess: () => {
-      setConfirm(null);
-      refresh();
-    },
-  });
-  const toggle = useMutation({ mutationFn: () => peersApi.toggle(peer.id), onSuccess: refresh });
-
-  // One row per reachable CIDR, labelled with where the permission comes from.
-  const sources = new Map<string, string>();
-  for (const g of perms.data?.group_policies ?? []) {
-    if (g.action === "allow") sources.set(g.zone_name, t("devices.detail.viaGroup", { name: groupName.get(g.group_id) ?? g.group_id }));
+  // Why each reachable network is reachable: the groups this device belongs to and the
+  // per-network exceptions set on it (deny exceptions belong to the firewall, not here).
+  const reasons: string[] = [];
+  for (const id of peer.group_ids) {
+    reasons.push(t("devices.detail.viaGroup", { name: groupName.get(id) ?? id }));
   }
   for (const o of perms.data?.overrides ?? []) {
-    if (o.action === "allow") sources.set(o.zone_name, t("devices.detail.viaOverride"));
+    if (o.action === "allow") reasons.push(t("devices.detail.viaOverride", { name: o.network_name }));
   }
-  const reasons = [...sources.values()];
 
-  const isSite = peer.peer_type === "branch_office";
   const who = isSite ? t("devices.site") : (peer.owner ?? t("devices.noOwner"));
+  const groupNames = peer.group_ids.map((id) => groupName.get(id)).filter(Boolean) as string[];
 
   return (
     <section
       aria-label={t("devices.detail.label", { name: peer.name })}
-      className="flex flex-col gap-4 rounded-m3-xl border border-outline-variant bg-surface-1 p-5"
-    >
-      {onClose && (
-        <button type="button" onClick={onClose} className="flex min-h-11 items-center gap-2 self-start text-sm font-semibold text-primary">
-          <ArrowLeft className="size-4" aria-hidden />
-          {t("devices.detail.close")}
-        </button>
+      className={cn(
+        "flex flex-col gap-4",
+        !embedded && "rounded-m3-xl border border-outline-variant bg-surface-1 p-5",
       )}
-      <div>
-        <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted-fg">
-          {isSite ? t("devices.site") : t("devices.col.device")}
-          {peer.os ? ` · ${peer.os}` : ""}
+    >
+      {/* ── Hero ─────────────────────────────────────────────────────────── */}
+      <div className="flex items-start gap-3">
+        <span className="relative flex size-12 shrink-0 items-center justify-center rounded-m3-lg bg-surface-2 text-on-surface-variant">
+          <DeviceIcon peer={peer} className="size-6" />
+          <span
+            className={cn("absolute -right-0.5 -bottom-0.5 size-3 rounded-full ring-2 ring-surface-dim", PRESENCE_DOT[s.tunnel])}
+            aria-hidden
+          />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className={cn("truncate text-[22px] font-extrabold text-on-surface", !peer.is_enabled && "opacity-70")}>
+              {peer.name}
+            </h2>
+            <span className="rounded-full bg-secondary-container px-2.5 py-0.5 text-[11px] font-bold text-on-secondary-container">
+              {isSite ? t("devices.site") : t("devices.col.device")}
+            </span>
+            <span className="rounded-full border border-outline-variant px-2.5 py-0.5 text-[11px] font-bold text-on-surface-variant">
+              {t(`devices.mode.${peer.tunnel_mode}`)}
+            </span>
+            {!peer.is_enabled && (
+              <span className="rounded-full bg-warning/15 px-2.5 py-0.5 text-[11px] font-bold text-warning">
+                {t("devices.suspended")}
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-[13px] text-on-surface-variant">
+            {who}
+            {peer.os ? ` · ${peer.os}` : ""} · <span className="font-mono">{peer.assigned_ip.split("/")[0]}</span>
+          </p>
         </div>
-        <h2 className="mt-1.5 flex items-center gap-2 text-[22px] font-extrabold text-on-surface">
-          {isSite && <Router className="size-5 text-muted-fg" aria-hidden />}
-          {peer.name}
-        </h2>
-        <p className="mt-1 text-[13px] text-on-surface-variant">
-          {who} · <span className="font-mono">{peer.assigned_ip.split("/")[0]}</span>
-        </p>
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
-        <Tile
-          label={t("devices.detail.connected")}
-          value={t(`devices.presence.${s.connected}`)}
-          sub={s.connected === "na" ? undefined : formatAgo(s.lastSeenAgoS, t)}
-          tone={PRESENCE_TEXT[s.connected]}
-        />
-        <Tile
-          label={t("devices.detail.tunnel")}
-          value={t(`devices.tunnelState.${s.tunnel}`)}
-          sub={s.tunnel === "never" ? undefined : formatAgo(s.handshakeAgoS, t)}
-          tone={PRESENCE_TEXT[s.tunnel]}
-        />
-        <div className="rounded-m3-md bg-surface p-3">
-          <div className="text-[11px] font-bold text-muted-fg">{t("devices.detail.config")}</div>
-          <div className={cn("mt-1 inline-flex rounded-full px-2 py-0.5 text-xs font-bold", CONFIG_PILL[s.config])}>{t(`devices.config.${s.config}`)}</div>
-          <div className="mt-0.5 font-mono text-[11px] text-muted-fg">{t("devices.detail.revision", { n: peer.config_revision })}</div>
-        </div>
-      </div>
+      {/* ── Tabs ─────────────────────────────────────────────────────────── */}
+      <Tabs defaultValue="summary">
+        <TabsList className="w-full justify-start">
+          <TabsTrigger value="summary">{t("devices.tabs.summary")}</TabsTrigger>
+          <TabsTrigger value="config">{t("devices.tabs.config")}</TabsTrigger>
+          <TabsTrigger value="device">{t("devices.tabs.device")}</TabsTrigger>
+        </TabsList>
 
-      <div>
-        <h3 className="text-sm font-bold text-on-surface">{t("devices.detail.reach")}</h3>
-        <p className="mt-0.5 mb-2 text-xs text-muted-fg">{t("devices.detail.reachHint")}</p>
-        {perms.isLoading ? (
-          <p className="text-sm text-muted-fg">{t("devices.detail.loading")}</p>
-        ) : (perms.data?.final_cidrs ?? []).length === 0 ? (
-          <p className="rounded-m3-md bg-surface-2 p-3 text-sm text-on-surface-variant">{t("devices.detail.reachNone")}</p>
-        ) : (
-          <ul className="flex flex-col gap-1.5">
-            {(perms.data?.final_cidrs ?? []).map((cidr) => (
-              <li key={cidr} className="flex items-center justify-between gap-2 rounded-m3-md bg-surface-2 px-3 py-2.5 text-[13px]">
-                <span className="font-mono font-semibold text-on-surface">{cidr}</span>
-                <span className="text-xs text-on-surface-variant">{reasons.join(" · ")}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+        {/* Resumen */}
+        <TabsContent value="summary" className="space-y-4">
+          <div className="grid grid-cols-3 gap-2">
+            <Tile
+              label={t("devices.detail.connected")}
+              value={t(`devices.presence.${s.connected}`)}
+              sub={s.connected === "na" ? undefined : formatAgo(s.lastSeenAgoS, t)}
+              tone={PRESENCE_TEXT[s.connected]}
+            />
+            <Tile
+              label={t("devices.detail.tunnel")}
+              value={t(`devices.tunnelState.${s.tunnel}`)}
+              sub={s.tunnel === "never" ? undefined : formatAgo(s.handshakeAgoS, t)}
+              tone={PRESENCE_TEXT[s.tunnel]}
+            />
+            <div className="rounded-m3-md bg-surface p-3">
+              <div className="text-[11px] font-bold text-muted-fg">{t("devices.detail.config")}</div>
+              <div className={cn("mt-1 inline-flex rounded-full px-2 py-0.5 text-xs font-bold", CONFIG_PILL[s.config])}>
+                {t(`devices.config.${s.config}`)}
+              </div>
+              <div className="mt-0.5 font-mono text-[11px] text-muted-fg">
+                {t("devices.detail.revision", { n: peer.config_revision })}
+              </div>
+            </div>
+          </div>
 
-      <div className="flex flex-wrap gap-2 border-t border-outline-variant pt-4">
-        <ActionButton icon={Download} label={t("devices.detail.download")} onClick={() => void downloadPeerConfigFile(peer, "standard")} />
-        {!isSite && <ActionButton icon={QrCode} label={t("devices.detail.qr")} onClick={() => onOpenDialog("qr")} />}
-        {isSite && <ActionButton icon={Router} label={t("devices.detail.mikrotik")} onClick={() => void downloadPeerConfigFile(peer, "mikrotik")} />}
-        {s.config !== "applied" && <ActionButton icon={RefreshCw} label={t("devices.detail.apply")} onClick={() => onOpenDialog("sync")} />}
-        <ActionButton icon={Pencil} label={t("devices.detail.edit")} onClick={() => onOpenDialog("edit")} />
-        <ActionButton icon={Users} label={t("devices.detail.groups")} onClick={() => onOpenDialog("groups")} />
-        <ActionButton icon={KeyRound} label={t("devices.detail.regenerate")} onClick={() => setConfirm("regen")} />
-        <ActionButton icon={Power} label={peer.is_enabled ? t("devices.detail.disable") : t("devices.detail.enable")} onClick={() => toggle.mutate()} />
-        <ActionButton icon={Trash2} label={t("devices.detail.delete")} onClick={() => setConfirm("delete")} danger />
-      </div>
+          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <Meta label={t("devices.detail.meta.owner")} value={who} />
+            <Meta label={t("devices.detail.meta.os")} value={peer.os ?? "—"} />
+            <Meta label={t("devices.detail.meta.ip")} value={peer.assigned_ip.split("/")[0]} mono />
+            <Meta label={t("devices.detail.meta.dns")} value={peer.dns ?? t("devices.detail.meta.noDns")} mono />
+            {isSite && peer.remote_subnets.length > 0 && (
+              <div className="col-span-2 rounded-m3-md bg-surface p-3 sm:col-span-3">
+                <dt className="text-[11px] font-bold text-muted-fg">{t("devices.detail.meta.subnets")}</dt>
+                <dd className="mt-1.5 flex flex-wrap gap-1.5">
+                  {peer.remote_subnets.map((subnet) => (
+                    <span key={subnet} className="rounded-full border border-outline-variant px-2.5 py-1 font-mono text-[11px] text-on-surface-variant">
+                      {subnet}
+                    </span>
+                  ))}
+                </dd>
+              </div>
+            )}
+          </dl>
 
-      <ConfirmDialog
-        open={confirm === "delete"}
-        danger
-        busy={revoke.isPending}
-        title={t("devices.confirm.deleteTitle", { name: peer.name })}
-        body={t("devices.confirm.deleteBody")}
-        action={t("devices.confirm.deleteAction")}
-        onConfirm={() => revoke.mutate()}
-        onCancel={() => setConfirm(null)}
-      />
-      <ConfirmDialog
-        open={confirm === "regen"}
-        busy={regen.isPending}
-        title={t("devices.confirm.regenTitle", { name: peer.name })}
-        body={t("devices.confirm.regenBody")}
-        action={t("devices.confirm.regenAction")}
-        onConfirm={() => regen.mutate()}
-        onCancel={() => setConfirm(null)}
-      />
+          <div>
+            <h3 className="text-sm font-bold text-on-surface">{t("devices.detail.groupsTitle")}</h3>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {groupNames.length === 0 ? (
+                <span className="text-xs text-muted-fg">{t("devices.detail.noGroups")}</span>
+              ) : (
+                groupNames.map((n) => (
+                  <span key={n} className="rounded-full bg-secondary-container px-2.5 py-1 text-xs font-semibold text-on-secondary-container">
+                    {n}
+                  </span>
+                ))
+              )}
+            </div>
+          </div>
+
+          <div>
+            <h3 className="text-sm font-bold text-on-surface">{t("devices.detail.reach")}</h3>
+            <p className="mt-0.5 mb-2 text-xs text-muted-fg">{t("devices.detail.reachHint")}</p>
+            {perms.isLoading ? (
+              <p className="text-sm text-muted-fg">{t("devices.detail.loading")}</p>
+            ) : (perms.data?.final_cidrs ?? []).length === 0 ? (
+              <p className="rounded-m3-md bg-surface-2 p-3 text-sm text-on-surface-variant">{t("devices.detail.reachNone")}</p>
+            ) : (
+              <ul className="flex flex-col gap-1.5">
+                {(perms.data?.final_cidrs ?? []).map((cidr) => (
+                  <li key={cidr} className="flex items-center justify-between gap-2 rounded-m3-md bg-surface-2 px-3 py-2.5 text-[13px]">
+                    <span className="font-mono font-semibold text-on-surface">{cidr}</span>
+                    <span className="text-xs text-on-surface-variant">{reasons.join(" · ")}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </TabsContent>
+
+        {/* Configuración */}
+        <TabsContent value="config" className="space-y-3">
+          <Section title={t("devices.detail.configState")} hint={peer.sync_message || undefined}>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className={cn("inline-flex rounded-full px-2.5 py-1 text-xs font-bold", CONFIG_PILL[s.config])}>
+                {t(`devices.config.${s.config}`)}
+              </span>
+              <span className="font-mono text-xs text-on-surface-variant">
+                {t("devices.detail.revision", { n: peer.config_revision })}
+              </span>
+              <span className="text-xs text-muted-fg">
+                {t("devices.detail.lastDownload")}:{" "}
+                <strong className="font-semibold text-on-surface-variant">
+                  {peer.last_config_downloaded_at ? formatAgo(Math.max(0, Math.round((now - Date.parse(peer.last_config_downloaded_at)) / 1000)), t) : t("devices.detail.never")}
+                </strong>
+              </span>
+              <span className="text-xs text-muted-fg">
+                {t("devices.detail.lastApplied")}:{" "}
+                <strong className="font-semibold text-on-surface-variant">
+                  {peer.last_config_applied_at ? formatAgo(Math.max(0, Math.round((now - Date.parse(peer.last_config_applied_at)) / 1000)), t) : t("devices.detail.never")}
+                </strong>
+              </span>
+            </div>
+          </Section>
+
+          <Section title={t("devices.detail.files")} hint={t("devices.detail.filesHint")}>
+            <ActionButton icon={Download} label={t("devices.detail.download")} onClick={() => act("config")} />
+          </Section>
+
+          <Section title={t("devices.detail.applySection")} hint={t("devices.detail.applyHint")}>
+            <ActionButton
+              icon={RefreshCw}
+              label={
+                syncItem?.router
+                  ? t("devices.actions.pendingRouter", { n: peer.config_revision })
+                  : t("devices.actions.pendingClient", { n: peer.config_revision })
+              }
+              onClick={() => act(syncItem?.router ? "syncRouter" : "sync")}
+              primary
+            />
+          </Section>
+
+          {isSite && (
+            <Section title={t("devices.detail.router")} hint={syncItem?.router ? t("devices.detail.routerHint") : undefined}>
+              {syncItem?.router ? (
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Badge variant="outline">{VENDOR_LABEL[syncItem.router.vendor]}</Badge>
+                  <span className="font-mono text-[13px] text-on-surface">
+                    {syncItem.router.host}:{syncItem.router.port}
+                  </span>
+                  <Badge variant={STATE_VARIANT[syncItem.state]}>{STATE_LABEL[syncItem.state]}</Badge>
+                  <span className="text-xs text-muted-fg">{CHANNEL_LABEL[syncItem.channel]}</span>
+                </div>
+              ) : (
+                <p className="text-sm text-on-surface-variant">{t("devices.detail.routerMissing")}</p>
+              )}
+              <Link
+                to="/sync"
+                className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-full border border-outline-variant px-4 text-sm font-semibold text-on-surface hover:bg-surface-2"
+              >
+                {t("devices.detail.routerOpen")}
+              </Link>
+            </Section>
+          )}
+        </TabsContent>
+
+        {/* Equipo */}
+        <TabsContent value="device" className="space-y-3">
+          <Section title={t("devices.detail.editSection")} hint={t("devices.detail.editHint")}>
+            <div className="flex flex-wrap gap-2">
+              <ActionButton icon={Pencil} label={t("devices.detail.edit")} onClick={() => act("edit")} primary />
+              <ActionButton icon={Activity} label={t("devices.actions.status")} onClick={() => act("status")} />
+            </div>
+          </Section>
+
+          <Section title={t("devices.detail.groupsTitle")} hint={t("devices.detail.groupsHint")}>
+            <div className="flex flex-wrap gap-1.5">
+              {groupNames.length === 0 ? (
+                <span className="text-xs text-muted-fg">{t("devices.detail.noGroups")}</span>
+              ) : (
+                groupNames.map((n) => (
+                  <span key={n} className="rounded-full bg-secondary-container px-2.5 py-1 text-xs font-semibold text-on-secondary-container">
+                    {n}
+                  </span>
+                ))
+              )}
+            </div>
+          </Section>
+
+          <Section title={t("devices.detail.maintenance")} hint={t("devices.detail.maintenanceHint")}>
+            <div className="flex flex-wrap gap-2">
+              <ActionButton icon={RefreshCw} label={t("devices.detail.regenerate")} onClick={() => act("regen")} />
+              <ActionButton
+                icon={Power}
+                label={peer.is_enabled ? t("devices.detail.disable") : t("devices.detail.enable")}
+                onClick={() => act("toggle")}
+              />
+              <ActionButton icon={Trash2} label={t("devices.detail.delete")} onClick={() => act("delete")} danger />
+            </div>
+          </Section>
+        </TabsContent>
+      </Tabs>
     </section>
   );
 }

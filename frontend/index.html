@@ -9,13 +9,17 @@
       // Apply the theme before first paint. Mirrors resolveInitialTheme() in src/lib/theme.ts.
       (function () {
         var ids = ["dracula", "light"];
-        var t = "dracula";
+        var t = "light";
         try {
           var s = localStorage.getItem("netloom.theme");
+          // v1 stored whatever was applied on mount, so drop that old default once.
+          if (localStorage.getItem("netloom.theme.v") !== "2") {
+            localStorage.setItem("netloom.theme.v", "2");
+            if (s === "dracula") { localStorage.removeItem("netloom.theme"); s = null; }
+          }
           var legacy = localStorage.getItem("netloom-theme");
-          if (s) t = ids.indexOf(s) >= 0 ? s : "dracula";
+          if (s) t = ids.indexOf(s) >= 0 ? s : "light";
           else if (legacy) t = legacy === "light" ? "light" : "dracula";
-          else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) t = "light";
         } catch (e) {}
         document.documentElement.dataset.theme = t;
         var m = document.createElement("meta");

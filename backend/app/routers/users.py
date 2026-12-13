@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import logging
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy.orm import Session, joinedload
@@ -24,13 +25,50 @@ from app.schemas.user import (
 from app.services.auth_service import hash_password, revoke_all_user_tokens, verify_password
 from app.services.audit_service import log as audit_log
 from app.services import iptables_service
+from app.services.membership import grant_default_all_group
 from app.models.user import UserNetworkAccess
 from app.models.network import Network
+from app.models.peer import Peer
+from app.services import wg_service
 
 router = APIRouter(prefix="/api/v1/users", tags=["users-v1"])
 
+logger = logging.getLogger(__name__)
 
-@router.get("", response_model=list[UserResponse])
+
+def _set_owned_peers_enabled(db: Session, user_id: int, enabled: bool) -> int:
+    """Take a user's devices offline with the account, or bring back only those.
+
+    Disabling marks each device it switches off; enabling turns back on only the
+    marked ones, so devices an admin disabled or revoked on purpose stay off.
+    """
+    peers = db.query(Peer).filter(Peer.user_id == user_id).all()
+    changed = 0
+    for peer in peers:
+        if enabled:
+            if not peer.disabled_with_owner:
+                continue
+            peer.disabled_with_owner = False
+            if peer.revoked_at is None:
+                peer.is_enabled = True
+        else:
+            if not peer.is_enabled:
+                continue
+            peer.is_enabled = False
+            peer.disabled_with_owner = True
+        changed += 1
+    if not changed:
+        return 0
+
+    db.commit()
+    try:
+        wg_service.apply_config(db)
+    except Exception:  # keep the account change even if the tunnel apply fails
+        logger.exception("No se pudo aplicar la configuración de WireGuard tras cambiar el estado del usuario")
+    return changed
+
+
+@router.get("", response_model=list[UserDetailResponse])
 def list_users(
     search: Optional[str] = Query(None, description="Search by username or email"),
     is_active: Optional[bool] = Query(None, description="Filter by active status"),
@@ -40,7 +78,7 @@ def list_users(
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
 ):
-    """List users with optional filtering and search."""
+    """List users (with their groups) with optional filtering and search."""
     query = db.query(User)
     
     if search:
@@ -57,7 +95,27 @@ def list_users(
         query = query.filter(User.is_admin == is_admin)
     
     users = query.order_by(User.id).offset(skip).limit(limit).all()
-    return users
+
+    # Groups in a single query: the list shows them as chips without N+1 calls.
+    groups_by_user: dict[int, list[GroupSummary]] = {u.id: [] for u in users}
+    if users:
+        rows = (
+            db.query(UserGroup.user_id, PeerGroup)
+            .join(PeerGroup, PeerGroup.id == UserGroup.group_id)
+            .filter(UserGroup.user_id.in_(list(groups_by_user)))
+            .all()
+        )
+        for user_id, group in rows:
+            groups_by_user[user_id].append(
+                GroupSummary(id=group.id, name=group.name, description=group.description)
+            )
+
+    detail_users: list[UserDetailResponse] = []
+    for user in users:
+        detail = UserDetailResponse.model_validate(user)
+        detail.groups = groups_by_user[user.id]
+        detail_users.append(detail)
+    return detail_users
 
 
 @router.post("", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
@@ -74,7 +132,9 @@ def create_user(
             detail="Passwords do not match",
         )
     
-    existing = db.query(User).filter(User.username == body.username).first()
+    # Logins are normalized to lowercase in auth_service; store them that way too.
+    username = body.username.strip().lower()
+    existing = db.query(User).filter(User.username == username).first()
     if existing:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Username already exists")
     
@@ -84,7 +144,7 @@ def create_user(
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already exists")
     
     user = User(
-        username=body.username,
+        username=username,
         email=body.email,
         password_hash=hash_password(body.password),
         is_active=body.is_active,
@@ -92,6 +152,9 @@ def create_user(
         must_change_password=True,
     )
     db.add(user)
+    db.flush()
+    # Default access: everyone belongs to the "All" group unless an admin changes it.
+    grant_default_all_group(db, user.id)
     db.commit()
     db.refresh(user)
     
@@ -214,6 +277,8 @@ def disable_user(
     
     # Invalidate all sessions
     revoke_all_user_tokens(db, user_id)
+    # Take their devices offline, but keep them (a later re-enable restores access).
+    _set_owned_peers_enabled(db, user_id, False)
     
     audit_log(
         db,
@@ -245,6 +310,8 @@ def enable_user(
     user.is_active = True
     db.commit()
     db.refresh(user)
+    # Bring back the devices that were switched off with the account.
+    _set_owned_peers_enabled(db, user_id, True)
     
     audit_log(
         db,

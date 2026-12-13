@@ -113,9 +113,11 @@ def test_deleting_network_removes_permissions_and_owned_subnet(db, routing):
     from app.models.peer import PeerNetworkAccess, PeerOverride
     peer, _, _ = routing
     network = network_service.create_network(db, NetworkCreate(name="Sucursal", subnet="192.168.207.0/24", peer_id=peer.id))
-    group = PeerGroup(name="All"); user = User(username="test", password_hash="unused")
-    db.add_all([group,user]); db.flush()
-    db.add_all([GroupNetworkAccess(group_id=group.id, network_id=network.id, action="allow"), UserNetworkAccess(user_id=user.id, network_id=network.id, action="allow"), PeerNetworkAccess(peer_id=peer.id, network_id=network.id), PeerOverride(peer_id=peer.id, network_id=network.id, action="deny")]); db.commit()
+    # create_network already granted the default All group to the new network.
+    group = db.query(PeerGroup).filter_by(name="All").one()
+    user = User(username="test", password_hash="unused")
+    db.add(user); db.flush()
+    db.add_all([UserNetworkAccess(user_id=user.id, network_id=network.id, action="allow"), PeerNetworkAccess(peer_id=peer.id, network_id=network.id), PeerOverride(peer_id=peer.id, network_id=network.id, action="deny")]); db.commit()
     route_service.reconcile_routes(db)
     network_service.delete_network(db, network)
     route_service.reconcile_routes(db)

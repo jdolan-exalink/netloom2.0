@@ -19,7 +19,7 @@ from app.schemas.access import (
 )
 from app.services import audit_service
 from app.services.membership import effective_groups
-from app.services.policy_compiler import compile_allowed_cidrs
+from app.services.policy_compiler import compile_access
 from app.services.sync_service import apply_permission_changes
 
 
@@ -103,12 +103,16 @@ def check(db: Session, peer_id: int, ip: str) -> AccessCheckResult:
         return AccessCheckResult(allowed=False, reason="disabled", **where)
     if not _firewall_enabled(db):
         return AccessCheckResult(allowed=True, reason="firewall_off", **where)
-    cidrs = [ipaddress.ip_network(c, strict=False) for c in compile_allowed_cidrs(db, peer.id)]
+    access = compile_access(db, peer.id)
+    cidrs = [ipaddress.ip_network(c, strict=False) for c in access.full]
     allowed = any(addr in c for c in cidrs)
+    matching_ports = sorted(rule.label for rule in access.port_allow if rule.matches(ip))
+    if matching_ports and not allowed:
+        allowed = True
     if net is None:
-        # IP-group (/32) rules can allow addresses outside every network.
+        # Resource (/32 or port) rules can allow addresses outside every network.
         if allowed:
-            return AccessCheckResult(allowed=True, reason="allowed", via=[AccessVia(kind="ip_rule")])
+            return AccessCheckResult(allowed=True, reason="allowed", via=[AccessVia(kind="ip_rule")], ports=matching_ports)
         return AccessCheckResult(allowed=False, reason="no_network")
 
     group_ids = sorted(effective_groups(db).get(peer.id, set()))
@@ -137,7 +141,8 @@ def check(db: Session, peer_id: int, ip: str) -> AccessCheckResult:
         return out
 
     if allowed:
-        return AccessCheckResult(allowed=True, reason="allowed", via=sources("allow") or [AccessVia(kind="policy")], **where)
+        via = sources("allow") or [AccessVia(kind="ip_rule" if matching_ports else "policy")]
+        return AccessCheckResult(allowed=True, reason="allowed", via=via, ports=matching_ports, **where)
     denies = sources("deny")
     if denies:
         return AccessCheckResult(allowed=False, reason="denied", via=denies, **where)

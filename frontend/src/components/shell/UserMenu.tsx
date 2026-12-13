@@ -2,13 +2,12 @@ import { ChevronDown, KeyRound, LogOut } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
+import { LanguageToggle } from "@/components/ui/language-toggle";
 import { ThemePicker } from "@/components/ui/theme-picker";
 import { useAuth } from "@/contexts/AuthContext";
-import { LANGUAGES, setLanguage, type Language } from "@/i18n";
 import { cn } from "@/lib/utils";
-
 export function UserMenu() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -33,7 +32,8 @@ export function UserMenu() {
     };
   }, [open]);
 
-  const name = user?.username ?? "";
+  const name = user?.username?.trim() || t("user.account");
+  const initial = name.charAt(0).toUpperCase();
   const handleLogout = async () => {
     setOpen(false);
     await logout();
@@ -53,9 +53,9 @@ export function UserMenu() {
         className="flex min-h-11 items-center gap-2 rounded-full border border-outline-variant px-2 pr-3 text-on-surface hover:bg-surface-2"
       >
         <span className="flex size-7 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary" aria-hidden>
-          {name.charAt(0).toUpperCase()}
+          {initial}
         </span>
-        <span className="hidden max-w-28 truncate text-xs font-semibold sm:inline">{name}</span>
+        <span className="max-w-32 truncate text-xs font-semibold" title={name}>{name}</span>
         <ChevronDown className={cn("size-3.5 text-muted-fg transition-transform", open && "rotate-180")} aria-hidden />
       </button>
 
@@ -69,32 +69,24 @@ export function UserMenu() {
             if (e.relatedTarget && !rootRef.current?.contains(e.relatedTarget as Node)) setOpen(false);
           }}
           className="absolute right-0 z-50 mt-2 w-64 rounded-m3-lg border border-outline-variant bg-surface-1 p-2 shadow-2xl">
-          <div className="mb-2 px-2 pt-1">
-            <p className="truncate text-sm font-semibold text-on-surface">{name}</p>
-            {user?.is_admin && <p className="text-xs text-muted-fg">{t("user.admin")}</p>}
+          {/* Identity first: who this panel belongs to, before any preference. */}
+          <div className="mb-2 flex items-center gap-3 rounded-m3-md bg-surface-2 px-3 py-3">
+            <span
+              className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-sm font-extrabold text-primary"
+              aria-hidden
+            >
+              {initial}
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold text-on-surface">{name}</p>
+              <p className="truncate text-xs text-muted-fg">
+                {user?.is_admin ? t("user.admin") : t("user.member")}
+              </p>
+            </div>
           </div>
 
           <p className="px-2 pb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-fg">{t("user.language")}</p>
-          <div role="radiogroup" aria-label={t("user.language")} className="mb-2 grid grid-cols-2 gap-1 rounded-m3-md bg-surface-dim p-1">
-            {LANGUAGES.map((lang: Language) => {
-              const active = i18n.language === lang;
-              return (
-                <button
-                  key={lang}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => setLanguage(lang)}
-                  className={cn(
-                    "min-h-11 rounded-m3-sm text-xs font-semibold",
-                    active ? "bg-primary-container text-on-primary-container" : "text-on-surface-variant hover:bg-surface-2",
-                  )}
-                >
-                  {t(`language.${lang}`)}
-                </button>
-              );
-            })}
-          </div>
+          <LanguageToggle className="mb-2" />
 
           <p className="px-2 pb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-fg">{t("user.theme")}</p>
           <ThemePicker className="mb-1" />

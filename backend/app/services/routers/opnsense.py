@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 
 from app.services.routers.desired import DesiredTunnel, Inspection, normalize_cidrs
 from app.services.routers.ssh_transport import RouterError, Transport
@@ -53,6 +54,116 @@ function snapshot($p) {
     ];
 }
 
+/* --- config.xml helpers (SimpleXML, no MVC model behind <nat> / <interfaces>) --- */
+
+function nl_child($node, $name) {
+    foreach ($node->children() as $child) {
+        if ($child->getName() === $name) { return $child; }
+    }
+    return $node->addChild($name);
+}
+
+function nl_set($node, $name, $value) {
+    foreach ($node->children() as $child) {
+        if ($child->getName() === $name) { $child[0] = $value; return; }
+    }
+    $node->addChild($name, $value);
+}
+
+function nl_text($node, $name) {
+    foreach ($node->children() as $child) {
+        if ($child->getName() === $name) { return (string)$child; }
+    }
+    return '';
+}
+
+/**
+ * Router mode only: assign the tunnel interface and masquerade the site's LAN into it.
+ * The interface assignment is what OPNsense needs for the rule to resolve to a device,
+ * and hybrid mode keeps the automatic WAN rules while adding this one.
+ */
+function netloom_outbound_nat($p) {
+    $descr = substr('NetLoom ' . $p['instance'], 0, 32);
+    $sources = $p['nat_sources'];
+
+    /* The device is always wg{instance}, the number OPNsense gave this instance. */
+    $device = null;
+    $servers = new \OPNsense\Wireguard\Server();
+    foreach ($servers->servers->server->iterateItems() as $node) {
+        if ((string)$node->name === $p['instance']) { $device = 'wg' . (string)$node->instance; break; }
+    }
+    if ($device === null || $device === 'wg') {
+        return ['applied' => false, 'reason' => 'sin número de instancia en OPNsense'];
+    }
+
+    /* pf refuses a ruleset that mentions a device which does not exist yet, so create it
+       the same way OPNsense does on demand (wireguard_prepare). */
+    $device_created = false;
+    if (function_exists('exec')) {
+        exec('/sbin/ifconfig ' . escapeshellarg($device) . ' >/dev/null 2>&1', $out, $rc);
+        if ($rc !== 0) {
+            exec('/sbin/ifconfig wg create name ' . escapeshellarg($device) . ' 2>/dev/null', $out, $rc);
+            if ($rc !== 0) {
+                return ['applied' => false, 'reason' => 'no se pudo crear el dispositivo ' . $device];
+            }
+            $device_created = true;
+        }
+        exec('/sbin/ifconfig ' . escapeshellarg($device) . ' group wireguard 2>/dev/null');
+    }
+
+    $cfg = Config::getInstance();
+    $root = $cfg->object();
+
+    /* Outbound NAT must be hybrid (or advanced) for manual rules to take effect. */
+    $outbound = nl_child(nl_child($root, 'nat'), 'outbound');
+    $mode = nl_text($outbound, 'mode');
+    if ($mode === 'disabled') {
+        return ['applied' => false, 'reason' => 'outbound NAT deshabilitado en OPNsense'];
+    }
+    if ($mode === '' || $mode === 'automatic') {
+        nl_set($outbound, 'mode', 'hybrid');
+        $mode = 'hybrid';
+    }
+
+    /* Interfaces > Assignments: reuse ours by device or description, else add one. */
+    $interfaces = nl_child($root, 'interfaces');
+    $ifkey = null;
+    $created = false;
+    foreach ($interfaces->children() as $node) {
+        if (nl_text($node, 'if') === $device) { $ifkey = $node->getName(); break; }
+        if ($ifkey === null && nl_text($node, 'descr') === $descr) { $ifkey = $node->getName(); }
+    }
+    if ($ifkey === null) {
+        $max = 0;
+        foreach ($interfaces->children() as $node) {
+            if (preg_match('/^opt(\d+)$/', $node->getName(), $m)) { $max = max($max, (int)$m[1]); }
+        }
+        $ifkey = 'opt' . ($max + 1);
+        $interfaces->addChild($ifkey);
+        $created = true;
+    }
+    $iface = nl_child($interfaces, $ifkey);
+    nl_set($iface, 'enable', '1');
+    nl_set($iface, 'if', $device);
+    nl_set($iface, 'descr', $descr);
+
+    /* One rule per instance, updated in place when the script runs twice. */
+    $rule = null;
+    foreach ($outbound->children() as $child) {
+        if ($child->getName() === 'rule' && nl_text($child, 'descr') === $descr) { $rule = $child; break; }
+    }
+    if ($rule === null) { $rule = $outbound->addChild('rule'); }
+    nl_set($rule, 'interface', $ifkey);
+    nl_set($rule, 'ipprotocol', 'inet');
+    nl_set($rule, 'descr', $descr);
+    /* Empty target means "translate to the interface address" (masquerade). */
+    nl_set(nl_child($rule, 'source'), 'address', implode(',', $sources));
+
+    $cfg->save();
+    return ['applied' => true, 'interface' => $ifkey, 'device' => $device, 'mode' => $mode,
+            'created_interface' => $created, 'created_device' => $device_created];
+}
+
 $p = json_decode(base64_decode('%PAYLOAD%'), true);
 try {
     $state = snapshot($p);
@@ -67,6 +178,14 @@ if ($state['instance'] !== null && $state['instance']['pubkey'] !== $p['instance
 $clients = new \OPNsense\Wireguard\Client();
 list($cuuid, $cli) = find_by_name($clients->clients->client, $p['peer_name']);
 if ($cli === null) { $cli = $clients->clients->client->Add(); $cuuid = $cli->getAttributes()['uuid']; }
+// Dedup: an older deploy (or a manual edit) can leave extra peers with our name.
+$dupes = [];
+foreach ($clients->clients->client->iterateItems() as $uuid => $node) {
+    if ($uuid !== $cuuid && (string)$node->name === $p['peer_name']) { $dupes[] = $uuid; }
+}
+if ($dupes && method_exists($clients->clients->client, 'delItem')) {
+    foreach ($dupes as $uuid) { $clients->clients->client->delItem($uuid); }
+}
 $cli->setNodes([
     'enabled' => '1', 'name' => $p['peer_name'], 'pubkey' => $p['server_pubkey'], 'psk' => $p['psk'],
     'tunneladdress' => implode(',', $p['allowed']), 'serveraddress' => $p['endpoint'],
@@ -78,14 +197,34 @@ $clients->serializeToConfig();
 Config::getInstance()->save();
 
 // 2) Instance (the local tunnel of this site).
+//    Any previous instance with our name is dropped first, so repeating the
+//    script never leaves two tunnels for the same site.
 $servers = new \OPNsense\Wireguard\Server();
-list($suuid, $srv) = find_by_name($servers->servers->server, $p['instance']);
+$container = $servers->servers->server;
+$stale = [];
+foreach ($container->iterateItems() as $uuid => $node) {
+    if ((string)$node->name === $p['instance']) { $stale[] = $uuid; }
+}
+$canDelete = method_exists($container, 'delItem');
+if ($stale && $canDelete) {
+    foreach ($stale as $uuid) { $container->delItem($uuid); }
+}
+$srv = null;
+if (!($stale && $canDelete)) {
+    $found = find_by_name($container, $p['instance']);
+    $srv = $found[1];
+}
 if ($srv === null) {
-    $srv = $servers->servers->server->Add();
+    $srv = $container->Add();
     $srv->setNodes(['enabled' => '1', 'name' => $p['instance'], 'privkey' => $p['instance_privkey'],
                     'pubkey' => $p['instance_pubkey'], 'tunneladdress' => $p['address']]);
 }
-$peers = array_values(array_filter(explode(',', (string)$srv->peers)));
+// Drop references to peers that no longer exist so the list never grows stale.
+$known = [];
+foreach ($clients->clients->client->iterateItems() as $uuid => $node) { $known[] = $uuid; }
+$peers = array_values(array_filter(explode(',', (string)$srv->peers), function ($u) use ($known) {
+    return $u !== '' && in_array($u, $known, true);
+}));
 if (!in_array($cuuid, $peers, true)) { $peers[] = $cuuid; }
 $srv->peers->setValue(implode(',', $peers));
 if ($p['create']) { $srv->enabled->setValue('1'); }
@@ -101,14 +240,30 @@ if ($p['create']) {
     $general->serializeToConfig();
     Config::getInstance()->save();
 }
-out(['state' => snapshot($p), 'changed' => true]);
+
+// 4) Router mode only: the site's LAN is masqueraded into the tunnel.
+$nat = ['applied' => false, 'mode' => $p['mode'] ?? 'roadwarrior'];
+if (($p['mode'] ?? 'roadwarrior') === 'router' && !empty($p['nat_sources'])) {
+    $nat = netloom_outbound_nat($p);
+}
+out(['state' => snapshot($p), 'changed' => true, 'nat' => $nat]);
 """
 
 
-def build_script(d: DesiredTunnel, action: str, create: bool = False) -> str:
+def build_script(
+    d: DesiredTunnel,
+    action: str,
+    create: bool = False,
+    mode: str = "router",
+    nat_sources: list[str] | None = None,
+) -> str:
+    """The PHP program the router runs. `mode` is what separates a site (router, with the
+    LAN masqueraded into the tunnel) from a roadwarrior client (tunnel and routes only)."""
     payload = {
         "action": action,
         "create": create,
+        "mode": mode,
+        "nat_sources": list(nat_sources or []) if mode == "router" else [],
         "instance": d.interface,
         "peer_name": PEER_NAME,
         "instance_privkey": d.private_key,
@@ -123,6 +278,29 @@ def build_script(d: DesiredTunnel, action: str, create: bool = False) -> str:
     }
     encoded = base64.b64encode(json.dumps(payload).encode()).decode()
     return PHP_SCRIPT.replace("%PAYLOAD%", encoded)
+
+
+def build_shell_command(script: str, name: str) -> str:
+    """Wrap the program in something pasteable: the router runs /bin/sh, not PHP.
+
+    It also applies the result — writing config.xml alone leaves the tunnel and the
+    firewall ruleset untouched until something reloads them.
+    """
+    label = " ".join(str(name).split()) or "site"
+    slug = re.sub(r"[^A-Za-z0-9._-]+", "-", label).strip("-").lower() or "site"
+    path = f"/tmp/netloom-{slug}.php"
+    return (
+        "#!/bin/sh\n"
+        f"# NetLoom · configuración OPNsense de {label}\n"
+        "# Pegá este bloque completo en Diagnostics › Command Prompt (o en la SSH del router).\n"
+        "set -e\n"
+        f"cat > {path} <<'NETLOOM_EOF'\n"
+        f"{script.rstrip()}\n"
+        "NETLOOM_EOF\n"
+        f"{PHP} {path}\n"
+        "configctl wireguard configure\n"
+        "configctl filter reload\n"
+    )
 
 
 def parse_output(stdout: str) -> dict:
@@ -225,4 +403,10 @@ class OPNsenseDriver:
             res = self.t.run("configctl wireguard restart", timeout=60)
         if res.exit_code != 0:
             raise RouterError(f"Configuración guardada pero WireGuard no se recargó: {(res.stdout + res.stderr).strip()[:300]}")
+        # Router mode also writes an interface assignment and an outbound NAT rule:
+        # neither reaches pf until the firewall is reloaded.
+        res = self.t.run("configctl filter reload", timeout=60)
+        if res.exit_code != 0:
+            raise RouterError("WireGuard quedó configurado pero el firewall no se recargó: "
+                              + (res.stdout + res.stderr).strip()[:300])
         return self.preview(d, create), self.inspect(d, state)

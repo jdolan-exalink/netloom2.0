@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ipGroupsApi } from "@/api/ip-groups";
 import { networksApi } from "@/api/networks";
+import { errorText } from "@/pages/sync/errors";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -22,16 +23,148 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Plus,
-  Trash2,
-  Edit,
-  Server,
-  MapPin,
-  X,
-} from "lucide-react";
-import type { IpGroup, IpGroupEntry } from "@/types/ip-group";
+import { Plus, Trash2, Edit, Server, MapPin, X } from "lucide-react";
+import type { IpGroup, IpGroupEntry, IpGroupEntryInput, ResourceProtocol } from "@/types/ip-group";
 import type { Network } from "@/types/network";
+
+interface EntryDraft {
+  ip_address: string;
+  label: string;
+  protocol: ResourceProtocol;
+  port_start: string;
+  port_end: string;
+}
+
+const EMPTY_DRAFT: EntryDraft = { ip_address: "", label: "", protocol: "tcp", port_start: "", port_end: "" };
+
+function draftToPayload(draft: EntryDraft): { entry: IpGroupEntryInput; error?: string } {
+  const ip = draft.ip_address.trim();
+  if (!ip) return { entry: { ip_address: "" }, error: "Ingresá una IP o un CIDR" };
+  const start = draft.port_start.trim();
+  const end = draft.port_end.trim() || start;
+  if (!start) return { entry: { ip_address: ip, label: draft.label.trim() || null } };
+
+  const from = Number(start);
+  const to = Number(end);
+  if (!Number.isInteger(from) || !Number.isInteger(to)) return { entry: { ip_address: "" }, error: "El puerto debe ser un número" };
+  if (from < 1 || to > 65535) return { entry: { ip_address: "" }, error: "Los puertos van de 1 a 65535" };
+  if (from > to) return { entry: { ip_address: "" }, error: "El puerto inicial no puede ser mayor que el final" };
+  return {
+    entry: { ip_address: ip, protocol: draft.protocol, port_start: from, port_end: to, label: draft.label.trim() || null },
+  };
+}
+
+function EntryDraftForm({
+  draft,
+  onChange,
+  onSubmit,
+  error,
+  disabled,
+}: {
+  draft: EntryDraft;
+  onChange: (next: EntryDraft) => void;
+  onSubmit: () => void;
+  error: string;
+  disabled?: boolean;
+}) {
+  const field = "min-h-9 rounded-md border border-outline-variant bg-surface px-3 text-sm text-on-surface";
+  const hasPort = draft.port_start.trim().length > 0;
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="space-y-1">
+          <Label htmlFor="entry-ip" className="text-xs">IP o CIDR</Label>
+          <Input
+            id="entry-ip"
+            value={draft.ip_address}
+            onChange={(e) => onChange({ ...draft, ip_address: e.target.value })}
+            placeholder="192.168.70.4"
+            className={field}
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="entry-port" className="text-xs">Puerto</Label>
+          <Input
+            id="entry-port"
+            value={draft.port_start}
+            onChange={(e) => onChange({ ...draft, port_start: e.target.value })}
+            placeholder="todos"
+            inputMode="numeric"
+            className={`${field} w-24`}
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="entry-port-end" className="text-xs">Hasta</Label>
+          <Input
+            id="entry-port-end"
+            value={draft.port_end}
+            onChange={(e) => onChange({ ...draft, port_end: e.target.value })}
+            placeholder="—"
+            inputMode="numeric"
+            className={`${field} w-24`}
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="entry-protocol" className="text-xs">Protocolo</Label>
+          <Select
+            value={draft.protocol}
+            onValueChange={(v) => onChange({ ...draft, protocol: v as ResourceProtocol })}
+            disabled={!hasPort}
+          >
+            <SelectTrigger id="entry-protocol" className="w-28">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="tcp">TCP</SelectItem>
+              <SelectItem value="udp">UDP</SelectItem>
+              <SelectItem value="both">Ambos</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="entry-label" className="text-xs">Nombre</Label>
+          <Input
+            id="entry-label"
+            value={draft.label}
+            onChange={(e) => onChange({ ...draft, label: e.target.value })}
+            placeholder="db"
+            className={`${field} w-28`}
+          />
+        </div>
+        <Button size="sm" onClick={onSubmit} disabled={disabled} aria-label="Agregar destino">
+          <Plus className="h-4 w-4" />
+        </Button>
+      </div>
+      {error && <p className="text-xs text-danger">{error}</p>}
+      <p className="text-xs text-on-surface-variant">
+        Sin puerto: la IP o subred completa, en todos los puertos. Con puerto: solo ese puerto o rango, en el protocolo elegido.
+      </p>
+    </div>
+  );
+}
+
+function EntryRow({ entry, onDelete, deleting }: { entry: IpGroupEntry; onDelete: () => void; deleting?: boolean }) {
+  return (
+    <div className="flex items-center gap-2 text-sm bg-surface-2/30 rounded-md px-3 py-1.5">
+      <Server className="h-3 w-3 text-on-surface-variant shrink-0" />
+      <code className="font-mono text-xs">{entry.ip_address}</code>
+      {entry.port_label ? (
+        <Badge variant="outline" className="text-xs py-0 font-mono">{entry.port_label}</Badge>
+      ) : (
+        <span className="text-[11px] text-on-surface-variant">todos los puertos</span>
+      )}
+      {entry.label && <Badge variant="secondary" className="text-xs py-0">{entry.label}</Badge>}
+      <button
+        onClick={onDelete}
+        disabled={deleting}
+        aria-label={`Eliminar ${entry.ip_address}`}
+        className="ml-auto text-on-surface-variant hover:text-danger disabled:opacity-50"
+      >
+        <X className="h-3 w-3" />
+      </button>
+    </div>
+  );
+}
 
 export function IpGroupsPage() {
   const qc = useQueryClient();
@@ -55,13 +188,13 @@ export function IpGroupsPage() {
   const [newName, setNewName] = useState("");
   const [newNetworkId, setNewNetworkId] = useState("");
   const [newDescription, setNewDescription] = useState("");
-  const [newEntries, setNewEntries] = useState<Array<{ ip_address: string; label?: string }>>([]);
-  const [newIpInput, setNewIpInput] = useState("");
-  const [newLabelInput, setNewLabelInput] = useState("");
+  const [newEntries, setNewEntries] = useState<IpGroupEntryInput[]>([]);
+  const [newDraft, setNewDraft] = useState<EntryDraft>(EMPTY_DRAFT);
+  const [newDraftError, setNewDraftError] = useState("");
 
-  // ── Add entry form (for viewing group) ──
-  const [entryIp, setEntryIp] = useState("");
-  const [entryLabel, setEntryLabel] = useState("");
+  // ── Detail (viewing) form ──
+  const [detailDraft, setDetailDraft] = useState<EntryDraft>(EMPTY_DRAFT);
+  const [detailDraftError, setDetailDraftError] = useState("");
 
   // ── Mutations ──
   const createMutation = useMutation({
@@ -82,13 +215,14 @@ export function IpGroupsPage() {
   });
 
   const addEntryMutation = useMutation({
-    mutationFn: ({ groupId, entry }: { groupId: number; entry: { ip_address: string; label?: string } }) =>
+    mutationFn: ({ groupId, entry }: { groupId: number; entry: IpGroupEntryInput }) =>
       ipGroupsApi.addEntry(groupId, entry),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["ip-groups"] });
-      setEntryIp("");
-      setEntryLabel("");
+      setDetailDraft(EMPTY_DRAFT);
+      setDetailDraftError("");
     },
+    onError: (err) => setDetailDraftError(errorText(err)),
   });
 
   const deleteEntryMutation = useMutation({
@@ -102,19 +236,23 @@ export function IpGroupsPage() {
     setNewNetworkId("");
     setNewDescription("");
     setNewEntries([]);
-    setNewIpInput("");
-    setNewLabelInput("");
+    setNewDraft(EMPTY_DRAFT);
+    setNewDraftError("");
   };
 
   const handleAddEntryToForm = () => {
-    if (!newIpInput.trim()) return;
-    setNewEntries((prev) => [...prev, { ip_address: newIpInput.trim(), label: newLabelInput.trim() || undefined }]);
-    setNewIpInput("");
-    setNewLabelInput("");
-  };
-
-  const handleRemoveEntryFromForm = (idx: number) => {
-    setNewEntries((prev) => prev.filter((_, i) => i !== idx));
+    const { entry, error } = draftToPayload(newDraft);
+    if (error) {
+      setNewDraftError(error);
+      return;
+    }
+    if (newEntries.some((e) => e.ip_address === entry.ip_address && (e.port_start ?? null) === (entry.port_start ?? null))) {
+      setNewDraftError("Ese destino ya está en la lista");
+      return;
+    }
+    setNewDraftError("");
+    setNewEntries((prev) => [...prev, entry]);
+    setNewDraft(EMPTY_DRAFT);
   };
 
   const handleCreate = () => {
@@ -128,11 +266,13 @@ export function IpGroupsPage() {
   };
 
   const handleAddEntry = () => {
-    if (!viewingGroup || !entryIp.trim()) return;
-    addEntryMutation.mutate({
-      groupId: viewingGroup.id,
-      entry: { ip_address: entryIp.trim(), label: entryLabel.trim() || undefined },
-    });
+    if (!viewingGroup) return;
+    const { entry, error } = draftToPayload(detailDraft);
+    if (error) {
+      setDetailDraftError(error);
+      return;
+    }
+    addEntryMutation.mutate({ groupId: viewingGroup.id, entry });
   };
 
   return (
@@ -141,13 +281,13 @@ export function IpGroupsPage() {
       <Card className="border-primary/20 bg-primary/5">
         <CardContent className="p-4">
           <div className="flex items-start gap-3">
-            <MapPin className="h-5 w-5 text-primary mt-0.5 shrink-0" />
+            <Server className="h-5 w-5 text-primary mt-0.5 shrink-0" />
             <div>
-              <p className="font-semibold text-sm">Grupos de IPs</p>
+              <p className="font-semibold text-sm">Recursos</p>
               <p className="text-xs text-on-surface-variant mt-0.5">
-                Agrupá IPs específicas dentro de una red para definir políticas granulares.
-                Ejemplo: "Servidores" con db=192.168.70.4, ts=192.168.70.5.
-                Luego usá estos grupos como destino en las políticas.
+                Agrupá destinos para usarlos en las reglas de Firewall. Cada destino puede ser una IP o subred
+                completa, o una IP limitada a un puerto o rango TCP/UDP. Ejemplo: «Servidores» con db=192.168.70.4
+                y ts=192.168.70.5:5432. Después usá el recurso como destino de una regla grupo → recurso.
               </p>
             </div>
           </div>
@@ -159,7 +299,7 @@ export function IpGroupsPage() {
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-sm flex items-center gap-2">
-              <Plus className="h-4 w-4" /> Nuevo Grupo de IPs
+              <Plus className="h-4 w-4" /> Nuevo recurso
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -187,36 +327,28 @@ export function IpGroupsPage() {
               <Input value={newDescription} onChange={(e) => setNewDescription(e.target.value)} placeholder="Opcional" />
             </div>
 
-            {/* Entries */}
             <div className="space-y-2">
-              <Label className="text-xs">IPs del grupo</Label>
-              <div className="flex gap-2">
-                <Input
-                  className="flex-1"
-                  value={newIpInput}
-                  onChange={(e) => setNewIpInput(e.target.value)}
-                  placeholder="192.168.70.4"
-                  onKeyDown={(e) => e.key === "Enter" && handleAddEntryToForm()}
-                />
-                <Input
-                  className="w-32"
-                  value={newLabelInput}
-                  onChange={(e) => setNewLabelInput(e.target.value)}
-                  placeholder="label (ej: db)"
-                  onKeyDown={(e) => e.key === "Enter" && handleAddEntryToForm()}
-                />
-                <Button size="sm" onClick={handleAddEntryToForm} disabled={!newIpInput.trim()}>
-                  <Plus className="h-4 w-4" />
-                </Button>
-              </div>
+              <Label className="text-xs">Destinos</Label>
+              <EntryDraftForm
+                draft={newDraft}
+                onChange={setNewDraft}
+                onSubmit={handleAddEntryToForm}
+                error={newDraftError}
+              />
               {newEntries.length > 0 && (
                 <div className="space-y-1 mt-2">
                   {newEntries.map((e, i) => (
-                    <div key={i} className="flex items-center gap-2 text-sm bg-surface-2/30 rounded-md px-3 py-1.5">
+                    <div key={`${e.ip_address}-${e.port_start ?? "all"}-${i}`} className="flex items-center gap-2 text-sm bg-surface-2/30 rounded-md px-3 py-1.5">
                       <Server className="h-3 w-3 text-on-surface-variant" />
                       <code className="font-mono text-xs">{e.ip_address}</code>
-                      {e.label && <Badge variant="outline" className="text-xs py-0">{e.label}</Badge>}
-                      <button onClick={() => handleRemoveEntryFromForm(i)} className="ml-auto text-on-surface-variant hover:text-danger">
+                      {e.port_start != null && (
+                        <Badge variant="outline" className="text-xs py-0 font-mono">
+                          {e.protocol}/{e.port_start === e.port_end ? e.port_start : `${e.port_start}-${e.port_end}`}
+                        </Badge>
+                      )}
+                      {e.port_start == null && <span className="text-[11px] text-on-surface-variant">todos los puertos</span>}
+                      {e.label && <Badge variant="secondary" className="text-xs py-0">{e.label}</Badge>}
+                      <button onClick={() => setNewEntries((prev) => prev.filter((_, j) => j !== i))} className="ml-auto text-on-surface-variant hover:text-danger">
                         <X className="h-3 w-3" />
                       </button>
                     </div>
@@ -224,6 +356,10 @@ export function IpGroupsPage() {
                 </div>
               )}
             </div>
+
+            {createMutation.isError && (
+              <p className="text-xs text-danger" role="alert">{errorText(createMutation.error)}</p>
+            )}
 
             <div className="flex gap-2 justify-end">
               <Button variant="outline" size="sm" onClick={() => { setShowCreate(false); resetCreateForm(); }}>
@@ -237,19 +373,19 @@ export function IpGroupsPage() {
         </Card>
       )}
 
-      {/* ── IP Groups list ── */}
+      {/* ── Resources list ── */}
       <Card>
         <CardHeader className="flex flex-row items-center justify-between py-3">
           <div>
             <CardTitle className="text-sm flex items-center gap-2">
-              <MapPin className="h-4 w-4" /> Grupos de IPs
+              <MapPin className="h-4 w-4" /> Recursos
             </CardTitle>
             <CardDescription className="text-xs mt-0.5">
-              {ipGroups.length} grupo{ipGroups.length !== 1 ? "s" : ""} definido{ipGroups.length !== 1 ? "s" : ""}
+              {ipGroups.length} recurso{ipGroups.length !== 1 ? "s" : ""} definido{ipGroups.length !== 1 ? "s" : ""}
             </CardDescription>
           </div>
           <Button size="sm" variant="outline" onClick={() => setShowCreate(true)}>
-            <Plus className="h-4 w-4 mr-1" /> Nuevo Grupo
+            <Plus className="h-4 w-4 mr-1" /> Nuevo recurso
           </Button>
         </CardHeader>
         <CardContent className="p-0">
@@ -257,7 +393,7 @@ export function IpGroupsPage() {
             <p className="px-6 py-8 text-center text-sm text-on-surface-variant">Cargando...</p>
           ) : ipGroups.length === 0 ? (
             <p className="px-6 py-8 text-center text-sm text-on-surface-variant">
-              Sin grupos de IPs. Creá uno para empezar.
+              Sin recursos todavía. Creá uno para empezar.
             </p>
           ) : (
             <table className="w-full text-sm">
@@ -265,7 +401,7 @@ export function IpGroupsPage() {
                 <tr className="border-b bg-surface-2/40">
                   <th className="text-left px-4 py-2 font-medium">Nombre</th>
                   <th className="text-left px-4 py-2 font-medium">Red</th>
-                  <th className="text-left px-4 py-2 font-medium">IPs</th>
+                  <th className="text-left px-4 py-2 font-medium">Destinos</th>
                   <th className="text-left px-4 py-2 font-medium">Descripción</th>
                   <th className="text-right px-4 py-2 font-medium">Acciones</th>
                 </tr>
@@ -293,18 +429,10 @@ export function IpGroupsPage() {
                     </td>
                     <td className="px-4 py-2 text-right">
                       <div className="flex items-center justify-end gap-1">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => setViewingGroup(g)}
-                        >
+                        <Button variant="ghost" size="icon" onClick={() => setViewingGroup(g)}>
                           <Edit className="h-4 w-4" />
                         </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => setDeleteConfirm(g)}
-                        >
+                        <Button variant="ghost" size="icon" onClick={() => setDeleteConfirm(g)}>
                           <Trash2 className="h-4 w-4 text-danger" />
                         </Button>
                       </div>
@@ -317,8 +445,14 @@ export function IpGroupsPage() {
         </CardContent>
       </Card>
 
-      {/* ── View group detail dialog ── */}
-      <Dialog open={!!viewingGroup} onOpenChange={(open) => !open && setViewingGroup(null)}>
+      {/* ── Resource detail dialog ── */}
+      <Dialog open={!!viewingGroup} onOpenChange={(open) => {
+        if (!open) {
+          setViewingGroup(null);
+          setDetailDraft(EMPTY_DRAFT);
+          setDetailDraftError("");
+        }
+      }}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -331,44 +465,29 @@ export function IpGroupsPage() {
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-2">
-            <div className="flex gap-2">
-              <Input
-                className="flex-1"
-                value={entryIp}
-                onChange={(e) => setEntryIp(e.target.value)}
-                placeholder="192.168.70.4"
-                onKeyDown={(e) => e.key === "Enter" && handleAddEntry()}
-              />
-              <Input
-                className="w-28"
-                value={entryLabel}
-                onChange={(e) => setEntryLabel(e.target.value)}
-                placeholder="label"
-                onKeyDown={(e) => e.key === "Enter" && handleAddEntry()}
-              />
-              <Button size="sm" onClick={handleAddEntry} disabled={!entryIp.trim() || addEntryMutation.isPending}>
-                <Plus className="h-4 w-4" />
-              </Button>
-            </div>
+          <div className="space-y-3">
+            <EntryDraftForm
+              draft={detailDraft}
+              onChange={setDetailDraft}
+              onSubmit={handleAddEntry}
+              error={detailDraftError || (addEntryMutation.isError ? errorText(addEntryMutation.error) : "")}
+              disabled={addEntryMutation.isPending}
+            />
 
-            {viewingGroup?.entries.length === 0 && !addEntryMutation.isPending && (
-              <p className="text-xs text-on-surface-variant text-center py-4">Sin IPs definidas</p>
+            {viewingGroup?.entries.length === 0 && (
+              <p className="text-xs text-on-surface-variant text-center py-2">Sin destinos cargados</p>
             )}
 
-            {viewingGroup?.entries.map((e: IpGroupEntry) => (
-              <div key={e.id} className="flex items-center gap-2 text-sm bg-surface-2/30 rounded-md px-3 py-1.5">
-                <Server className="h-3 w-3 text-on-surface-variant shrink-0" />
-                <code className="font-mono text-xs">{e.ip_address}</code>
-                {e.label && <Badge variant="outline" className="text-xs py-0">{e.label}</Badge>}
-                <button
-                  onClick={() => deleteEntryMutation.mutate({ groupId: viewingGroup.id, entryId: e.id })}
-                  className="ml-auto text-on-surface-variant hover:text-danger"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-            ))}
+            <div className="space-y-1">
+              {viewingGroup?.entries.map((e: IpGroupEntry) => (
+                <EntryRow
+                  key={e.id}
+                  entry={e}
+                  deleting={deleteEntryMutation.isPending}
+                  onDelete={() => deleteEntryMutation.mutate({ groupId: viewingGroup.id, entryId: e.id })}
+                />
+              ))}
+            </div>
           </div>
         </DialogContent>
       </Dialog>
@@ -377,10 +496,10 @@ export function IpGroupsPage() {
       <Dialog open={!!deleteConfirm} onOpenChange={(open) => !open && setDeleteConfirm(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Eliminar Grupo de IPs</DialogTitle>
+            <DialogTitle>Eliminar recurso</DialogTitle>
             <DialogDescription>
               ¿Estás seguro de eliminar "{deleteConfirm?.name}"? Esta acción no se puede deshacer.
-              Si hay políticas que usan este grupo, deberás eliminarlas primero.
+              Si hay reglas que usan este recurso, deberás eliminarlas primero.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

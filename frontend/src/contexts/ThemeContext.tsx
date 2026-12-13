@@ -12,10 +12,14 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<ThemeId>(resolveInitialTheme);
 
   useEffect(() => {
-    applyTheme(theme);
+    // Apply only: the default must not be stored as if the user had chosen it.
+    applyTheme(theme, false);
   }, [theme]);
 
-  const setTheme = useCallback((id: ThemeId) => setThemeState(id), []);
+  const setTheme = useCallback((id: ThemeId) => {
+    applyTheme(id, true); // an explicit choice is remembered
+    setThemeState(id);
+  }, []);
 
   return <ThemeContext.Provider value={{ theme, setTheme }}>{children}</ThemeContext.Provider>;
 }

@@ -71,13 +71,11 @@ def open_driver(db: Session, target: RouterTarget):
         transport.close()
 
 
-def desired_for(db: Session, target: RouterTarget) -> DesiredTunnel:
+def desired_for_peer(db: Session, peer: Peer, interface_name: str) -> DesiredTunnel:
+    """Desired tunnel for a site, with the interface name the caller wants to use."""
     from app.services.policy_compiler import compile_client_allowed_ips
     from app.services.sync_service import refresh_revisions
 
-    peer = db.query(Peer).filter(Peer.id == target.peer_id).first()
-    if not peer:
-        raise RouterError("El sitio asociado ya no existe")
     if not peer.is_enabled:
         raise RouterError("El sitio está deshabilitado en NetLoom; no se sincroniza")
     cfg = db.query(ServerConfig).first()
@@ -90,7 +88,7 @@ def desired_for(db: Session, target: RouterTarget) -> DesiredTunnel:
         warnings.append("El sitio está en túnel completo; en routers se instalan sólo las redes de NetLoom, "
                         "nunca la ruta por defecto.")
     return DesiredTunnel(
-        peer_id=peer.id, peer_name=peer.name, interface=target.interface_name,
+        peer_id=peer.id, peer_name=peer.name, interface=interface_name,
         private_key=peer.private_key, public_key=peer.public_key, address=peer.assigned_ip,
         server_public_key=cfg.public_key, preshared_key=peer.preshared_key,
         endpoint_host=cfg.endpoint, endpoint_port=cfg.listen_port,
@@ -98,6 +96,13 @@ def desired_for(db: Session, target: RouterTarget) -> DesiredTunnel:
         allowed_ips=compile_client_allowed_ips(db, peer.id, force_split=True),
         revision=peer.config_revision, warnings=warnings,
     ).validate()
+
+
+def desired_for(db: Session, target: RouterTarget) -> DesiredTunnel:
+    peer = db.query(Peer).filter(Peer.id == target.peer_id).first()
+    if not peer:
+        raise RouterError("El sitio asociado ya no existe")
+    return desired_for_peer(db, peer, target.interface_name)
 
 
 def _record(db: Session, target: RouterTarget, status: str, message: str, *, synced: bool = False,

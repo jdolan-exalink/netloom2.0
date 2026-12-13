@@ -88,7 +88,8 @@ def test_reach_counts_networks_split_by_compiler(db, monkeypatch):
     """An IP-group deny makes the compiler emit fragments of a network; the network is still reached."""
     lab = _lab(db)
     from app.services import topology_service
-    monkeypatch.setattr(topology_service, "compile_allowed_cidrs", lambda db, pid: ["192.168.10.0/25", "192.168.10.128/26"])
+    from app.services.policy_compiler import AccessRules
+    monkeypatch.setattr(topology_service, "compile_access", lambda db, pid: AccessRules(full={"192.168.10.0/25", "192.168.10.128/26"}))
     t = build_topology(db, {})
     assert {d.name: d.reach for d in t.devices}["ana-laptop"] == [lab["lan"].id]
 
