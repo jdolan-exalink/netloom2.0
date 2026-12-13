@@ -1,0 +1,55 @@
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+
+class EnrollmentKeyCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=80)
+    reusable: bool = False
+    max_uses: int | None = Field(None, ge=1, le=10_000)
+    expires_in_hours: int | None = Field(24, ge=1, le=24 * 365)  # None = never expires
+    group_ids: list[int] = []
+    tunnel_mode: Literal["split", "full"] = "split"
+    device_type: Literal["server", "laptop", "router"] = "server"
+
+    @field_validator("name")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        v = v.strip()
+        if not v or "\n" in v:
+            raise ValueError("Nombre inválido")
+        return v
+
+    @model_validator(mode="after")
+    def _single_use_has_no_limit(self):
+        if not self.reusable:
+            self.max_uses = 1
+        return self
+
+
+class EnrollmentKeyResponse(BaseModel):
+    id: int
+    name: str
+    key_prefix: str
+    reusable: bool
+    max_uses: int | None
+    uses: int
+    group_ids: list[int]
+    tunnel_mode: str
+    device_type: str
+    expires_at: datetime | None
+    revoked_at: datetime | None
+    last_used_at: datetime | None
+    created_at: datetime
+    status: Literal["active", "expired", "exhausted", "revoked"]
+
+
+class EnrollmentKeyCreated(EnrollmentKeyResponse):
+    key: str  # shown once
+
+
+class ClientEnrollRequest(BaseModel):
+    key: str = Field(..., min_length=10, max_length=200)
+    hostname: str = Field(..., min_length=1, max_length=63)
+    os: str | None = Field(None, max_length=20)

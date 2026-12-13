@@ -12,6 +12,7 @@ from app.models.user_group import UserGroup
 from app.models.user import UserNetworkAccess
 from app.models.ip_group import IpGroup, IpGroupEntry
 from app.models.router_target import RouterTarget
+from app.models.enrollment_key import EnrollmentKey
 
 __all__ = [
     "User",
@@ -34,4 +35,5 @@ __all__ = [
     "IpGroup",
     "IpGroupEntry",
     "RouterTarget",
+    "EnrollmentKey",
 ]

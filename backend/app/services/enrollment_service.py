@@ -1,0 +1,176 @@
+"""Enrollment keys: create, list, revoke, and consume (machine joins the VPN)."""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import secrets
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy.orm import Session
+
+from app.models.enrollment_key import EnrollmentKey
+from app.models.group import PeerGroup
+from app.models.peer import Peer
+from app.models.user import User
+from app.models.user_group import UserGroup
+from app.services.auth_service import NO_LOCAL_PASSWORD
+from app.services.membership import grant_default_all_group
+
+KEY_PREFIX = "nlek_"
+MACHINE = "machine"
+
+
+class EnrollmentError(Exception):
+    """The key cannot be used. The message is safe to show to the machine."""
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def hash_key(raw: str) -> str:
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def status_of(key: EnrollmentKey, now: datetime | None = None) -> str:
+    now = now or _now()
+    if key.revoked_at:
+        return "revoked"
+    if key.expires_at and key.expires_at <= now:
+        return "expired"
+    if key.max_uses is not None and key.uses >= key.max_uses:
+        return "exhausted"
+    return "active"
+
+
+def to_dict(key: EnrollmentKey) -> dict:
+    return {
+        "id": key.id, "name": key.name, "key_prefix": key.key_prefix, "reusable": key.reusable,
+        "max_uses": key.max_uses, "uses": key.uses, "group_ids": json.loads(key.group_ids or "[]"),
+        "tunnel_mode": key.tunnel_mode, "device_type": key.device_type, "expires_at": key.expires_at,
+        "revoked_at": key.revoked_at, "last_used_at": key.last_used_at, "created_at": key.created_at,
+        "status": status_of(key),
+    }
+
+
+def create_key(db: Session, data, created_by: int | None) -> tuple[EnrollmentKey, str]:
+    if data.group_ids:
+        found = {g for (g,) in db.query(PeerGroup.id).filter(PeerGroup.id.in_(data.group_ids))}
+        missing = sorted(set(data.group_ids) - found)
+        if missing:
+            raise ValueError(f"Grupos inexistentes: {missing}")
+    raw = KEY_PREFIX + secrets.token_urlsafe(32)
+    key = EnrollmentKey(
+        name=data.name,
+        key_hash=hash_key(raw),
+        key_prefix=raw[: len(KEY_PREFIX) + 6],
+        reusable=data.reusable,
+        max_uses=data.max_uses,
+        group_ids=json.dumps(sorted(set(data.group_ids))),
+        tunnel_mode=data.tunnel_mode,
+        device_type=data.device_type,
+        expires_at=_now() + timedelta(hours=data.expires_in_hours) if data.expires_in_hours else None,
+        created_by=created_by,
+    )
+    db.add(key)
+    db.commit()
+    db.refresh(key)
+    return key, raw
+
+
+def revoke_key(db: Session, key: EnrollmentKey) -> None:
+    if not key.revoked_at:
+        key.revoked_at = _now()
+        db.commit()
+
+
+_HOST_RE = re.compile(r"[^a-z0-9-]+")
+
+
+def _machine_username(db: Session, hostname: str) -> str:
+    base = _HOST_RE.sub("-", hostname.lower()).strip("-")[:40] or "machine"
+    name = base
+    n = 2
+    while db.query(User.id).filter(User.username == name).first():
+        name = f"{base}-{n}"
+        n += 1
+    return name
+
+
+def consume(db: Session, raw: str, hostname: str, os_type: str | None = None) -> tuple[User, Peer]:
+    """Spend one use of the key and create the machine identity plus its peer.
+
+    The key row is locked by a conditional UPDATE so two machines racing on a
+    single-use key cannot both get in.
+    """
+    from app.schemas.peer import RoadWarriorCreate
+    from app.services.peer_service import create_roadwarrior
+
+    key = db.query(EnrollmentKey).filter(EnrollmentKey.key_hash == hash_key(raw.strip())).first()
+    if key is None:
+        raise EnrollmentError("Clave de alta inválida")
+    state = status_of(key)
+    if state != "active":
+        raise EnrollmentError({"expired": "La clave de alta venció", "exhausted": "La clave de alta ya se usó",
+                               "revoked": "La clave de alta fue revocada"}[state])
+
+    q = db.query(EnrollmentKey).filter(EnrollmentKey.id == key.id, EnrollmentKey.revoked_at.is_(None))
+    if key.max_uses is not None:
+        q = q.filter(EnrollmentKey.uses < key.max_uses)
+    if q.update({EnrollmentKey.uses: EnrollmentKey.uses + 1, EnrollmentKey.last_used_at: _now()},
+                synchronize_session=False) != 1:
+        db.rollback()
+        raise EnrollmentError("La clave de alta ya se usó")
+
+    username = _machine_username(db, hostname)
+    user = User(
+        username=username,
+        password_hash=NO_LOCAL_PASSWORD,
+        is_active=True,
+        is_admin=False,
+        must_change_password=False,
+        onboarding_completed=True,
+        auth_source=MACHINE,
+    )
+    db.add(user)
+    db.flush()
+
+    group_ids = json.loads(key.group_ids or "[]")
+    if group_ids:
+        for gid in group_ids:
+            db.add(UserGroup(user_id=user.id, group_id=gid))
+    else:
+        grant_default_all_group(db, user.id)
+    db.flush()
+
+    peer = create_roadwarrior(
+        db,
+        RoadWarriorCreate(name=username, device_type=key.device_type if key.device_type != "router" else "server",
+                          tunnel_mode=key.tunnel_mode, persistent_keepalive=25),
+        created_by=key.created_by or user.id,
+        owner_user_id=user.id,
+    )
+    if os_type:
+        peer.os = os_type[:20]
+    peer.description = f"Alta con la clave «{key.name}»"
+    db.commit()
+    db.refresh(peer)
+    return user, peer
+
+
+def certificate_pins(cert_path: str) -> tuple[str | None, str | None]:
+    """(SHA-256 of the certificate DER for the agent, curl --pinnedpubkey value). None if unreadable."""
+    import base64
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import serialization
+
+    try:
+        with open(cert_path, "rb") as f:
+            cert = x509.load_pem_x509_certificate(f.read())
+    except (OSError, ValueError):
+        return None, None
+    der = cert.public_bytes(serialization.Encoding.DER)
+    spki = cert.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    return hashlib.sha256(der).hexdigest(), "sha256//" + base64.b64encode(hashlib.sha256(spki).digest()).decode()

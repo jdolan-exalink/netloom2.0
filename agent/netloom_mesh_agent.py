@@ -8,7 +8,10 @@ it is removed and traffic keeps going through the hub. Contract: docs/superpower
 
 Environment:
   NETLOOM_URL         https://server:7772              (client API)
-  NETLOOM_USER / NETLOOM_PASSWORD                       device owner's credentials
+  NETLOOM_USER / NETLOOM_PASSWORD                       device owner's credentials, or
+  NETLOOM_ENROLL_KEY  enrollment key (nlek_...) for unattended machines: used once to join,
+                      then the session lives in NETLOOM_STATE and renews itself.
+  NETLOOM_STATE       session file (default /var/lib/netloom/agent.json, mode 0600)
   NETLOOM_CERT_SHA256 optional SHA-256 fingerprint of the server certificate (pinning).
                       Checked right after the TLS handshake, before anything is sent.
   NETLOOM_INSECURE=1  skip TLS verification (lab only)
@@ -33,6 +36,7 @@ URL = BASE + "/api/v1/client"
 IFACE = os.environ.get("NETLOOM_IFACE", "wg-netloom")
 PORT = int(os.environ.get("NETLOOM_LISTEN_PORT", "51821"))
 TICK = 10
+STATE_PATH = os.environ.get("NETLOOM_STATE", "/var/lib/netloom/agent.json")
 DIRECT_TIMEOUT = 20      # seconds without handshake before trying the next endpoint
 BACKOFF = 60             # seconds before retrying a peer that fell back to the hub
 HANDSHAKE_FRESH = 180
@@ -72,6 +76,8 @@ class Api:
         self.prefix = parts.path.rstrip("/")
         self.token = ""
         self.refresh_token = ""
+        self.state_path = STATE_PATH
+        self._load_state()
         self.pin = os.environ.get("NETLOOM_CERT_SHA256", "").replace(":", "").lower()
         self.ctx = ssl.create_default_context()
         if os.environ.get("NETLOOM_INSECURE") == "1" or self.pin:
@@ -109,14 +115,52 @@ class Api:
         finally:
             conn.close()
 
+    def _load_state(self) -> None:
+        try:
+            with open(self.state_path, encoding="utf-8") as f:
+                self.refresh_token = json.load(f).get("refresh_token", "")
+        except (OSError, ValueError):
+            pass
+
+    def _save_state(self) -> None:
+        """Keep the (rotating) refresh token so an enrolled machine survives restarts."""
+        if "NETLOOM_ENROLL_KEY" not in os.environ and not os.path.exists(self.state_path):
+            return
+        try:
+            os.makedirs(os.path.dirname(self.state_path) or ".", mode=0o700, exist_ok=True)
+            tmp = self.state_path + ".tmp"
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump({"refresh_token": self.refresh_token}, f)
+            os.replace(tmp, self.state_path)
+        except OSError as e:
+            log(f"could not save session to {self.state_path}: {e}")
+
     def _take(self, r: dict) -> None:
         self.token = r["access_token"]
         self.refresh_token = r.get("refresh_token", "")
+        self._save_state()
 
     def login(self) -> None:
-        self._take(self.call("POST", "/login", {
-            "username": os.environ["NETLOOM_USER"], "password": os.environ["NETLOOM_PASSWORD"], "os": "linux",
-        }, auth=False))
+        """Start a session: saved session first, then the enrollment key, then a password."""
+        if self.refresh_token:
+            try:
+                self._take(self.call("POST", "/refresh", {"refresh_token": self.refresh_token}, auth=False))
+                return
+            except ApiError as e:
+                if e.code != 401:
+                    raise
+                self.refresh_token = ""
+        if "NETLOOM_USER" in os.environ:
+            self._take(self.call("POST", "/login", {
+                "username": os.environ["NETLOOM_USER"], "password": os.environ["NETLOOM_PASSWORD"], "os": "linux",
+            }, auth=False))
+            return
+        key = os.environ.get("NETLOOM_ENROLL_KEY", "")
+        if not key:
+            raise ApiError(401, "session expired and no NETLOOM_USER or NETLOOM_ENROLL_KEY to start a new one")
+        self._take(self.call("POST", "/enroll", {"key": key, "hostname": os.uname().nodename, "os": "linux"},
+                             auth=False))
 
     def renew(self) -> None:
         """Refresh the session; log in again only if the refresh token is gone."""
@@ -127,6 +171,7 @@ class Api:
             except ApiError as e:
                 if e.code != 401:
                     raise
+                self.refresh_token = ""
         self.login()
 
     def authed(self, method: str, path: str, body: dict | None = None):
@@ -399,7 +444,8 @@ class Agent:
 
 
 def main() -> int:
-    if not BASE.startswith("http") or "NETLOOM_USER" not in os.environ:
+    has_identity = "NETLOOM_USER" in os.environ or "NETLOOM_ENROLL_KEY" in os.environ or os.path.exists(STATE_PATH)
+    if not BASE.startswith("http") or not has_identity:
         print(__doc__)
         return 2
     agent = Agent(Api())

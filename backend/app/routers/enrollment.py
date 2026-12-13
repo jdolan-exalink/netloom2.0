@@ -1,0 +1,59 @@
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.dependencies import require_admin
+from app.models.enrollment_key import EnrollmentKey
+from app.models.user import User
+from app.schemas.enrollment import EnrollmentKeyCreate, EnrollmentKeyCreated, EnrollmentKeyResponse
+from app.services import enrollment_service
+from app.services.audit_service import log as audit_log
+
+router = APIRouter(prefix="/api/enrollment-keys", tags=["enrollment"])
+
+
+@router.get("/install-info")
+def install_info(db: Session = Depends(get_db), _: User = Depends(require_admin)):
+    """What the install command needs: client API URL and the server certificate pins."""
+    from app.config import settings
+    from app.models.server_config import ServerConfig
+    from app.services.enrollment_service import certificate_pins
+
+    cfg = db.query(ServerConfig).first()
+    host = (cfg.endpoint if cfg and cfg.endpoint else "").strip()
+    if host.startswith("[") and "]" in host:
+        host = host[: host.index("]") + 1]
+    elif host.count(":") == 1:
+        host = host.split(":", 1)[0]
+    cert_sha256, spki_pin = certificate_pins(settings.tls_cert_path)
+    return {
+        "client_api_url": f"https://{host}:{settings.client_api_tls_port}" if host else None,
+        "cert_sha256": cert_sha256,
+        "spki_pin": spki_pin,
+    }
+
+
+@router.get("", response_model=list[EnrollmentKeyResponse])
+def list_keys(db: Session = Depends(get_db), _: User = Depends(require_admin)):
+    keys = db.query(EnrollmentKey).order_by(EnrollmentKey.created_at.desc(), EnrollmentKey.id.desc()).all()
+    return [enrollment_service.to_dict(k) for k in keys]
+
+
+@router.post("", response_model=EnrollmentKeyCreated, status_code=status.HTTP_201_CREATED)
+def create_key(body: EnrollmentKeyCreate, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    try:
+        key, raw = enrollment_service.create_key(db, body, admin.id)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    audit_log(db, "enrollment_key.create", user_id=admin.id, target_type="enrollment_key", target_id=key.id,
+              details={"name": key.name, "reusable": key.reusable, "max_uses": key.max_uses})
+    return {**enrollment_service.to_dict(key), "key": raw}
+
+
+@router.delete("/{key_id}", status_code=status.HTTP_204_NO_CONTENT)
+def revoke_key(key_id: int, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    key = db.query(EnrollmentKey).filter(EnrollmentKey.id == key_id).first()
+    if not key:
+        raise HTTPException(status_code=404, detail="Clave no encontrada")
+    enrollment_service.revoke_key(db, key)
+    audit_log(db, "enrollment_key.revoke", user_id=admin.id, target_type="enrollment_key", target_id=key.id)

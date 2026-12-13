@@ -174,6 +174,50 @@ def test_login_conflict_is_retried_not_fatal(monkeypatch):
     assert waits == [30] and api.token == "t"
 
 
+
+def test_enrollment_key_joins_once_then_the_saved_session_is_used(monkeypatch, tmp_path):
+    state = tmp_path / "netloom" / "agent.json"
+    monkeypatch.setattr(agent, "STATE_PATH", str(state))
+    monkeypatch.delenv("NETLOOM_USER", raising=False)
+    monkeypatch.setenv("NETLOOM_ENROLL_KEY", "nlek_secret")
+    sent = _fake_https(monkeypatch, b"", [(201, {"access_token": "t1", "refresh_token": "r1"})])
+    api = agent.Api("https://vpn.test:7772/api/v1/client")
+    api.login()
+    assert sent[0][1] == "/api/v1/client/enroll"
+    assert agent.json.loads(sent[0][2])["key"] == "nlek_secret"
+    assert agent.json.loads(state.read_text()) == {"refresh_token": "r1"}
+    assert state.stat().st_mode & 0o777 == 0o600
+
+    # Restart: the saved session renews; the key is not sent again.
+    sent2 = _fake_https(monkeypatch, b"", [(200, {"access_token": "t2", "refresh_token": "r2"})])
+    api2 = agent.Api("https://vpn.test:7772/api/v1/client")
+    api2.login()
+    assert [s[1] for s in sent2] == ["/api/v1/client/refresh"]
+    assert agent.json.loads(state.read_text()) == {"refresh_token": "r2"}
+
+
+def test_dead_saved_session_falls_back_to_the_key(monkeypatch, tmp_path):
+    state = tmp_path / "agent.json"
+    state.write_text('{"refresh_token": "old"}')
+    monkeypatch.setattr(agent, "STATE_PATH", str(state))
+    monkeypatch.delenv("NETLOOM_USER", raising=False)
+    monkeypatch.setenv("NETLOOM_ENROLL_KEY", "nlek_secret")
+    sent = _fake_https(monkeypatch, b"", [(401, {"detail": "expired"}), (201, {"access_token": "t", "refresh_token": "r"})])
+    api = agent.Api("https://vpn.test:7772/api/v1/client")
+    api.login()
+    assert [s[1] for s in sent] == ["/api/v1/client/refresh", "/api/v1/client/enroll"]
+
+
+def test_password_agents_do_not_write_a_session_file(monkeypatch, tmp_path):
+    state = tmp_path / "agent.json"
+    monkeypatch.setattr(agent, "STATE_PATH", str(state))
+    monkeypatch.delenv("NETLOOM_ENROLL_KEY", raising=False)
+    monkeypatch.setenv("NETLOOM_USER", "ana")
+    monkeypatch.setenv("NETLOOM_PASSWORD", "secreta")
+    _fake_https(monkeypatch, b"", [(200, {"access_token": "t", "refresh_token": "r"})])
+    agent.Api("https://vpn.test:7772/api/v1/client").login()
+    assert not state.exists()
+
 CFG = {
     "revision": 1,
     "metadata": {"peer_id": 7},
