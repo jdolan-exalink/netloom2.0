@@ -1,3 +1,4 @@
+from app.services.tenancy import OrgScope
 """Normal remote users must get a local login account in the control database."""
 import pytest
 from starlette.requests import Request
@@ -71,6 +72,7 @@ def test_create_user_stores_the_login_in_lowercase(db):
         _request(),
         db,
         admin,
+        OrgScope(admin, None),
     )
 
     assert created.username == "maria"
@@ -125,6 +127,7 @@ def test_new_people_join_the_all_group_by_default(db):
         _request(),
         db,
         admin,
+        OrgScope(admin, None),
     )
 
     memberships = db.query(UserGroup).filter(UserGroup.user_id == created.id).all()
@@ -161,14 +164,14 @@ def test_disable_user_keeps_devices_but_takes_them_offline(db):
     )
     user = db.query(User).filter(User.username == "juan").one()
 
-    disable_user(user.id, _request(), db, admin)
+    disable_user(user.id, _request(), db, admin, OrgScope(admin, None))
     db.refresh(peer)
     assert peer.is_enabled is False
     assert db.query(User).filter(User.id == user.id).one().is_active is False
     # Nothing is deleted: the device and its account are still there.
     assert db.query(User).filter(User.id == user.id).count() == 1
 
-    enable_user(user.id, _request(), db, admin)
+    enable_user(user.id, _request(), db, admin, OrgScope(admin, None))
     db.refresh(peer)
     assert peer.is_enabled is True
     assert db.query(User).filter(User.id == user.id).one().is_active is True
@@ -224,8 +227,8 @@ def test_enabling_a_user_leaves_devices_an_admin_switched_off(db):
     lost.revoked_at = datetime.now(timezone.utc)
     db.commit()
 
-    disable_user(user.id, _request(), db, admin)
-    enable_user(user.id, _request(), db, admin)
+    disable_user(user.id, _request(), db, admin, OrgScope(admin, None))
+    enable_user(user.id, _request(), db, admin, OrgScope(admin, None))
     for p in (phone, laptop, lost):
         db.refresh(p)
     assert phone.is_enabled is True

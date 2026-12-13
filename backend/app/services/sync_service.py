@@ -17,7 +17,10 @@ from app.services.policy_compiler import compile_client_allowed_ips
 def clear_default_user_peer_groups(db: Session, user_id: int) -> None:
     """Explicit user group management replaces the historical automatic All grant."""
     from app.models.group import PeerGroup, PeerGroupMember
-    default = db.query(PeerGroup).filter(PeerGroup.name == "All").first()
+    from app.models.user import User
+    owner = db.get(User, user_id)
+    default = db.query(PeerGroup).filter(PeerGroup.name == "All",
+                                         PeerGroup.org_id == (owner.org_id if owner else 1)).first()
     if default:
         peers = db.query(Peer.id).filter(Peer.user_id == user_id, Peer.peer_type == "roadwarrior")
         db.query(PeerGroupMember).filter(PeerGroupMember.peer_id.in_(peers),

@@ -4,7 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.dependencies import require_admin
+from app.dependencies import current_org, require_admin
+from app.services.tenancy import OrgScope, scoped
 from app.models.user import User
 from app.schemas.access import AccessChanges, AccessCheckRequest, AccessCheckResult, AccessMatrix
 from app.services import access_service
@@ -13,32 +14,34 @@ router = APIRouter(prefix="/api/access", tags=["access"])
 
 
 @router.get("/matrix", response_model=AccessMatrix)
-def get_matrix(db: Session = Depends(get_db), _: User = Depends(require_admin)):
-    return access_service.get_matrix(db)
+def get_matrix(db: Session = Depends(get_db), _: User = Depends(require_admin), org: OrgScope = Depends(current_org)):
+    return access_service.get_matrix(db, org.org_id)
 
 
 @router.post("/changes", response_model=AccessMatrix)
-def apply_changes(body: AccessChanges, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def apply_changes(body: AccessChanges, db: Session = Depends(get_db), user: User = Depends(require_admin),
+                  org: OrgScope = Depends(current_org)):
     try:
-        return access_service.apply_changes(db, body.changes, user_id=user.id)
+        return access_service.apply_changes(db, body.changes, user_id=user.id, org_id=org.org_id)
     except access_service.AccessError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
 
 
 @router.post("/check", response_model=AccessCheckResult)
-def check_access(body: AccessCheckRequest, db: Session = Depends(get_db), _: User = Depends(require_admin)):
+def check_access(body: AccessCheckRequest, db: Session = Depends(get_db), _: User = Depends(require_admin),
+                 org: OrgScope = Depends(current_org)):
     try:
         ipaddress.ip_address(body.ip)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid IP address") from e
     try:
-        return access_service.check(db, body.peer_id, body.ip)
+        return access_service.check(db, body.peer_id, body.ip, org_id=org.org_id)
     except access_service.AccessError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
 
 
 @router.get("/enforcement")
-def enforcement(db: Session = Depends(get_db), _: User = Depends(require_admin)):
+def enforcement(db: Session = Depends(get_db), _: User = Depends(require_admin), org: OrgScope = Depends(current_org)):
     """Where the rules are enforced: the hub always (when on), and mesh agents that filter locally."""
     from datetime import datetime, timezone
 
@@ -49,7 +52,7 @@ def enforcement(db: Session = Depends(get_db), _: User = Depends(require_admin))
     cfg = db.query(ServerConfig).first()
     now = datetime.now(timezone.utc)
     active = [
-        p for p in db.query(Peer).filter(Peer.is_enabled == True, Peer.mesh_reported_at.isnot(None)).all()  # noqa: E712
+        p for p in scoped(db.query(Peer).filter(Peer.is_enabled == True, Peer.mesh_reported_at.isnot(None)), Peer, org).all()  # noqa: E712
         if (_utc(p.mesh_reported_at) and now - _utc(p.mesh_reported_at) <= CANDIDATE_TTL)
     ]
     return {

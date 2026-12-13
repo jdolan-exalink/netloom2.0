@@ -22,6 +22,8 @@ import { UserPanel, type UserDetailAction, type UserDetailTab } from "./UserDeta
 import { UsersFilters, filterUsers, type UserFilter } from "./UsersFilters";
 import { UsersStats } from "./UsersStats";
 import { UsersTable, type UserRowAction } from "./UsersTable";
+import { useOrganizations } from "@/lib/useOrganizations";
+import { getActiveOrg } from "@/lib/roles";
 
 const makeUserSchema = (t: TFunction) => z.object({
   username: z.string().min(3, t("people.validation.min3")).max(50),
@@ -50,6 +52,9 @@ export function UsersPage() {
   const userSchema = useMemo(() => makeUserSchema(t), [t]);
   const resetPasswordSchema = useMemo(() => makeResetPasswordSchema(t), [t]);
   const qc = useQueryClient();
+  // Organizations: only a superadmin with more than one sees the org column and picker.
+  const { orgs, multi: multiOrg } = useOrganizations();
+  const [newOrgId, setNewOrgId] = useState<number>(() => getActiveOrg() ?? 1);
   // `?q=` comes from the Ctrl K palette.
   const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
   const [filter, setFilter] = useState<UserFilter>("all");
@@ -276,7 +281,7 @@ export function UsersPage() {
             {users.length === 0 ? t("people.emptyNone") : t("people.emptyNoMatch")}
           </p>
         ) : (
-          <UsersTable users={shown} selectedId={liveSelected?.id ?? null} onSelect={(u) => openDetail(u)} onAction={handleRowAction} />
+          <UsersTable users={shown} showOrg={multiOrg} selectedId={liveSelected?.id ?? null} onSelect={(u) => openDetail(u)} onAction={handleRowAction} />
         )}
         </QueryState>
       </section>
@@ -308,7 +313,25 @@ export function UsersPage() {
               {t("people.createDialog.description")}
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={createForm.handleSubmit((data) => createUserMutation.mutate(data))} className="space-y-4">
+          <form
+            onSubmit={createForm.handleSubmit((data) => createUserMutation.mutate(multiOrg ? { ...data, org_id: newOrgId } : data))}
+            className="space-y-4"
+          >
+            {multiOrg && (
+              <div>
+                <Label htmlFor="new-org">{t("organizations.field")}</Label>
+                <select
+                  id="new-org"
+                  value={newOrgId}
+                  onChange={(e) => setNewOrgId(Number(e.target.value))}
+                  className="mt-1 h-10 w-full rounded-m3-sm border border-outline-variant bg-surface px-3 text-sm text-on-surface"
+                >
+                  {orgs.map((o) => (
+                    <option key={o.id} value={o.id}>{o.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div>
               <Label htmlFor="new-username">{t("people.createDialog.username")}</Label>
               <Input id="new-username" {...createForm.register("username")} className="mt-1" />

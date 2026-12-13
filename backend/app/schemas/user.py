@@ -17,6 +17,9 @@ class UserBase(BaseModel):
 class UserCreateRequest(UserBase):
     password: str = Field(..., min_length=8, max_length=128)
     password_confirm: str = Field(..., min_length=8, max_length=128)
+    # Superadmins only: the organization of the new account (others always create in their own).
+    org_id: Optional[int] = None
+    is_superadmin: Optional[bool] = None
 
 
 class UserUpdateRequest(BaseModel):
@@ -24,6 +27,7 @@ class UserUpdateRequest(BaseModel):
     is_active: Optional[bool] = None
     is_admin: Optional[bool] = None
     role: Optional[Literal["admin", "operator", "viewer"]] = None
+    is_superadmin: Optional[bool] = None  # superadmins only
 
 
 class UserChangePasswordRequest(BaseModel):
@@ -52,6 +56,9 @@ class UserResponse(BaseModel):
     auth_source: str = "local"
     role: str = "admin"
     totp_enabled: bool = False
+    org_id: int = 1
+    org_name: Optional[str] = None
+    is_superadmin: bool = False
 
     model_config = {"from_attributes": True}
 

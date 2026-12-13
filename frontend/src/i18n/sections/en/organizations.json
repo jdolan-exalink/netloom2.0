@@ -1,0 +1,43 @@
+{
+  "title": "Organizations",
+  "intro": "Each organization has its own people, devices, networks, groups and rules. Organization admins only see their own.",
+  "column": "Organization",
+  "field": "Organization",
+  "default": "Default",
+  "users": "People",
+  "devices": "Devices",
+  "actions": "Actions",
+  "empty": "There are no organizations.",
+  "dismiss": "Dismiss",
+  "fields": {
+    "name": "Name",
+    "slug": "Slug",
+    "slugHint": "Generated from the name when left empty",
+    "description": "Description"
+  },
+  "create": {
+    "button": "New organization",
+    "title": "New organization",
+    "intro": "To isolate its traffic on the network, also give it its own VPN network.",
+    "submit": "Create"
+  },
+  "edit": {
+    "title": "Edit organization",
+    "save": "Save",
+    "aria": "Edit {{name}}"
+  },
+  "delete": {
+    "aria": "Delete {{name}}",
+    "title": "Delete {{name}}?",
+    "body": "Only an organization without people or devices can be deleted.",
+    "confirm": "Delete"
+  },
+  "errors": {
+    "save": "Could not save the organization.",
+    "delete": "Could not delete the organization."
+  },
+  "switcher": {
+    "label": "Active organization",
+    "all": "All organizations"
+  }
+}

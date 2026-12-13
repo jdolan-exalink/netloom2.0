@@ -71,7 +71,7 @@ def _authorized(request: Request, db: Session) -> None:
 
         user_id = verify_token(session, DASHBOARD)
         user = db.query(User).filter(User.id == user_id).first() if user_id is not None else None
-        if user and user.is_active and user.is_admin:
+        if user and user.is_active and user.is_admin and user.is_superadmin:  # global: superadmins only
             return
     raise HTTPException(status_code=404, detail="Not Found")
 

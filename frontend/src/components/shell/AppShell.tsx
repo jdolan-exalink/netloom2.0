@@ -3,13 +3,14 @@ import { Eye, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
-import { roleOf } from "@/lib/roles";
+import { navAccessOf, roleOf } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { PHONE_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
 import { BottomNav } from "./BottomNav";
 import { ContextPanel } from "./ContextPanel";
 import { NavRail } from "./NavRail";
-import { normalizePath, routeForPath, sectionForPath } from "./nav";
+import { normalizePath, routeForPath, sectionForPath, visibleSection } from "./nav";
+import { OrgSwitcher } from "./OrgSwitcher";
 import { UserMenu } from "./UserMenu";
 import { NotificationBell } from "./NotificationBell";
 import { CommandPalette } from "./CommandPalette";
@@ -40,7 +41,9 @@ export function AppShell() {
   const readOnly = roleOf(user) === "viewer";
   const phone = useMediaQuery(PHONE_QUERY);
   const [collapsed, setCollapsed] = useState(readCollapsed);
-  const section = sectionForPath(pathname);
+  const access = navAccessOf(user);
+  // Organization admins don't get the global system pages in the navigation.
+  const section = visibleSection(sectionForPath(pathname), access);
   const route = routeForPath(pathname);
   const path = normalizePath(pathname);
   const hasContext = section.routes.length > 1;
@@ -60,8 +63,8 @@ export function AppShell() {
         {t("common.skipToContent")}
       </a>
 
-      <CommandPalette />
-      {!phone && <NavRail active={section} />}
+      <CommandPalette access={access} />
+      {!phone && <NavRail active={section} access={access} />}
       {!phone && hasContext && (
         <ContextPanel section={section} pathname={path} variant="sidebar" collapsed={collapsed} onToggle={toggle} />
       )}
@@ -92,6 +95,7 @@ export function AppShell() {
               {t("security.roles.readOnly")}
             </span>
           )}
+          <OrgSwitcher />
           {user?.is_admin && <NotificationBell />}
           <UserMenu />
         </div>
@@ -105,7 +109,7 @@ export function AppShell() {
         <Outlet />
       </main>
 
-      {phone && <BottomNav active={section} />}
+      {phone && <BottomNav active={section} access={access} />}
     </div>
   );
 }

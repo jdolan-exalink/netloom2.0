@@ -52,7 +52,12 @@ class Zone:
     names: dict[str, list[str]]  # fqdn (no trailing dot) → addresses
 
 
-def build_zone(db: Session) -> Zone:
+def build_zone(db: Session, org_id: int | None = None) -> Zone:
+    """The names the hub answers. Multitenancy: only the Default organization's devices and
+    records are published (the hub DNS cannot tell which organization asks; docs/MULTITENANT.md)."""
+    from app.models.organization import DEFAULT_ORG_ID
+
+    org_id = DEFAULT_ORG_ID if org_id is None else org_id
     cfg = db.query(ServerConfig).first()
     domain = domain_of(cfg)
     names: dict[str, list[str]] = {}
@@ -61,11 +66,11 @@ def build_zone(db: Session) -> Zone:
     # Only the default overlay: the hub DNS listens on its address, and names of
     # extra overlays must not leak to it (see docs/MULTI-NETWORK.md).
     peers = db.query(Peer).filter(Peer.is_enabled == True, Peer.revoked_at.is_(None), Peer.peer_type != "server",  # noqa: E712
-                                  Peer.overlay_id.is_(None)).all()
+                                  Peer.overlay_id.is_(None), Peer.org_id == org_id).all()
     for p in sorted(peers, key=lambda p: p.id):
         fqdn = f"{slug(p.name)}.{domain}"
         names.setdefault(fqdn, [str(ipaddress.ip_interface(p.assigned_ip).ip)])  # first one wins on a clash
-    for r in db.query(DnsRecord).order_by(DnsRecord.id).all():
+    for r in db.query(DnsRecord).filter(DnsRecord.org_id == org_id).order_by(DnsRecord.id).all():
         names.setdefault(f"{r.name}.{domain}", []).append(r.address)  # custom names may add addresses
     return Zone(domain, names)
 

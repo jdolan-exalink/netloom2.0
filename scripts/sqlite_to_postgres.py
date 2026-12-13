@@ -43,7 +43,11 @@ def _revision(conn) -> str | None:
 
 
 def _only_migration_seed(conn, table) -> bool:
-    """`alembic upgrade head` itself creates the default "All" group (b1c2d3e4f5a7): not user data."""
+    """`alembic upgrade head` itself creates the default "All" group (b1c2d3e4f5a7) and the
+    Default organization (f14a0b1c2d3e): not user data."""
+    if table.name == "organizations":
+        rows = conn.execute(text("SELECT id, slug FROM organizations")).all()
+        return [tuple(r) for r in rows] == [(1, "default")]
     if table.name != "peer_groups":
         return False
     names = conn.execute(text("SELECT name FROM peer_groups")).scalars().all()

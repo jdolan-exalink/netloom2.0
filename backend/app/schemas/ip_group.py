@@ -96,6 +96,7 @@ class IpGroupUpdate(BaseModel):
 
 class IpGroupResponse(BaseModel):
     id: int
+    org_id: int = 1
     name: str
     network_id: int
     network_name: str | None = None

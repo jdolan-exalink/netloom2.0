@@ -1,0 +1,43 @@
+{
+  "title": "Organizaciones",
+  "intro": "Cada organización tiene sus propias personas, equipos, redes, grupos y reglas. Los administradores de una organización solo ven la suya.",
+  "column": "Organización",
+  "field": "Organización",
+  "default": "Predeterminada",
+  "users": "Personas",
+  "devices": "Equipos",
+  "actions": "Acciones",
+  "empty": "No hay organizaciones.",
+  "dismiss": "Cerrar",
+  "fields": {
+    "name": "Nombre",
+    "slug": "Identificador",
+    "slugHint": "Se genera a partir del nombre si lo dejás vacío",
+    "description": "Descripción"
+  },
+  "create": {
+    "button": "Nueva organización",
+    "title": "Nueva organización",
+    "intro": "Para aislar su tráfico en la red, asignale además su propia red VPN.",
+    "submit": "Crear"
+  },
+  "edit": {
+    "title": "Editar organización",
+    "save": "Guardar",
+    "aria": "Editar {{name}}"
+  },
+  "delete": {
+    "aria": "Eliminar {{name}}",
+    "title": "¿Eliminar {{name}}?",
+    "body": "Solo se puede eliminar una organización sin personas ni equipos.",
+    "confirm": "Eliminar"
+  },
+  "errors": {
+    "save": "No se pudo guardar la organización.",
+    "delete": "No se pudo eliminar la organización."
+  },
+  "switcher": {
+    "label": "Organización activa",
+    "all": "Todas las organizaciones"
+  }
+}

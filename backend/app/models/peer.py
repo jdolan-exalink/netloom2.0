@@ -6,6 +6,7 @@ from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, Uni
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql.expression import false as sa_false
 
+from app.models.organization import org_id_column
 from app.database import Base
 
 if TYPE_CHECKING:
@@ -18,6 +19,7 @@ class Peer(Base):
     __tablename__ = "peers"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    org_id: Mapped[int] = org_id_column()  # tenant (organizations.id), see docs/MULTITENANT.md
     name: Mapped[str] = mapped_column(String, nullable=False)
     peer_type: Mapped[str] = mapped_column(String, nullable=False)  # 'roadwarrior', 'managed', or 'branch_office'
     device_type: Mapped[str | None] = mapped_column(String, nullable=True)  # laptop, ios, android, router, server

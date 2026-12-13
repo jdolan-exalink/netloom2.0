@@ -9,6 +9,7 @@ from sqlalchemy import Boolean, DateTime, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql.expression import false as sa_false, true as sa_true
 
+from app.models.organization import org_id_column
 from app.database import Base
 
 
@@ -16,6 +17,7 @@ class Overlay(Base):
     __tablename__ = "overlays"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    org_id: Mapped[int] = org_id_column()  # tenant (organizations.id), see docs/MULTITENANT.md
     name: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     interface_name: Mapped[str] = mapped_column(String, unique=True, nullable=False)  # wg1, wg2, ...
     subnet: Mapped[str] = mapped_column(String, unique=True, nullable=False)  # 10.60.0.0/24

@@ -108,7 +108,7 @@ def state_for(peer: Peer, channel: str, target: RouterTarget | None) -> tuple[st
     return "outdated", "Configuración manual: volvé a descargar el archivo o el QR"
 
 
-def build(db: Session) -> dict:
+def build(db: Session, scope=None) -> dict:
     from app.services.sync_service import refresh_revisions
     from app.services.wg_service import get_peer_statuses
 
@@ -117,9 +117,11 @@ def build(db: Session) -> dict:
         wg = get_peer_statuses()
     except OSError:
         wg = {}
-    targets = {t.peer_id: t for t in db.query(RouterTarget).all()}
+    from app.services.tenancy import scoped
+
+    targets = {t.peer_id: t for t in scoped(db.query(RouterTarget), RouterTarget, scope).all()}
     items = []
-    for peer in db.query(Peer).filter(Peer.is_system.is_(False)).order_by(Peer.name).all():
+    for peer in scoped(db.query(Peer), Peer, scope).filter(Peer.is_system.is_(False)).order_by(Peer.name).all():
         if peer.peer_type == "server":
             continue
         target = targets.get(peer.id)

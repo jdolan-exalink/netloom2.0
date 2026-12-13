@@ -30,6 +30,7 @@ class EnrollmentKeyCreate(BaseModel):
 
 class EnrollmentKeyResponse(BaseModel):
     id: int
+    org_id: int = 1
     name: str
     key_prefix: str
     reusable: bool

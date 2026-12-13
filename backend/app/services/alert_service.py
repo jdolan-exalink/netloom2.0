@@ -249,6 +249,26 @@ def open_alerts(db: Session) -> list[Alert]:
     return db.query(Alert).filter(Alert.resolved_at.is_(None)).order_by(Alert.created_at.desc(), Alert.id.desc()).all()
 
 
+def _org_of_subject(db: Session, peer_id: int | None) -> int:
+    """Device alerts belong to the device's organization; system-wide ones to Default."""
+    from app.models.organization import DEFAULT_ORG_ID
+    from app.models.peer import Peer
+
+    peer = db.get(Peer, peer_id) if peer_id is not None else None
+    return peer.org_id if peer is not None and peer.org_id else DEFAULT_ORG_ID
+
+
+def scope_alerts(query, scope):
+    """Organization admins see their devices' alerts; system-wide alerts are for superadmins."""
+    if scope is None:
+        return query
+    if scope.org_id is not None:
+        query = query.filter(Alert.org_id == scope.org_id)
+    if not scope.is_superadmin:
+        query = query.filter(Alert.subject_id.isnot(None))
+    return query
+
+
 def reconcile(db: Session, desired: list[DesiredAlert], now: datetime | None = None) -> tuple[list[Alert], list[Alert]]:
     """Open alerts for new conditions and resolve those that disappeared. Returns (opened, resolved)."""
     now = now or utcnow()
@@ -269,7 +289,7 @@ def reconcile(db: Session, desired: list[DesiredAlert], now: datetime | None = N
                 existing.acknowledged_by = None
             continue
         alert = Alert(key=key, kind=d.kind, severity=d.severity, subject=d.subject, subject_id=d.subject_id,
-                      message=d.message, created_at=now)
+                      message=d.message, created_at=now, org_id=_org_of_subject(db, d.subject_id))
         db.add(alert)
         opened.append(alert)
 

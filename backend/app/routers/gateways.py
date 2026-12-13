@@ -5,7 +5,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.dependencies import require_admin
+from app.dependencies import current_org, require_admin
+from app.models.organization import DEFAULT_ORG_ID
+from app.services.tenancy import OrgScope, get_scoped_or_404, scoped
 from app.models.dns_record import DnsRecord
 from app.models.network import Network
 from app.models.peer import Peer
@@ -46,11 +48,12 @@ def _apply(db: Session) -> None:
 
 
 @router.get("/api/gateways", response_model=GatewaysResponse)
-def gateways(db: Session = Depends(get_db), _: User = Depends(require_admin)):
+def gateways(db: Session = Depends(get_db), _: User = Depends(require_admin), org: OrgScope = Depends(current_org)):
     cfg = _cfg(db)
     online = _online(db)
-    peers = db.query(Peer).filter(Peer.peer_type != "server", Peer.revoked_at.is_(None)).order_by(Peer.name).all()
-    nets = db.query(Network).all()
+    peers = scoped(db.query(Peer), Peer, org).filter(
+        Peer.peer_type != "server", Peer.revoked_at.is_(None)).order_by(Peer.name).all()
+    nets = scoped(db.query(Network), Network, org).all()
     sites = []
     for p in peers:
         if p.peer_type != "branch_office":
@@ -61,13 +64,17 @@ def gateways(db: Session = Depends(get_db), _: User = Depends(require_admin)):
             peer_id=p.id, name=p.name, address=p.assigned_ip, online=p.public_key in online, subnets=subnets,
             networks=[GatewayNetwork(id=n.id, name=n.name, subnet=n.subnet) for n in owned],
         ))
+    # The internet exit is a global setting (superadmins): organization admins only see it
+    # when the exit device is one of theirs.
     candidates = [ExitCandidate(peer_id=p.id, name=p.name, peer_type=p.peer_type, online=p.public_key in online)
-                  for p in peers if p.is_enabled and p.overlay_id is None]
-    return GatewaysResponse(sites=sites, exit_peer_id=cfg.exit_peer_id, exit_candidates=candidates)
+                  for p in peers if p.is_enabled and p.overlay_id is None] if org.is_superadmin else []
+    exit_peer_id = cfg.exit_peer_id if org.is_superadmin or cfg.exit_peer_id in {p.id for p in peers} else None
+    return GatewaysResponse(sites=sites, exit_peer_id=exit_peer_id, exit_candidates=candidates)
 
 
 @router.put("/api/gateways/exit", response_model=GatewaysResponse)
-def set_exit(body: ExitUpdate, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def set_exit(body: ExitUpdate, db: Session = Depends(get_db), admin: User = Depends(require_admin),
+             org: OrgScope = Depends(current_org)):
     cfg = _cfg(db)
     if body.peer_id is not None:
         peer = db.get(Peer, body.peer_id)
@@ -83,7 +90,7 @@ def set_exit(body: ExitUpdate, db: Session = Depends(get_db), admin: User = Depe
     audit_log(db, "gateway.exit", user_id=admin.id, target_type="peer", target_id=body.peer_id,
               details={"before": before, "after": body.peer_id})
     _apply(db)
-    return gateways(db)
+    return gateways(db, admin, org)
 
 
 def _dns_settings(cfg: ServerConfig) -> DnsSettings:
@@ -92,7 +99,7 @@ def _dns_settings(cfg: ServerConfig) -> DnsSettings:
 
 
 @router.get("/api/dns", response_model=DnsSettings)
-def dns_settings(db: Session = Depends(get_db), _: User = Depends(require_admin)):
+def dns_settings(db: Session = Depends(get_db), _: User = Depends(require_admin), org: OrgScope = Depends(current_org)):
     return _dns_settings(_cfg(db))
 
 
@@ -116,9 +123,12 @@ def update_dns(body: DnsSettingsUpdate, db: Session = Depends(get_db), admin: Us
 
 
 @router.get("/api/dns/records", response_model=list[DnsRecordOut])
-def records(db: Session = Depends(get_db), _: User = Depends(require_admin)):
+def records(db: Session = Depends(get_db), _: User = Depends(require_admin), org: OrgScope = Depends(current_org)):
+    # The hub DNS publishes the Default organization only (docs/MULTITENANT.md).
+    if org.org_id not in (None, DEFAULT_ORG_ID):
+        return []
     zone = dns_service.build_zone(db)
-    custom = {f"{r.name}.{zone.domain}": r for r in db.query(DnsRecord).all()}
+    custom = {f"{r.name}.{zone.domain}": r for r in db.query(DnsRecord).filter(DnsRecord.org_id == DEFAULT_ORG_ID).all()}
     out = []
     for fqdn, addresses in zone.names.items():
         name = fqdn[: -len(zone.domain) - 1]
@@ -131,13 +141,16 @@ def records(db: Session = Depends(get_db), _: User = Depends(require_admin)):
 
 
 @router.post("/api/dns/records", response_model=DnsRecordOut, status_code=201)
-def add_record(body: DnsRecordCreate, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def add_record(body: DnsRecordCreate, db: Session = Depends(get_db), admin: User = Depends(require_admin),
+               org: OrgScope = Depends(current_org)):
+    if org.target() != DEFAULT_ORG_ID:
+        raise HTTPException(409, "El DNS interno sólo publica nombres de la organización Default")
     cfg = _cfg(db)
     zone = dns_service.build_zone(db)
     domain = dns_service.domain_of(cfg)
     if db.query(DnsRecord).filter(DnsRecord.name == body.name).first() or f"{body.name}.{domain}" in zone.names:
         raise HTTPException(409, "Ese nombre ya existe")
-    rec = DnsRecord(name=body.name, address=body.address)
+    rec = DnsRecord(name=body.name, address=body.address, org_id=DEFAULT_ORG_ID)
     db.add(rec)
     db.commit()
     audit_log(db, "dns.record.create", user_id=admin.id, target_type="dns_record", target_id=rec.id,
@@ -146,10 +159,9 @@ def add_record(body: DnsRecordCreate, db: Session = Depends(get_db), admin: User
 
 
 @router.delete("/api/dns/records/{record_id}", status_code=204)
-def delete_record(record_id: int, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
-    rec = db.get(DnsRecord, record_id)
-    if not rec:
-        raise HTTPException(404, "Registro no encontrado")
+def delete_record(record_id: int, db: Session = Depends(get_db), admin: User = Depends(require_admin),
+                  org: OrgScope = Depends(current_org)):
+    rec = get_scoped_or_404(db, DnsRecord, record_id, org, "Registro no encontrado")
     db.delete(rec)
     db.commit()
     audit_log(db, "dns.record.delete", user_id=admin.id, target_type="dns_record", target_id=record_id,

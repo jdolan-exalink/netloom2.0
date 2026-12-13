@@ -134,8 +134,11 @@ def compile_access(db: Session, peer_id: int, force_policies: bool = False) -> A
     # Step 0: Check global firewall switch — when OFF, allow everything
     # But allow force_policies to override this
     config = db.query(ServerConfig).first()
+    peer = db.query(Peer).filter(Peer.id == peer_id).first()
+    peer_org = peer.org_id if peer is not None else None
     if config is not None and not config.firewall_enabled and not force_policies:
-        all_networks = db.query(Network).all()
+        # Multitenancy: only the networks of the device's own organization are listed.
+        all_networks = db.query(Network).filter(Network.org_id == peer_org).all() if peer is not None else []
         cidrs = sorted({n.subnet for n in all_networks})
         logger.info(f"Peer {peer_id}: firewall disabled — ALLOW-ALL, CIDRs: {cidrs}")
         return AccessRules(full=set(cidrs))
@@ -145,10 +148,14 @@ def compile_access(db: Session, peer_id: int, force_policies: bool = False) -> A
         PeerGroupMember.peer_id == peer_id
     ).all()
     group_ids = [m.group_id for m in memberships]
-    peer = db.query(Peer).filter(Peer.id == peer_id).first()
     if peer and peer.user_id:
         group_ids = sorted(set(group_ids) | {row[0] for row in db.query(UserGroup.group_id).filter(
             UserGroup.user_id == peer.user_id).all()})
+    if group_ids:
+        # Multitenancy: groups of another organization never count (docs/MULTITENANT.md).
+        from app.models.group import PeerGroup
+        group_ids = sorted(row[0] for row in db.query(PeerGroup.id).filter(
+            PeerGroup.id.in_(group_ids), PeerGroup.org_id == peer_org).all())
 
     # Step 2: Collect peer-level overrides (always win)
     overrides = db.query(PeerOverride).filter(PeerOverride.peer_id == peer_id).all()
@@ -217,6 +224,9 @@ def compile_access(db: Session, peer_id: int, force_policies: bool = False) -> A
 
     def collect_resource_policy(policy: Policy) -> None:
         """A group -> resource rule: full IPs open everything, ports restrict."""
+        resource = db.get(IpGroup, policy.dest_ip_group_id)
+        if resource is None or resource.org_id != peer_org:
+            return  # multitenancy: another organization's resource never opens anything
         for destination, protocol, port_start, port_end in _resource_destinations(db, policy.dest_ip_group_id):
             if policy.action == "allow":
                 if protocol is None:
@@ -303,6 +313,11 @@ def compile_access(db: Session, peer_id: int, force_policies: bool = False) -> A
         if network_id in allowed_network_ids:
             final_network_ids.add(network_id)  # policy-level allow
 
+    # Multitenancy: a network of another organization is never reachable, whatever row points at it.
+    if final_network_ids:
+        final_network_ids &= {row[0] for row in db.query(Network.id).filter(
+            Network.id.in_(final_network_ids), Network.org_id == peer_org).all()}
+
     # Resolve network IDs to CIDRs
     final_cidrs: set[str] = set()
     if final_network_ids:
@@ -334,6 +349,17 @@ def compile_access(db: Session, peer_id: int, force_policies: bool = False) -> A
         and not _inside_any(rule.destination, blocked_ranges)
     }
 
+    # Multitenancy: carve other organizations' devices and networks out of every destination
+    # (a resource may name any address, e.g. the whole tunnel subnet shared on wg0).
+    foreign = _foreign_ranges(db, peer_org)
+    if foreign:
+        final_cidrs = _carve(final_cidrs, foreign)
+        port_allow = {
+            PortRule(dst, rule.protocol, rule.port_start, rule.port_end)
+            for rule in port_allow
+            for dst in _carve({rule.destination}, foreign)
+        }
+
     if not final_network_ids and not allowed_full and not port_allow:
         peer = db.query(Peer).filter(Peer.id == peer_id).first()
         peer_name = peer.name if peer else f"peer-{peer_id}"
@@ -355,6 +381,48 @@ def compile_access(db: Session, peer_id: int, force_policies: bool = False) -> A
         logger.warning(f"Peer {peer_name} ({peer_id}): BLOCKED destinations: {blocked_full}")
     
     return AccessRules(full=set(cidrs), port_allow=port_allow)
+
+
+def _foreign_ranges(db: Session, org_id: int | None) -> list:
+    """Tunnel addresses and networks that belong to other organizations."""
+    if org_id is None:
+        return []
+    out = []
+    for (ip,) in db.query(Peer.assigned_ip).filter(Peer.org_id != org_id).all():
+        try:
+            out.append(ipaddress.ip_network(ip, strict=False))
+        except ValueError:
+            pass
+    for (subnet,) in db.query(Network.subnet).filter(Network.org_id != org_id).all():
+        try:
+            out.append(ipaddress.ip_network(subnet, strict=False))
+        except ValueError:
+            pass
+    return out
+
+
+def _carve(cidrs: set[str], foreign: list) -> set[str]:
+    """`cidrs` minus every foreign range (a destination inside one disappears, a wider one is split)."""
+    remaining = set()
+    for cidr in cidrs:
+        try:
+            parts = [ipaddress.ip_network(cidr, strict=False)]
+        except ValueError:
+            remaining.add(cidr)
+            continue
+        for block in foreign:
+            if block.version != parts[0].version:
+                continue
+            nxt = []
+            for net in parts:
+                if not net.overlaps(block):
+                    nxt.append(net)
+                elif block.subnet_of(net) and block != net:
+                    nxt.extend(net.address_exclude(block))
+                # else: net is inside the foreign block, dropped
+            parts = nxt
+        remaining.update(str(p) for p in parts)
+    return remaining
 
 
 def compile_allowed_cidrs(db: Session, peer_id: int, force_policies: bool = False) -> list[str]:
@@ -386,10 +454,12 @@ def compile_peer_routes(db: Session, peer_id: int) -> list[str]:
     Policy enforcement is done server-side via iptables, so the client
     config always receives the full set of routes.
     """
+    me = db.query(Peer).filter(Peer.id == peer_id).first()
     branch_peers = db.query(Peer).filter(
         Peer.peer_type == "branch_office",
         Peer.is_enabled == True,
         Peer.id != peer_id,
+        Peer.org_id == (me.org_id if me is not None else -1),  # multitenancy: own organization only
     ).all()
 
     routes: set[str] = set()
@@ -429,7 +499,8 @@ def compile_client_allowed_ips(db: Session, peer_id: int, force_split: bool = Fa
     owned = {n.subnet for n in db.query(Network).filter(Network.peer_id == peer_id).all()}
     if peer.remote_subnets:
         owned.update(json.loads(peer.remote_subnets))
-    networks = db.query(Network).all()
+    # Multitenancy: only routes to the LANs of the device's own organization.
+    networks = db.query(Network).filter(Network.org_id == peer.org_id).all()
     from app.models.overlay import Overlay
     overlays = {o.id: o for o in db.query(Overlay).all()}
     if overlays:

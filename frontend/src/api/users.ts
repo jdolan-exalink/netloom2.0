@@ -14,6 +14,10 @@ export interface User {
   /** Dashboard role (only meaningful when is_admin). */
   role?: "admin" | "operator" | "viewer";
   totp_enabled?: boolean;
+  /** Multitenant servers: the person's organization. */
+  org_id?: number;
+  org_name?: string | null;
+  is_superadmin?: boolean;
   last_login_at: string | null;
   last_failed_login_at: string | null;
   failed_login_count: number;
@@ -80,6 +84,8 @@ export const usersApi = {
     password_confirm: string;
     is_active?: boolean;
     is_admin?: boolean;
+    /** Superadmin only: the organization the account belongs to. */
+    org_id?: number;
   }) =>
     api.post<User>("/v1/users", data),
   

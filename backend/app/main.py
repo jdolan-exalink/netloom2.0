@@ -32,6 +32,7 @@ from app.routers.alerts import router as alerts_router
 from app.routers.metrics import router as metrics_router
 from app.routers.setup import router as setup_router
 from app.routers.overlays import router as overlays_router
+from app.routers.organizations import router as organizations_router
 from app.services.auth_service import create_admin_user, create_server_config
 
 
@@ -196,6 +197,7 @@ app.include_router(setup_router)
 app.include_router(metrics_router)
 app.include_router(api_tokens_router)
 app.include_router(sso_router)
+app.include_router(organizations_router)
 
 # Serve built React SPA (production)
 _static_dir = Path(__file__).parent.parent / "static"

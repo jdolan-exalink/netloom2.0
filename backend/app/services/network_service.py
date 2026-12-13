@@ -12,12 +12,16 @@ from app.services.membership import ensure_all_group
 from app.utils.ip_utils import subnets_overlap
 
 
-def list_networks(db: Session) -> list[Network]:
-    return db.query(Network).order_by(Network.name).all()
+def list_networks(db: Session, scope=None) -> list[Network]:
+    from app.services.tenancy import scoped
+
+    return scoped(db.query(Network), Network, scope).order_by(Network.name).all()
 
 
-def get_network(db: Session, network_id: int) -> Network | None:
-    return db.query(Network).filter(Network.id == network_id).first()
+def get_network(db: Session, network_id: int, scope=None) -> Network | None:
+    from app.services.tenancy import scoped
+
+    return scoped(db.query(Network), Network, scope).filter(Network.id == network_id).first()
 
 
 def get_network_with_peers(db: Session, network_id: int) -> dict:
@@ -56,8 +60,8 @@ def get_network_with_peers(db: Session, network_id: int) -> dict:
     }
 
 
-def list_networks_with_peers(db: Session) -> list[dict]:
-    networks = list_networks(db)
+def list_networks_with_peers(db: Session, scope=None) -> list[dict]:
+    networks = list_networks(db, scope)
     result = []
     for network in networks:
         access_rows = db.query(PeerNetworkAccess).filter(
@@ -87,15 +91,19 @@ def list_networks_with_peers(db: Session) -> list[dict]:
             "peer_id": network.peer_id,
             "peer_count": len(peers),
             "peers": peer_info,
+            "org_id": network.org_id,
         })
     return result
 
 
-def _validate_gateway(db, peer_id, gateway_ip):
+def _validate_gateway(db, peer_id, gateway_ip, org_id=None):
     if peer_id is not None and gateway_ip:
         raise HTTPException(422, "Elegí un peer gateway o una IP de siguiente salto")
     if peer_id is not None:
         peer = db.get(Peer, peer_id)
+        # The VPN server peer is shared infrastructure; sites must be of the network's organization.
+        if peer is not None and org_id is not None and peer.peer_type != "server" and peer.org_id != org_id:
+            peer = None
         if not peer or peer.peer_type not in {"branch_office", "server"}:
             raise HTTPException(422, "El gateway debe ser una sucursal o el servidor VPN")
 
@@ -109,8 +117,11 @@ def _sync_owned_subnets(db, peer_id):
         peer.remote_subnets = json.dumps(sorted(n.subnet for n in db.query(Network).filter(Network.peer_id == peer_id).all()))
 
 
-def create_network(db: Session, data: NetworkCreate) -> Network:
-    _validate_gateway(db, data.peer_id, data.gateway_ip)
+def create_network(db: Session, data: NetworkCreate, org_id: int | None = None) -> Network:
+    from app.models.organization import DEFAULT_ORG_ID
+
+    org_id = org_id or DEFAULT_ORG_ID
+    _validate_gateway(db, data.peer_id, data.gateway_ip, org_id)
     from app.models.server_config import ServerConfig
     cfg = db.query(ServerConfig).first()
     if cfg and ipaddress.ip_network(data.subnet).overlaps(ipaddress.ip_network(cfg.address, strict=False)):
@@ -119,13 +130,13 @@ def create_network(db: Session, data: NetworkCreate) -> Network:
     if overlay := overlapping_overlay(db, data.subnet):
         raise HTTPException(409, f"La red se solapa con la red VPN {overlay.name}")
     if data.is_default:
-        db.query(Network).filter(Network.is_default == True).update({"is_default": False})
+        db.query(Network).filter(Network.is_default == True, Network.org_id == org_id).update({"is_default": False})
 
-    network = Network(**data.model_dump())
+    network = Network(**data.model_dump(), org_id=org_id)
     db.add(network)
     db.flush()
-    # New networks are reachable for everyone out of the box; tighten later in Firewall.
-    all_group = ensure_all_group(db)
+    # New networks are reachable for everyone (of the organization) out of the box; tighten later in Firewall.
+    all_group = ensure_all_group(db, org_id)
     if not db.query(GroupNetworkAccess).filter_by(group_id=all_group.id, network_id=network.id).first():
         db.add(GroupNetworkAccess(group_id=all_group.id, network_id=network.id, action="allow"))
     _sync_owned_subnets(db, network.peer_id)
@@ -138,9 +149,11 @@ def update_network(db: Session, network: Network, data: NetworkUpdate) -> Networ
     updates = data.model_dump(exclude_unset=True)
     updates = {key: value for key, value in updates.items() if value is not None or key in {"peer_id", "gateway_ip", "description"}}
     old_peer_id = network.peer_id
-    _validate_gateway(db, updates.get("peer_id", network.peer_id), updates.get("gateway_ip", network.gateway_ip))
+    _validate_gateway(db, updates.get("peer_id", network.peer_id), updates.get("gateway_ip", network.gateway_ip),
+                      network.org_id)
     if updates.get("is_default"):
-        db.query(Network).filter(Network.id != network.id, Network.is_default == True).update(
+        db.query(Network).filter(Network.id != network.id, Network.is_default == True,
+                                 Network.org_id == network.org_id).update(
             {"is_default": False}
         )
     for key, value in updates.items():
@@ -152,7 +165,14 @@ def update_network(db: Session, network: Network, data: NetworkUpdate) -> Networ
     return network
 
 
+def _check_peers(db: Session, network: Network, peer_ids) -> None:
+    from app.services.tenancy import require_org_refs
+
+    require_org_refs(db, Peer, peer_ids, network.org_id, "Peer not found")
+
+
 def add_peer_to_network(db: Session, network: Network, peer_id: int) -> Network:
+    _check_peers(db, network, [peer_id])
     existing = db.query(PeerNetworkAccess).filter(
         PeerNetworkAccess.peer_id == peer_id,
         PeerNetworkAccess.network_id == network.id,
@@ -177,6 +197,7 @@ def remove_peer_from_network(db: Session, network: Network, peer_id: int) -> Net
 
 
 def assign_peers_to_network(db: Session, network: Network, peer_ids: list[int]) -> Network:
+    _check_peers(db, network, peer_ids)
     db.query(PeerNetworkAccess).filter(
         PeerNetworkAccess.network_id == network.id
     ).delete()
@@ -206,14 +227,18 @@ def delete_network(db: Session, network: Network) -> None:
 
 
 def check_conflict(
-    db: Session, subnet: str, exclude_id: int | None = None
+    db: Session, subnet: str, exclude_id: int | None = None, org_id: int | None = None
 ) -> tuple[bool, str | None]:
+    """Subnets are unique on the hub (one routing table): every organization counts,
+    but another organization's network is never named (org_id: the caller's)."""
     query = db.query(Network)
     if exclude_id:
         query = query.filter(Network.id != exclude_id)
 
     for existing in query.all():
         if subnets_overlap(subnet, existing.subnet):
+            if org_id is not None and existing.org_id != org_id:
+                return True, "—"
             return True, existing.name
 
     return False, None

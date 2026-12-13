@@ -32,17 +32,21 @@ def complete_onboarding(db: Session, user: User, data: OnboardingRequest) -> dic
         description=f"Server local network — {data.server_lan_cidr}",
         network_type="lan",
         is_default=True,
+        org_id=user.org_id or 1,  # the admin's organization
     )
     db.add(network)
     db.flush()  # Get network.id
 
-    # Step 2: Create the "All" group
-    group = PeerGroup(
-        name="All",
-        description="Default group — all peers start here with full access. Remove from All and add to specific groups to restrict access.",
-    )
-    db.add(group)
-    db.flush()  # Get group.id
+    # Step 2: The organization's "All" group (created with the organization, or now)
+    group = db.query(PeerGroup).filter(PeerGroup.name == "All", PeerGroup.org_id == (user.org_id or 1)).first()
+    if group is None:
+        group = PeerGroup(
+            name="All",
+            description="Default group — all peers start here with full access. Remove from All and add to specific groups to restrict access.",
+            org_id=user.org_id or 1,
+        )
+        db.add(group)
+        db.flush()  # Get group.id
 
     # The server LAN is reachable for everyone by default (tighten later in Firewall).
     db.add(GroupNetworkAccess(group_id=group.id, network_id=network.id, action="allow"))

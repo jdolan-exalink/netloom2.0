@@ -32,14 +32,25 @@ def _firewall_enabled(db: Session) -> bool:
     return bool(cfg and cfg.firewall_enabled)
 
 
-def get_matrix(db: Session) -> AccessMatrix:
-    groups = db.query(PeerGroup).order_by(PeerGroup.name).all()
+def get_matrix(db: Session, org_id: int | None = None) -> AccessMatrix:
+    """org_id None: every organization (superadmin); cells never pair two organizations."""
+    gq = db.query(PeerGroup)
+    nq = db.query(Network)
+    if org_id is not None:
+        gq = gq.filter(PeerGroup.org_id == org_id)
+        nq = nq.filter(Network.org_id == org_id)
+    groups = gq.order_by(PeerGroup.name).all()
     counts: dict[int, int] = {}
     for gids in effective_groups(db).values():
         for g in gids:
             counts[g] = counts.get(g, 0) + 1
-    networks = db.query(Network).order_by(Network.name).all()
-    cells = db.query(GroupNetworkAccess).order_by(GroupNetworkAccess.group_id, GroupNetworkAccess.network_id).all()
+    networks = nq.order_by(Network.name).all()
+    group_ids = {g.id for g in groups}
+    network_ids = {n.id for n in networks}
+    cells = [
+        c for c in db.query(GroupNetworkAccess).order_by(GroupNetworkAccess.group_id, GroupNetworkAccess.network_id).all()
+        if c.group_id in group_ids and c.network_id in network_ids
+    ]
     return AccessMatrix(
         firewall_enabled=_firewall_enabled(db),
         groups=[AccessGroup(id=g.id, name=g.name, device_count=counts.get(g.id, 0)) for g in groups],
@@ -55,10 +66,16 @@ def get_matrix(db: Session) -> AccessMatrix:
     )
 
 
-def apply_changes(db: Session, changes: list[AccessChange], user_id: int | None) -> AccessMatrix:
-    group_ids = {g for (g,) in db.query(PeerGroup.id).all()}
-    network_ids = {n for (n,) in db.query(Network.id).all()}
-    bad = [c for c in changes if c.group_id not in group_ids or c.network_id not in network_ids]
+def apply_changes(db: Session, changes: list[AccessChange], user_id: int | None,
+                  org_id: int | None = None) -> AccessMatrix:
+    gq, nq = db.query(PeerGroup.id, PeerGroup.org_id), db.query(Network.id, Network.org_id)
+    if org_id is not None:
+        gq, nq = gq.filter(PeerGroup.org_id == org_id), nq.filter(Network.org_id == org_id)
+    group_org = dict(gq.all())
+    network_org = dict(nq.all())
+    # Unknown, out of scope, or a group and a network of two different organizations.
+    bad = [c for c in changes if c.group_id not in group_org or c.network_id not in network_org
+           or group_org[c.group_id] != network_org[c.network_id]]
     if bad:
         raise AccessError(f"Unknown group or network in {len(bad)} change(s)")
 
@@ -84,18 +101,20 @@ def apply_changes(db: Session, changes: list[AccessChange], user_id: int | None)
             user_id=user_id,
             target_type="access",
             details={"changes": [c.model_dump() for c in changes]},
+            org_id=group_org[changes[0].group_id],
         )
         apply_permission_changes(db)
-    return get_matrix(db)
+    return get_matrix(db, org_id)
 
 
-def check(db: Session, peer_id: int, ip: str) -> AccessCheckResult:
+def check(db: Session, peer_id: int, ip: str, org_id: int | None = None) -> AccessCheckResult:
     addr = ipaddress.ip_address(ip)
     peer = db.query(Peer).filter(Peer.id == peer_id).first()
-    if peer is None:
+    if peer is None or (org_id is not None and peer.org_id != org_id):
         raise AccessError("Unknown device")
 
-    candidates = [n for n in db.query(Network).all() if addr in ipaddress.ip_network(n.subnet, strict=False)]
+    candidates = [n for n in db.query(Network).filter(Network.org_id == peer.org_id).all()
+                  if addr in ipaddress.ip_network(n.subnet, strict=False)]
     net = max(candidates, key=lambda n: ipaddress.ip_network(n.subnet, strict=False).prefixlen, default=None)
     where = {"network_id": net.id, "network_name": net.name} if net else {}
 

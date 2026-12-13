@@ -51,6 +51,9 @@ def _empty_postgres_tables() -> None:
             "SELECT setval(s.oid, 1, false) FROM pg_class s WHERE s.relkind = 'S' "
             "AND s.relnamespace = 'public'::regnamespace"
         ))
+        # Every test starts with the Default organization (id 1), like a migrated database.
+        from app.models.organization import ensure_default_org
+        ensure_default_org(conn)
 
 
 @pytest.fixture(scope="function")
@@ -86,6 +89,25 @@ def client(db, monkeypatch):
     with TestClient(app, raise_server_exceptions=True) as c:
         yield c
     app.dependency_overrides.clear()
+
+
+@pytest.fixture(autouse=True)
+def default_test_admins_are_superadmins():
+    """Dashboard accounts that tests create without saying otherwise administer everything,
+    like every account that existed before multitenancy (the migration marks them superadmin).
+    Multitenancy tests pass is_superadmin=False explicitly for organization admins."""
+    from sqlalchemy import event
+
+    from app.models.user import User
+
+    def before_insert(mapper, connection, target):  # noqa: ARG001
+        if target.is_superadmin is None and target.is_admin and (target.org_id in (None, 1)) \
+                and (target.role in (None, "admin", "operator", "viewer")):
+            target.is_superadmin = True
+
+    event.listen(User, "before_insert", before_insert)
+    yield
+    event.remove(User, "before_insert", before_insert)
 
 
 @pytest.fixture(autouse=True)

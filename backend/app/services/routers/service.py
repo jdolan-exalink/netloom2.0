@@ -215,14 +215,16 @@ def is_outdated(target: RouterTarget) -> bool:
     return bool(peer and peer.is_enabled and target.applied_revision != peer.config_revision)
 
 
-def sync_outdated(db: Session, *, only_auto: bool, user_id: int | None = None) -> list[dict]:
+def sync_outdated(db: Session, *, only_auto: bool, user_id: int | None = None, scope=None) -> list[dict]:
     """Sync every router whose applied revision is behind. Used by the button and the background loop."""
     from app.services.sync_service import refresh_revisions
 
     refresh_revisions(db)
     results = []
     now = _naive(_now())
-    for target in db.query(RouterTarget).all():
+    from app.services.tenancy import scoped
+
+    for target in scoped(db.query(RouterTarget), RouterTarget, scope).all():
         if only_auto and not target.auto_sync:
             continue
         if not target.applied_revision and target.last_status in ("never", "not_deployed"):

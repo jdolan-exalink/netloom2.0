@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.dependencies import require_admin
+from app.dependencies import current_org, require_admin
+from app.services.tenancy import OrgScope, get_scoped_or_404
 from app.models.server_config import ServerConfig
 from app.models.user import User
 from app.schemas.overlay import DefaultOverlay, OverlayCreate, OverlayList, OverlayResponse, OverlayUpdate
@@ -30,11 +31,10 @@ def _response(db: Session, overlay, counts: dict | None = None) -> OverlayRespon
     return OverlayResponse.build(overlay, peer_count=count or 0, default_endpoint=_endpoint(db))
 
 
-def _get(db: Session, overlay_id: int):
-    overlay = overlay_service.get_overlay(db, overlay_id)
-    if not overlay:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Red VPN no encontrada")
-    return overlay
+def _get(db: Session, overlay_id: int, org: OrgScope | None = None):
+    from app.models.overlay import Overlay
+
+    return get_scoped_or_404(db, Overlay, overlay_id, org, "Red VPN no encontrada")
 
 
 def _errors(exc: Exception) -> HTTPException:
@@ -54,8 +54,8 @@ def _apply(db: Session) -> None:
 
 
 @router.get("", response_model=OverlayList)
-def list_overlays(db: Session = Depends(get_db), _: User = Depends(require_admin)):
-    counts = overlay_service.counts_by_overlay(db)
+def list_overlays(db: Session = Depends(get_db), _: User = Depends(require_admin), org: OrgScope = Depends(current_org)):
+    counts = overlay_service.counts_by_overlay(db, org)
     cfg = db.query(ServerConfig).first()
     default = None
     if cfg:
@@ -66,24 +66,29 @@ def list_overlays(db: Session = Depends(get_db), _: User = Depends(require_admin
         )
     return OverlayList(
         default=default,
-        overlays=[_response(db, o, counts) for o in overlay_service.list_overlays(db)],
+        overlays=[_response(db, o, counts) for o in overlay_service.list_overlays(db, org)],
         suggested_interface=overlay_service.suggest_interface(db),
         suggested_port=overlay_service.suggest_port(db),
     )
 
 
 @router.get("/{overlay_id}", response_model=OverlayResponse)
-def get_overlay(overlay_id: int, db: Session = Depends(get_db), _: User = Depends(require_admin)):
-    overlay = _get(db, overlay_id)
+def get_overlay(overlay_id: int, db: Session = Depends(get_db), _: User = Depends(require_admin), org: OrgScope = Depends(current_org)):
+    overlay = _get(db, overlay_id, org)
     response = _response(db, overlay)
     response.is_up = overlay_service.interface_up(overlay.interface_name)
     return response
 
 
 @router.post("", response_model=OverlayResponse, status_code=status.HTTP_201_CREATED)
-def create_overlay(body: OverlayCreate, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def create_overlay(body: OverlayCreate, db: Session = Depends(get_db), user: User = Depends(require_admin), org: OrgScope = Depends(current_org)):
+    from app.models.organization import Organization
+
+    target_org = org.target(body.org_id)
+    if db.get(Organization, target_org) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found")
     try:
-        overlay = overlay_service.create_overlay(db, body)
+        overlay = overlay_service.create_overlay(db, body, org_id=target_org)
     except (OverlayError, OverlayConflict) as exc:
         raise _errors(exc)
     audit_log(db, "overlay.create", user_id=user.id, target_type="overlay", target_id=overlay.id,
@@ -94,8 +99,8 @@ def create_overlay(body: OverlayCreate, db: Session = Depends(get_db), user: Use
 
 @router.patch("/{overlay_id}", response_model=OverlayResponse)
 def update_overlay(overlay_id: int, body: OverlayUpdate, db: Session = Depends(get_db),
-                   user: User = Depends(require_admin)):
-    overlay = _get(db, overlay_id)
+                   user: User = Depends(require_admin), org: OrgScope = Depends(current_org)):
+    overlay = _get(db, overlay_id, org)
     before = audit_snapshot(overlay, AUDIT_FIELDS)
     try:
         overlay = overlay_service.update_overlay(db, overlay, body)
@@ -110,8 +115,8 @@ def update_overlay(overlay_id: int, body: OverlayUpdate, db: Session = Depends(g
     return _response(db, overlay)
 
 
-def _toggle(db: Session, overlay_id: int, enabled: bool, user: User) -> OverlayResponse:
-    overlay = _get(db, overlay_id)
+def _toggle(db: Session, overlay_id: int, enabled: bool, user: User, org: OrgScope | None = None) -> OverlayResponse:
+    overlay = _get(db, overlay_id, org)
     if overlay.enabled != enabled:
         overlay.enabled = enabled
         db.commit()
@@ -122,18 +127,18 @@ def _toggle(db: Session, overlay_id: int, enabled: bool, user: User) -> OverlayR
 
 
 @router.post("/{overlay_id}/enable", response_model=OverlayResponse)
-def enable_overlay(overlay_id: int, db: Session = Depends(get_db), user: User = Depends(require_admin)):
-    return _toggle(db, overlay_id, True, user)
+def enable_overlay(overlay_id: int, db: Session = Depends(get_db), user: User = Depends(require_admin), org: OrgScope = Depends(current_org)):
+    return _toggle(db, overlay_id, True, user, org)
 
 
 @router.post("/{overlay_id}/disable", response_model=OverlayResponse)
-def disable_overlay(overlay_id: int, db: Session = Depends(get_db), user: User = Depends(require_admin)):
-    return _toggle(db, overlay_id, False, user)
+def disable_overlay(overlay_id: int, db: Session = Depends(get_db), user: User = Depends(require_admin), org: OrgScope = Depends(current_org)):
+    return _toggle(db, overlay_id, False, user, org)
 
 
 @router.delete("/{overlay_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_overlay(overlay_id: int, db: Session = Depends(get_db), user: User = Depends(require_admin)):
-    overlay = _get(db, overlay_id)
+def delete_overlay(overlay_id: int, db: Session = Depends(get_db), user: User = Depends(require_admin), org: OrgScope = Depends(current_org)):
+    overlay = _get(db, overlay_id, org)
     name = overlay.name
     try:
         iface = overlay_service.delete_overlay(db, overlay)

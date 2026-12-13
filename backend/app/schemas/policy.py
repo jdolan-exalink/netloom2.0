@@ -21,6 +21,7 @@ class PolicyUpdate(BaseModel):
 
 class PolicyResponse(BaseModel):
     id: int
+    org_id: int = 1
     source_group_id: int
     source_group_name: str | None = None
     dest_group_id: int | None = None

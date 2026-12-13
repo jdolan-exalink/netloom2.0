@@ -57,6 +57,9 @@ class UserResponse(BaseModel):
     mfa_setup_required: bool = False  # the server requires MFA and this account has none yet
     last_login_at: datetime | None = None
     created_at: datetime | None = None
+    org_id: int = 1
+    org_name: str | None = None
+    is_superadmin: bool = False
 
     model_config = {"from_attributes": True}
 

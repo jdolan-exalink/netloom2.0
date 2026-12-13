@@ -2,7 +2,12 @@ import React, { createContext, useContext, useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { authApi } from "@/api/auth";
 import type { Role, User } from "@/types/auth";
-import { MFA_SETUP_EVENT, roleOf } from "@/lib/roles";
+import { MFA_SETUP_EVENT, roleOf, setActiveOrg } from "@/lib/roles";
+
+/** Only a superadmin may pick an organization: drop a stale choice for anyone else. */
+function syncOrg(u: User) {
+  if (u.is_superadmin !== true) setActiveOrg(null);
+}
 
 interface AuthContextValue {
   user: User | null;
@@ -41,6 +46,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const refresh = async () => {
     try {
       const res = await authApi.me();
+      syncOrg(res.data);
       setUser(res.data);
     } catch {
       setUser(null);
@@ -65,12 +71,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAuthMethodCookie(method);
     // The login answer is the token pair; the account (role, MFA state…) comes from /me.
     const me = await authApi.me();
+    syncOrg(me.data);
     setUser(me.data);
     return me.data;
   };
 
   const logout = async () => {
     await authApi.logout();
+    setActiveOrg(null);
     setUser(null);
     qc.clear();
   };

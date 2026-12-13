@@ -1,3 +1,4 @@
+from app.services.tenancy import OrgScope
 import json
 import pytest
 from app.models.network import Network
@@ -101,7 +102,7 @@ def test_network_api_applies_route_without_restarting_wireguard(db, routing, mon
         return subprocess.CompletedProcess(args, 0, "", "")
     monkeypatch.setattr(wg_service, "_run", run)
     monkeypatch.setattr(iptables_service, "apply_iptables_rules", lambda db: None)
-    create_network(NetworkCreate(name="Nueva LAN", subnet="192.168.208.0/24", peer_id=routing[0].id), db, None)
+    create_network(NetworkCreate(name="Nueva LAN", subnet="192.168.208.0/24", peer_id=routing[0].id), db, None, OrgScope(None, None))
     assert any(r["dst"] == "192.168.208.0/24" for r in routing[1])
     assert commands == [["wg", "syncconf", "wg0", "/dev/stdin"]]
     assert (tmp_path / "wg0.conf").stat().st_mode & 0o777 == 0o600

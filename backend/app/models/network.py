@@ -2,6 +2,7 @@ from datetime import datetime
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.models.organization import org_id_column
 from app.database import Base
 
 
@@ -9,6 +10,7 @@ class Network(Base):
     __tablename__ = "networks"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    org_id: Mapped[int] = org_id_column()  # tenant (organizations.id), see docs/MULTITENANT.md
     name: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     subnet: Mapped[str] = mapped_column(String, unique=True, nullable=False)  # CIDR
     description: Mapped[str | None] = mapped_column(String, nullable=True)

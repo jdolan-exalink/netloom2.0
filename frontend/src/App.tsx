@@ -27,6 +27,8 @@ import { AdPage } from "@/pages/settings/AdPage";
 import { SsoPage } from "@/pages/settings/SsoPage";
 import { DiagnosticsPage } from "@/pages/settings/DiagnosticsPage";
 import { TokensPage } from "@/pages/settings/TokensPage";
+import { OrganizationsPage } from "@/pages/settings/OrganizationsPage";
+import { canSeeSystemPages, isSuperadmin } from "@/lib/roles";
 import { LogsPage } from "@/pages/LogsPage";
 import { systemApi } from "@/api/system";
 import { ToastProvider } from "@/components/ui/toast";
@@ -62,6 +64,13 @@ export function RequireAuth({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+/** Global system pages: organization admins (not superadmins) are sent home. */
+export function RequireSystem({ children, superadmin = false }: { children: React.ReactNode; superadmin?: boolean }) {
+  const { user } = useAuth();
+  const ok = superadmin ? isSuperadmin(user) : canSeeSystemPages(user);
+  return ok ? <>{children}</> : <Navigate to="/" replace />;
+}
+
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -94,12 +103,13 @@ export default function App() {
               <Route path="/groups" element={<GroupsPage />} />
               <Route path="/access" element={<AccessPage />} />
               <Route path="/policies" element={<PoliciesPage />} />
-              <Route path="/system" element={<StatusPage />} />
-              <Route path="/system/server" element={<ServerPage />} />
-              <Route path="/system/backup" element={<BackupPage />} />
-              <Route path="/system/ad" element={<AdPage />} />
-              <Route path="/system/sso" element={<SsoPage />} />
-              <Route path="/system/diagnostics" element={<DiagnosticsPage />} />
+              <Route path="/system" element={<RequireSystem><StatusPage /></RequireSystem>} />
+              <Route path="/system/server" element={<RequireSystem><ServerPage /></RequireSystem>} />
+              <Route path="/system/backup" element={<RequireSystem><BackupPage /></RequireSystem>} />
+              <Route path="/system/ad" element={<RequireSystem><AdPage /></RequireSystem>} />
+              <Route path="/system/sso" element={<RequireSystem><SsoPage /></RequireSystem>} />
+              <Route path="/system/diagnostics" element={<RequireSystem><DiagnosticsPage /></RequireSystem>} />
+              <Route path="/system/organizations" element={<RequireSystem superadmin><OrganizationsPage /></RequireSystem>} />
               <Route path="/system/tokens" element={<TokensPage />} />
               <Route path="/logs" element={<LogsPage />} />
             </Route>

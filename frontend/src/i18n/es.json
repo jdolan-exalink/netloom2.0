@@ -28,7 +28,8 @@
       "access": "Matriz",
       "gateways": "Gateways y DNS",
       "systemTokens": "Tokens de API",
-      "overlays": "Redes VPN"
+      "overlays": "Redes VPN",
+      "systemOrganizations": "Organizaciones"
     },
     "context": "Secciones de {{section}}",
     "collapse": "Ocultar panel",
@@ -53,7 +54,8 @@
       "peers": "",
       "access": "",
       "gateways": "",
-      "overlays": ""
+      "overlays": "",
+      "systemOrganizations": "Organizaciones (tenants) que comparten este servidor."
     }
   },
   "user": {

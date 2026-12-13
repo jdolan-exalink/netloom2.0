@@ -4,10 +4,13 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.sql.expression import false as sa_false
 
+from app.models.organization import org_id_column
 from app.database import Base
 
 if TYPE_CHECKING:
+    from app.models.organization import Organization
     from app.models.device import Device
     from app.models.group import UserGroup
     from app.models.network import Network
@@ -35,11 +38,14 @@ class User(Base):
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    org_id: Mapped[int] = org_id_column()  # tenant (organizations.id), see docs/MULTITENANT.md
     username: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     email: Mapped[str | None] = mapped_column(String, unique=True, nullable=True)
     password_hash: Mapped[str] = mapped_column(String, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     is_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Sees and manages every organization and the global system settings (docs/MULTITENANT.md).
+    is_superadmin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
     must_change_password: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     onboarding_completed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -55,6 +61,12 @@ class User(Base):
     totp_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
     recovery_codes: Mapped[str | None] = mapped_column(String, nullable=True)  # JSON list of sha256 hashes
     oidc_subject: Mapped[str | None] = mapped_column(String, nullable=True)  # "<issuer>|<sub>" once linked
+
+    organization: Mapped["Organization"] = relationship("Organization")
+
+    @property
+    def org_name(self) -> str | None:
+        return self.organization.name if self.organization else None
 
     # Relationships
     group_memberships: Mapped[list["UserGroup"]] = relationship(
