@@ -441,6 +441,42 @@
       "revoke": "Revoke",
       "revokeTitle": "Revoke key “{{name}}”?",
       "revokeBody": "No new device will be able to enroll with it. Devices that already joined stay connected."
+    },
+    "connection": {
+      "title": "Connection",
+      "endpoint": "Public endpoint",
+      "received": "Received",
+      "sent": "Sent",
+      "paths": "Mesh paths",
+      "noPaths": "No active mesh links: all its traffic goes through the hub.",
+      "direct": "Direct",
+      "relayed": "Via hub"
+    },
+    "cardsLabel": "Device list",
+    "bulk": {
+      "label": "Actions on the selection",
+      "count_one": "{{count}} selected",
+      "count_other": "{{count}} selected",
+      "select": "Select {{name}}",
+      "selectAll": "Select all on this page",
+      "enable": "Enable",
+      "disable": "Disable",
+      "delete": "Delete",
+      "clear": "Clear selection",
+      "disableTitle_one": "Disable {{count}} device?",
+      "disableTitle_other": "Disable {{count}} devices?",
+      "disableBody": "Their tunnels drop right away. Nothing is deleted: you can enable them again.",
+      "deleteTitle_one": "Delete {{count}} device?",
+      "deleteTitle_other": "Delete {{count}} devices?",
+      "deleteBody": "Their keys are revoked and they can no longer connect. This cannot be undone.",
+      "failed_one": "{{count}} device could not be updated.",
+      "failed_other": "{{count}} devices could not be updated."
+    },
+    "pager": {
+      "label": "Device pages",
+      "range": "{{from}}–{{to}} of {{total}}",
+      "prev": "Previous",
+      "next": "Next"
     }
   },
   "map": {
@@ -558,6 +594,21 @@
       "direct": "Device direct access",
       "ip_rule": "Resource rule (IP)",
       "policy": "Group rule"
+    }
+  },
+  "palette": {
+    "title": "Search NetLoom",
+    "placeholder": "Search pages, devices, people or networks…",
+    "results": "Results",
+    "empty": "Nothing matches.",
+    "hint": "↑↓ to move · Enter to open · Esc to close · Ctrl K anywhere",
+    "person": "Person",
+    "open": "Search (Ctrl K)",
+    "kind": {
+      "page": "Page",
+      "device": "Device",
+      "person": "Person",
+      "network": "Network"
     }
   }
 }

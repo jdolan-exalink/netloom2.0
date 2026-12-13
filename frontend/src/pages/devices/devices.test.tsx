@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Peer } from "@/types/peer";
 import { DevicesPage } from "./DevicesPage";
@@ -90,7 +90,10 @@ function renderPage(url = "/peers") {
   return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[url]}>
-        <DevicesPage />
+        <Routes>
+          <Route path="/peers" element={<DevicesPage />} />
+          <Route path="/peers/:id" element={<DevicesPage />} />
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -351,6 +354,39 @@ describe("Resumen y acciones rápidas", () => {
     expect(screen.queryByRole("button", { name: "Descargar configuración lucia-laptop" })).not.toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Generada en el equipo: lucia-laptop" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Descargar configuración pedro-movil" })).toBeInTheDocument();
+  });
+
+  it("disables several devices at once after confirming, skipping those already off", async () => {
+    api.toggle.mockResolvedValue({ data: {} });
+    renderPage();
+    await screen.findByText("lucia-laptop");
+    await userEvent.click(screen.getByRole("checkbox", { name: "Seleccionar todos los de esta página" }));
+    const bar = screen.getByRole("region", { name: "Acciones sobre la selección" });
+    expect(within(bar).getByText(/seleccionados/)).toBeInTheDocument();
+    await userEvent.click(within(bar).getByRole("button", { name: "Deshabilitar" }));
+    expect(api.toggle).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole("dialog", { name: /¿Deshabilitar \d+ equipos\?/ });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Deshabilitar" }));
+    const enabled = PEERS.filter((p) => !p.is_system && p.is_enabled).map((p) => p.id);
+    await vi.waitFor(() => expect(api.toggle).toHaveBeenCalledTimes(enabled.length));
+    expect(api.toggle.mock.calls.map((c) => c[0]).sort()).toEqual(enabled.sort());
+  });
+
+  it("opens the device from its own URL", async () => {
+    renderPage("/peers/2");
+    expect(await screen.findByRole("dialog", { name: "lucia-laptop" })).toBeInTheDocument();
+  });
+
+  it("pages long lists 50 at a time", async () => {
+    const many = Array.from({ length: 120 }, (_, i) => ({ ...PEERS[1], id: 1000 + i, name: `equipo-${i}`, assigned_ip: `100.169.1.${i}/32` }));
+    api.list.mockResolvedValue({ data: many });
+    renderPage();
+    await screen.findByText("equipo-0");
+    const pager = screen.getByRole("navigation", { name: "Páginas de equipos" });
+    expect(within(pager).getByText("1–50 de 120")).toBeInTheDocument();
+    await userEvent.click(within(pager).getByRole("button", { name: "Siguiente" }));
+    expect(await screen.findByText("equipo-50")).toBeInTheDocument();
+    expect(screen.queryByText("equipo-0")).not.toBeInTheDocument();
   });
 
   it("shows placeholders while loading, never the empty message", async () => {

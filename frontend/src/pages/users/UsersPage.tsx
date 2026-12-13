@@ -49,7 +49,8 @@ export function UsersPage() {
   const userSchema = useMemo(() => makeUserSchema(t), [t]);
   const resetPasswordSchema = useMemo(() => makeResetPasswordSchema(t), [t]);
   const qc = useQueryClient();
-  const [search, setSearch] = useState("");
+  // `?q=` comes from the Ctrl K palette.
+  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
   const [filter, setFilter] = useState<UserFilter>("all");
   const [selected, setSelected] = useState<UserDetail | null>(null);
   const [detailTab, setDetailTab] = useState<UserDetailTab>("resumen");

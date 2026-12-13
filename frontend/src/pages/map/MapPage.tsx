@@ -22,6 +22,7 @@ function Card({ label, children, tone }: { label: string; children: React.ReactN
 }
 
 export function MapPage() {
+  const [trafficOpen, setTrafficOpen] = useState(false);
   const { t } = useTranslation();
   const [group, setGroup] = useState<number | null>(null);
   const [selected, setSelected] = useState<MapNode | null>(null);
@@ -136,11 +137,17 @@ export function MapPage() {
         </p>
       )}
 
-      <details className="rounded-m3-xl border border-outline-variant bg-surface-1 p-4">
+      <details
+        className="rounded-m3-xl border border-outline-variant bg-surface-1 p-4"
+        onToggle={(e) => setTrafficOpen((e.currentTarget as HTMLDetailsElement).open)}
+      >
         <summary className="min-h-11 cursor-pointer content-center text-sm font-bold text-on-surface">{t("map.traffic")}</summary>
-        <div className="mt-4">
-          <DashboardPage />
-        </div>
+        {/* Mounted only while open: the dashboard polls every few seconds. */}
+        {trafficOpen && (
+          <div className="mt-4">
+            <DashboardPage />
+          </div>
+        )}
       </details>
     </div>
   );

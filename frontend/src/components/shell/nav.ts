@@ -42,12 +42,22 @@ export function normalizePath(pathname: string): string {
   return pathname.replace(/\/+$/, "") || "/";
 }
 
+/** "/peers/12" belongs to "/peers" (the root route "/" only matches itself). */
+function matches(routePath: string, clean: string): boolean {
+  return routePath === clean || (routePath !== "/" && clean.startsWith(`${routePath}/`));
+}
+
 export function sectionForPath(pathname: string): NavSection {
   const clean = normalizePath(pathname);
-  return NAV_SECTIONS.find((s) => s.routes.some((rt) => rt.path === clean)) ?? NAV_SECTIONS[0];
+  return (
+    NAV_SECTIONS.find((s) => s.routes.some((rt) => rt.path === clean)) ??
+    NAV_SECTIONS.find((s) => s.routes.some((rt) => matches(rt.path, clean))) ??
+    NAV_SECTIONS[0]
+  );
 }
 
 export function routeForPath(pathname: string): NavRoute | undefined {
   const clean = normalizePath(pathname);
-  return sectionForPath(clean).routes.find((rt) => rt.path === clean);
+  const routes = sectionForPath(clean).routes;
+  return routes.find((rt) => rt.path === clean) ?? routes.find((rt) => matches(rt.path, clean));
 }

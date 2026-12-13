@@ -35,7 +35,8 @@ const FILTERS: Array<{ key: GroupFilter; labelKey: string }> = [
 export function GroupsPage() {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const [search, setSearch] = useState("");
+  // `?q=` comes from the Ctrl K palette.
+  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
   const [filter, setFilter] = useState<GroupFilter>("all");
   const [selected, setSelected] = useState<PeerGroup | null>(null);
   const [detailTab, setDetailTab] = useState<GroupDetailTab>("members");
