@@ -76,7 +76,13 @@ async def watch_alerts():
     from app.services import alert_service
 
     def tick():
+        from app.services import posture_service
+
         with SessionLocal() as db:
+            try:
+                posture_service.sweep(db)  # stale reports become "unknown" before alerts look
+            except Exception:
+                logging.getLogger(__name__).exception("Posture sweep failed")
             try:
                 alert_service.run_once(db)
             except Exception:

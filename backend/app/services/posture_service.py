@@ -87,3 +87,81 @@ def applies(peer) -> bool:
 def quarantined(cfg, peer) -> bool:
     return bool(cfg is not None and cfg.posture_mode == ENFORCE and applies(peer)
                 and peer.posture_status != OK)
+
+
+def _utcnow() -> datetime:
+    from datetime import timezone
+    return datetime.now(timezone.utc).replace(tzinfo=None)  # naive UTC, like the DateTime columns
+
+
+def _report(peer) -> dict | None:
+    try:
+        return json.loads(peer.posture_report) if peer.posture_report else None
+    except ValueError:
+        return None
+
+
+def _reported_at(peer) -> datetime | None:
+    at = peer.posture_reported_at
+    return at.replace(tzinfo=None) if at is not None and at.tzinfo is not None else at
+
+
+def refresh(db, peers=None, now: datetime | None = None) -> list[int]:
+    """Re-evaluate people's devices (all of them by default) and store the result. On changes:
+    audit each one and re-apply permissions once (routes, hub firewall, mesh). Returns the ids
+    that changed."""
+    import logging
+
+    from app.models.peer import Peer
+    from app.models.server_config import ServerConfig
+    from app.services.audit_service import log as audit_log
+
+    now = now or _utcnow()
+    cfg = db.query(ServerConfig).first()
+    if cfg is None:
+        return []
+    if peers is None:
+        peers = db.query(Peer).filter(Peer.peer_type == "roadwarrior", Peer.revoked_at.is_(None)).all()
+    changed = []
+    for peer in peers:
+        if peer.peer_type != "roadwarrior":
+            continue
+        status, failures = evaluate(cfg, _report(peer), _reported_at(peer), now)
+        encoded = json.dumps(failures, ensure_ascii=False) if failures else None
+        if peer.posture_status == status and peer.posture_failures == encoded:
+            continue
+        changed.append((peer, peer.posture_status))
+        peer.posture_status, peer.posture_failures = status, encoded
+    db.commit()
+    for peer, before in changed:
+        audit_log(db, "device.posture_changed", target_type="peer", target_id=peer.id,
+                  details={"from": before, "to": peer.posture_status,
+                           "failures": [f["check"] for f in json.loads(peer.posture_failures or "[]")]})
+    if changed:
+        from app.services import sync_service
+        try:
+            sync_service.apply_permission_changes(db)
+        except Exception:  # noqa: BLE001 — saved; the next apply picks it up
+            logging.getLogger(__name__).exception("Posture changed; applying permissions failed")
+    return [p.id for p, _ in changed]
+
+
+def record(db, peer, report: dict, now: datetime | None = None) -> bool:
+    """Store a device's report from its heartbeat and re-evaluate it. True if its state changed."""
+    now = now or _utcnow()
+    peer.posture_report = json.dumps(report, sort_keys=True)
+    peer.posture_reported_at = now
+    db.commit()
+    return bool(refresh(db, [peer], now))
+
+
+def sweep(db, now: datetime | None = None) -> list[int]:
+    """Reports older than STALE_AFTER become "unknown" (called by the alert loop)."""
+    from app.models.peer import Peer
+
+    now = now or _utcnow()
+    stale = db.query(Peer).filter(
+        Peer.peer_type == "roadwarrior", Peer.revoked_at.is_(None), Peer.posture_status != UNKNOWN,
+        Peer.posture_reported_at.isnot(None), Peer.posture_reported_at < now - STALE_AFTER,
+    ).all()
+    return refresh(db, stale, now) if stale else []

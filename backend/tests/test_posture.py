@@ -90,3 +90,102 @@ def test_quarantine_only_enforce_people_not_exempt():
     assert not posture_service.quarantined(enforce, SimpleNamespace(**{**vars(person), "posture_exempt": True}))
     assert not posture_service.quarantined(enforce, SimpleNamespace(**{**vars(person), "peer_type": "branch_office"}))
     assert not posture_service.quarantined(None, person)
+
+
+# --- Task 2: report in the heartbeat ----------------------------------------------------------
+
+@pytest.fixture
+def ana(db, cfg):
+    user = User(username="ana", password_hash=hash_password("secreta123"), must_change_password=False)
+    db.add(user)
+    db.commit()
+    return user
+
+
+@pytest.fixture
+def device(client, ana):
+    """Ana logged in from the app: (peer id, bearer headers)."""
+    r = client.post("/api/v1/client/login", json={"username": "ana", "password": "secreta123"})
+    assert r.status_code == 200, r.text
+    return r.json()["device_id"], {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+@pytest.fixture
+def applied(monkeypatch):
+    from app.services import sync_service
+    calls = []
+    monkeypatch.setattr(sync_service, "apply_permission_changes", lambda db: calls.append(1))
+    return calls
+
+
+def _beat(client, device, posture=None):
+    peer_id, headers = device
+    body = {"peer_id": peer_id, "tunnel_status": "connected"}
+    if posture is not None:
+        body["posture"] = posture
+    r = client.post("/api/v1/client/status", json=body, headers=headers)
+    assert r.status_code == 200, r.text
+    return r
+
+
+def _audits(db, action="device.posture_changed"):
+    from app.models.audit import AuditLog
+    return db.query(AuditLog).filter(AuditLog.action == action).count()
+
+
+def test_heartbeat_stores_report_and_status(client, db, cfg, device, applied):
+    cfg.posture_disk_encryption = True
+    db.commit()
+    _beat(client, device, {**GOOD, "disk_encrypted": False})
+    peer = db.get(Peer, device[0])
+    db.refresh(peer)
+    assert json.loads(peer.posture_report)["os_version"] == "10.0.22631"
+    assert peer.posture_reported_at is not None and peer.posture_status == "failing"
+    assert json.loads(peer.posture_failures)[0]["check"] == "disk_encrypted"
+
+
+def test_change_applies_permissions_and_audits(client, db, cfg, device, applied):
+    _beat(client, device, GOOD)
+    assert len(applied) == 1 and _audits(db) == 1
+
+
+def test_same_report_changes_nothing(client, db, cfg, device, applied):
+    _beat(client, device, GOOD)
+    _beat(client, device, GOOD)
+    assert len(applied) == 1 and _audits(db) == 1
+
+
+def test_heartbeat_without_posture_keeps_last_report(client, db, cfg, device, applied):
+    _beat(client, device, GOOD)
+    _beat(client, device)
+    peer = db.get(Peer, device[0])
+    db.refresh(peer)
+    assert peer.posture_status == "ok" and peer.posture_report
+
+
+def test_sweep_marks_stale_unknown(client, db, cfg, device, applied):
+    _beat(client, device, GOOD)
+    peer = db.get(Peer, device[0])
+    peer.posture_reported_at = datetime.utcnow() - timedelta(hours=25)
+    db.commit()
+    posture_service.sweep(db)
+    db.refresh(peer)
+    assert peer.posture_status == "unknown" and len(applied) == 2
+
+
+def test_bad_posture_values_are_refused(client, db, cfg, device):
+    peer_id, headers = device
+    r = client.post("/api/v1/client/status", headers=headers,
+                    json={"peer_id": peer_id, "tunnel_status": "connected", "posture": {"os": "amiga"}})
+    assert r.status_code == 422
+
+
+def test_audit_records_each_device_previous_state(client, db, cfg, device, applied):
+    from app.models.audit import AuditLog
+    _beat(client, device, GOOD)
+    cfg.posture_firewall = True
+    db.commit()
+    _beat(client, device, {**GOOD, "firewall_enabled": False})
+    row = db.query(AuditLog).filter(AuditLog.action == "device.posture_changed").order_by(AuditLog.id.desc()).first()
+    details = json.loads(row.details) if isinstance(row.details, str) else row.details
+    assert details["from"] == "ok" and details["to"] == "failing" and details["failures"] == ["firewall"]

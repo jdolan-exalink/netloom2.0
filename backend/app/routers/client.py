@@ -837,6 +837,9 @@ def report_client_status(
         peer.applied_config_revision = body.applied_revision
         peer.last_config_applied_at = datetime.now(timezone.utc)
     db.commit()
+    if body.posture is not None:
+        from app.services import posture_service
+        posture_service.record(db, peer, body.posture.model_dump())
 
     # A heartbeat every ~10 s must not write an audit row each time (~8,600 per device a
     # day): only state changes are audited — a status other than "connected", a newly
