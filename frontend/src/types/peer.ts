@@ -12,6 +12,8 @@ export interface Peer {
   peer_type: PeerType;
   device_type: DeviceType | null;
   os: string | null;
+  /** NetLoom client version from its User-Agent (null for routers and agents). */
+  client_version?: string | null;
   public_key: string;
   /** "client": the device generated its key pair; the server has no private key. */
   key_source?: "server" | "client";

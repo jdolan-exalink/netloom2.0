@@ -51,6 +51,9 @@ class Settings(BaseSettings):
     stun_port: int = 3478
     relay_enabled: bool = True
     relay_port: int = 7773
+    # Clients below this version are asked to update (GET /api/v1/client/settings).
+    # Empty: app.version.MIN_CLIENT_VERSION.
+    min_client_version: str = ""
     client_api_tls_port: int = 7772  # Client API (HTTPS) — the default client endpoint in 2.0
     # Legacy plain-HTTP client API (NetLoom 1.x clients). Off by default; enable only
     # temporarily while migrating old clients to https://<server>:7772.

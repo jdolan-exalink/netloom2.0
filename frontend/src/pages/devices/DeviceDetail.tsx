@@ -206,6 +206,7 @@ export function DeviceDetail({ peer, groups, now, onAction, embedded }: Props) {
           <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             <Meta label={t("devices.detail.meta.owner")} value={who} />
             <Meta label={t("devices.detail.meta.os")} value={peer.os ?? "—"} />
+            {peer.client_version && <Meta label={t("devices.detail.meta.clientVersion")} value={peer.client_version} mono />}
             <Meta label={t("devices.detail.meta.ip")} value={peer.assigned_ip.split("/")[0]} mono />
             <Meta label={t("devices.detail.meta.dns")} value={peer.dns ?? t("devices.detail.meta.noDns")} mono />
             {isSite && peer.remote_subnets.length > 0 && (
