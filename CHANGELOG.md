@@ -7,6 +7,9 @@ Newest first.
 
 ## Unreleased
 
+- Client heartbeats are audited only on changes (status other than connected, a newly applied revision, or the first report after 5 minutes of silence) instead of on every report (~8,600 rows per device a day).
+- `/api/v1/client/config` metadata also carries `vpn_domain` (same value as `dns_domain`).
+
 ### Added
 - One product version: `GET /api/v1/client/settings` returns `server_version` and
   `min_client_version` (default `2.0.0` in `backend/app/version.py`, override with
