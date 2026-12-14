@@ -288,3 +288,115 @@ def test_config_reports_posture_and_routes(client, db, lab, ana):
     db.commit()
     body = client.get("/api/v1/client/config", headers=headers).json()
     assert body["interface"]["allowed_ips"] == ["0.0.0.0/0", "::/0"] and body["posture"]["quarantined"] is False
+
+
+# --- Task 4: dashboard API and alerts ---------------------------------------------------------
+
+@pytest.fixture
+def admin(client, db, cfg):
+    return _signed_in(client, db, "root", "admin")
+
+
+def _signed_in(client, db, name, role):
+    user = User(username=name, password_hash=hash_password("secret123"), is_admin=True, must_change_password=False,
+                role=role, is_superadmin=True)
+    db.add(user)
+    db.commit()
+    client.cookies.set("netloom_token", create_access_token(user.id))
+    client.cookies.set("csrf_token", "t")
+    client.headers["x-csrf-token"] = "t"
+    return user
+
+
+def test_posture_settings_round_trip(client, db, admin, applied):
+    body = client.get("/api/system/posture").json()
+    assert body["mode"] == "warn" and body["min_os"] == {} and not body["disk_encryption"]
+    assert body["counts"] == {"ok": 0, "failing": 0, "unknown": 0} and body["would_quarantine"] == 0
+    r = client.put("/api/system/posture", json={"mode": "enforce", "disk_encryption": True, "antivirus": True,
+                                                "firewall": True, "min_os": {"windows": "10.0.19045"}})
+    assert r.status_code == 200, r.text
+    assert r.json()["min_os"] == {"windows": "10.0.19045"} and r.json()["mode"] == "enforce"
+
+
+@pytest.mark.parametrize("bad", [{"mode": "block"}, {"min_os": {"amiga": "1"}}, {"min_os": {"windows": "11 beta"}}])
+def test_settings_validation(client, db, admin, bad):
+    assert client.put("/api/system/posture", json=bad).status_code == 422
+
+
+def test_settings_change_reevaluates_devices(client, db, admin, lab, applied):
+    lab.ana.posture_status = None
+    lab.ana.posture_report, lab.ana.posture_reported_at = json.dumps(GOOD), datetime.utcnow()
+    db.commit()
+    lab.cfg.posture_mode = "warn"
+    lab.cfg.posture_firewall = False
+    db.commit()
+    preview = client.get("/api/system/posture").json()
+    assert preview["would_quarantine"] == 1  # ana: not evaluated yet counts as unknown; beto is ok
+    r = client.put("/api/system/posture", json={"mode": "enforce", "disk_encryption": True})
+    assert r.status_code == 200
+    db.refresh(lab.ana)
+    assert lab.ana.posture_status == "ok" and applied
+    r = client.put("/api/system/posture", json={"firewall": True})
+    db.refresh(lab.ana)
+    assert lab.ana.posture_status == "ok"
+    lab.ana.posture_report = json.dumps({**GOOD, "firewall_enabled": False})
+    db.commit()
+    client.put("/api/system/posture", json={"firewall": True})
+    db.refresh(lab.ana)
+    assert lab.ana.posture_status == "failing"
+    from app.services.policy_compiler import compile_access
+    assert compile_access(db, lab.ana.id).full == {UPDATES}
+
+
+def test_exempt_device_leaves_quarantine(client, db, admin, lab, applied):
+    r = client.put(f"/api/peers/{lab.ana.id}/posture-exempt", json={"exempt": True})
+    assert r.status_code == 200, r.text
+    assert r.json()["posture_exempt"] is True and r.json()["posture_quarantined"] is False
+    assert applied
+    peers = client.get("/api/peers").json()
+    ana = next(p for p in (peers if isinstance(peers, list) else peers["items"]) if p["id"] == lab.ana.id)
+    assert ana["posture_status"] == "failing" and ana["posture_exempt"] is True
+
+
+def test_device_response_carries_posture(client, db, admin, lab):
+    lab.ana.posture_report = json.dumps(GOOD)
+    lab.ana.posture_failures = json.dumps([{"check": "firewall", "message": "x"}])
+    db.commit()
+    body = client.get(f"/api/peers/{lab.ana.id}").json()
+    assert body["posture_status"] == "failing" and body["posture_quarantined"] is True
+    assert body["posture_failures"] == [{"check": "firewall", "message": "x"}]
+    assert body["posture_report"]["os"] == "windows"
+
+
+def test_network_remediation_flag(client, db, admin, applied):
+    r = client.post("/api/networks", json={"name": "WSUS", "subnet": "10.77.0.0/24", "remediation": True})
+    assert r.status_code == 201, r.text
+    assert r.json()["remediation"] is True
+    r = client.patch(f"/api/networks/{r.json()['id']}", json={"remediation": False})
+    assert r.status_code == 200 and r.json()["remediation"] is False
+
+
+def test_alert_for_failing_device(db, lab):
+    from app.services import alert_service
+    opened, _ = alert_service.run_once(db)
+    keys = {a.key for a in opened}
+    assert f"device_posture:{lab.ana.id}" in keys and f"device_posture:{lab.beto.id}" not in keys
+    lab.ana.posture_status = "ok"
+    db.commit()
+    _, resolved = alert_service.run_once(db)
+    assert f"device_posture:{lab.ana.id}" in {a.key for a in resolved}
+
+
+def test_exempt_devices_raise_no_alert(db, lab):
+    from app.services import alert_service
+    lab.ana.posture_exempt = True
+    db.commit()
+    opened, _ = alert_service.run_once(db)
+    assert not any(a.key.startswith("device_posture") for a in opened)
+
+
+def test_viewer_cannot_change_posture(client, db, cfg, lab):
+    _signed_in(client, db, "mira", "viewer")
+    assert client.get("/api/system/posture").status_code == 200
+    assert client.put("/api/system/posture", json={"mode": "enforce"}).status_code == 403
+    assert client.put(f"/api/peers/{lab.ana.id}/posture-exempt", json={"exempt": True}).status_code == 403

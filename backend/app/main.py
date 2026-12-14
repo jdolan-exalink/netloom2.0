@@ -22,6 +22,7 @@ from app.routers.enrollment import router as enrollment_router
 from app.routers.gateways import router as gateways_router
 from app.routers.api_tokens import router as api_tokens_router
 from app.routers.sso import router as sso_router
+from app.routers.posture import router as posture_router
 from app.routers import audit, auth, connection_logs, dashboard, groups, networks, onboarding, peers, policies, speedtest, system, users, version
 from app.routers.devices import router as devices_router
 from app.routers.client import router as client_router
@@ -228,6 +229,7 @@ app.include_router(setup_router)
 app.include_router(metrics_router)
 app.include_router(api_tokens_router)
 app.include_router(sso_router)
+app.include_router(posture_router)
 app.include_router(organizations_router)
 
 # Serve built React SPA (production)

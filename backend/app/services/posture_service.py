@@ -106,12 +106,10 @@ def _reported_at(peer) -> datetime | None:
     return at.replace(tzinfo=None) if at is not None and at.tzinfo is not None else at
 
 
-def refresh(db, peers=None, now: datetime | None = None) -> list[int]:
+def refresh(db, peers=None, now: datetime | None = None, apply: bool = True) -> list[int]:
     """Re-evaluate people's devices (all of them by default) and store the result. On changes:
     audit each one and re-apply permissions once (routes, hub firewall, mesh). Returns the ids
     that changed."""
-    import logging
-
     from app.models.peer import Peer
     from app.models.server_config import ServerConfig
     from app.services.audit_service import log as audit_log
@@ -137,13 +135,21 @@ def refresh(db, peers=None, now: datetime | None = None) -> list[int]:
         audit_log(db, "device.posture_changed", target_type="peer", target_id=peer.id,
                   details={"from": before, "to": peer.posture_status,
                            "failures": [f["check"] for f in json.loads(peer.posture_failures or "[]")]})
-    if changed:
-        from app.services import sync_service
-        try:
-            sync_service.apply_permission_changes(db)
-        except Exception:  # noqa: BLE001 — saved; the next apply picks it up
-            logging.getLogger(__name__).exception("Posture changed; applying permissions failed")
+    if changed and apply:
+        apply_changes(db)
     return [p.id for p, _ in changed]
+
+
+def apply_changes(db) -> None:
+    """Routes, hub firewall and mesh follow the new state; a failure is logged (the next apply
+    picks the saved state up)."""
+    import logging
+
+    from app.services import sync_service
+    try:
+        sync_service.apply_permission_changes(db)
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).exception("Posture changed; applying permissions failed")
 
 
 def record(db, peer, report: dict, now: datetime | None = None) -> bool:
@@ -180,3 +186,13 @@ def failures_of(peer) -> list[dict]:
         return json.loads(peer.posture_failures or "[]")
     except ValueError:
         return []
+
+
+def alerting(cfg, peer) -> bool:
+    """Open a ``device_posture`` alert: failing in either mode; unknown only when enforced (then
+    it is in quarantine). In warn mode a client that does not report raises nothing."""
+    if cfg is None or not applies(peer):
+        return False
+    if peer.posture_status == FAILING:
+        return True
+    return cfg.posture_mode == ENFORCE and peer.posture_status != OK
