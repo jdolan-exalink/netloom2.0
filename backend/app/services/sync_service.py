@@ -76,8 +76,11 @@ def apply_permission_changes(db: Session) -> None:
     with route_lock:
         from app.services.wg_service import ApplyError
         from app.services import client_events
-        # Permissions decide which direct links each device gets: every agent re-reads /mesh.
-        client_events.emit(db, client_events.MESH_CHANGED, None)
+        from app.services.mesh_service import mesh_enabled
+        # Permissions decide which direct links each device gets: with mesh on, every agent
+        # re-reads /mesh. With mesh off there are no direct links, so nobody is told.
+        if mesh_enabled(db):
+            client_events.emit(db, client_events.MESH_CHANGED, None)
         try:
             refresh_revisions(db)
             iptables_service.apply_iptables_rules(db)

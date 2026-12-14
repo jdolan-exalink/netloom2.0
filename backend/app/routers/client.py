@@ -36,7 +36,7 @@ from app.services.auth_service import (
     create_refresh_token,
     verify_refresh_token,
     revoke_refresh_token,
-    verify_token,
+    client_user_for_token,
 )
 from app.services.audit_service import log as audit_log
 from app.services.connection_log_service import log_connection
@@ -103,10 +103,7 @@ def _get_current_client_user(
     )
     if not credentials:
         raise exc
-    user_id = verify_token(credentials.credentials, CLIENT)
-    if user_id is None:
-        raise exc
-    user = db.query(User).filter(User.id == user_id, User.is_active == True).first()
+    user = client_user_for_token(db, credentials.credentials)
     if not user:
         raise exc
     return user
@@ -612,8 +609,6 @@ def report_client_disconnect(
     if peer:
         # Clear the presence timestamp so the single-session check lets the next login in.
         peer.last_seen_at = None
-        from app.services import client_events
-        client_events.emit(db, client_events.SESSION_REVOKED, user.id, peer.id, reason="disconnected")
         db.commit()
 
     log_connection(

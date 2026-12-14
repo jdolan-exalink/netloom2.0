@@ -137,12 +137,87 @@ def test_session_revoked_when_the_device_is_revoked(client, db, lab):
         assert ws.receive_json() == {"type": "session_revoked", "peer_id": peer.id, "reason": "device_revoked"}
 
 
-def test_session_revoked_on_client_disconnect(client, db, lab):
+def test_client_disconnect_is_not_a_revocation(client, db, lab):
+    """A plain VPN disconnect keeps the socket: the next message is an ordinary event."""
     peer = lab["peers"][0]
     with client.websocket_connect(URL, headers=_auth(lab["tokens"][0])) as ws:
         ws.receive_json()
         assert client.post("/api/v1/client/disconnect", headers=_auth(lab["tokens"][0])).status_code == 200
-        assert ws.receive_json() == {"type": "session_revoked", "peer_id": peer.id, "reason": "disconnected"}
+        rev = _bump(db, peer)
+        assert ws.receive_json() == {"type": "config_changed", "peer_id": peer.id, "revision": rev}
+
+
+def test_revoked_sessions_cannot_reconnect_or_call_the_api(client, db, lab):
+    token = lab["tokens"][0]
+    revoke_all_user_tokens(db, lab["users"][0].id)
+    assert _reject_code(client, URL, headers=_auth(token)) == 4401
+    assert client.get("/api/v1/client/settings", headers=_auth(token)).status_code in (200,)  # public
+    assert client.get("/api/v1/client/config/version", headers=_auth(token)).status_code == 401
+    # A token issued after the revocation works.
+    fresh = create_access_token(lab["users"][0].id, CLIENT)
+    with client.websocket_connect(URL, headers=_auth(fresh)) as ws:
+        assert ws.receive_json()["type"] == "hello"
+
+
+def test_expired_token_closes_a_busy_socket(client, db, lab, monkeypatch):
+    """Expiry is checked before each event, not only after an idle ping interval."""
+    import time as _time
+
+    peer = lab["peers"][0]
+    with client.websocket_connect(URL, headers=_auth(lab["tokens"][0])) as ws:
+        ws.receive_json()
+        monkeypatch.setattr(events_router.time, "time", lambda: _time.monotonic() + 10 ** 10)
+        _bump(db, peer)
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_json()
+        assert exc.value.code == 4401
+
+
+def test_reassigned_device_is_revoked_for_the_old_owner(client, db, lab):
+    peer = lab["peers"][0]
+    with client.websocket_connect(f"{URL}?peer_id={peer.id}", headers=_auth(lab["tokens"][0])) as ws:
+        ws.receive_json()
+        peer.user_id = lab["users"][1].id
+        db.commit()
+        assert ws.receive_json() == {"type": "session_revoked", "peer_id": peer.id, "reason": "device_reassigned"}
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_json()
+        assert exc.value.code == 4401
+
+
+def test_too_many_sockets_close_the_oldest(client, db, lab, monkeypatch):
+    monkeypatch.setattr(client_events, "MAX_SOCKETS_PER_USER", 1)
+    with client.websocket_connect(URL, headers=_auth(lab["tokens"][0])) as old:
+        old.receive_json()
+        with client.websocket_connect(URL, headers=_auth(lab["tokens"][0])) as new:
+            new.receive_json()
+            with pytest.raises(WebSocketDisconnect) as exc:
+                old.receive_json()
+            assert exc.value.code == 4408
+            rev = _bump(db, lab["peers"][0])
+            assert new.receive_json()["revision"] == rev
+
+
+def test_events_of_an_uncommitted_transaction_do_not_leak(client, db, lab):
+    pid = lab["peers"][0].id
+    with client.websocket_connect(URL, headers=_auth(lab["tokens"][0])) as ws:
+        ws.receive_json()
+        client_events.emit(db, client_events.MESH_CHANGED, None)
+        db.close()  # the transaction ends without a commit
+        rev = _bump(db, db.get(Peer, pid))
+        assert ws.receive_json() == {"type": "config_changed", "peer_id": pid, "revision": rev}
+
+
+def test_no_mesh_hint_on_permission_change_with_mesh_off(client, db, lab):
+    lab["cfg"].mesh_enabled = False
+    db.commit()
+    peer = lab["peers"][0]
+    with client.websocket_connect(URL, headers=_auth(lab["tokens"][0])) as ws:
+        ws.receive_json()
+        sync_service.apply_permission_changes(db)
+        rev = _bump(db, peer)
+        msg = ws.receive_json()
+        assert msg["type"] == "config_changed"
 
 
 def test_mesh_changed_on_permission_change_and_new_candidates(client, db, lab):
@@ -180,6 +255,14 @@ def test_postgres_listener_skips_own_notifications():
     assert got == []
     listener.on_payload(json.dumps({"origin": "another-node", "events": [ev]}))
     assert got == [ev]
+
+
+def test_redaction_is_installed_on_uvicorn_loggers():
+    import app.main  # noqa: F401
+    from app.utils.log_redact import RedactTokens
+
+    for name in ("uvicorn.error", "uvicorn.access"):
+        assert any(isinstance(f, RedactTokens) for f in logging.getLogger(name).filters)
 
 
 def test_query_tokens_are_redacted_from_logs():

@@ -23,3 +23,13 @@ class RedactTokens(logging.Filter):
         if cleaned != message:
             record.msg, record.args = cleaned, None
         return True
+
+
+def install() -> None:
+    """Attach the filter to uvicorn's own loggers, so tokens are hidden however the server is
+    started (``python -m app.serve``, ``uvicorn app.main:app --reload``, another launcher).
+    Idempotent."""
+    for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
+        logger = logging.getLogger(name)
+        if not any(isinstance(f, RedactTokens) for f in logger.filters):
+            logger.addFilter(RedactTokens())

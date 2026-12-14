@@ -80,9 +80,11 @@ def report_candidates(db: Session, peer: Peer, listen_port: int, local_endpoints
     peer.mesh_local_endpoints = json.dumps(clean)
     peer.mesh_reported_at = now
     after = (peer.mesh_listen_port, peer.mesh_firewall, peer.mesh_nat, peer.mesh_local_endpoints)
-    if before != after or previous is None or now - previous > CANDIDATE_TTL:
-        _notify_mesh_change(db, peer)
+    changed = before != after or previous is None or now - previous > CANDIDATE_TTL
     db.commit()
+    if changed:
+        # After the commit, in its own transaction: a failed hint never undoes the report.
+        _notify_mesh_change(db, peer)
 
 
 def _notify_mesh_change(db: Session, peer: Peer) -> None:
@@ -105,7 +107,9 @@ def _notify_mesh_change(db: Session, peer: Peer) -> None:
         for other in others:
             if _pair_inbound(db, other, peer, firewall, cache) is not None:
                 client_events.emit(db, client_events.MESH_CHANGED, other.user_id, other.id)
+        db.commit()
     except Exception:  # noqa: BLE001  (a hint: never fail the candidates report)
+        db.rollback()
         import logging
         logging.getLogger(__name__).warning("Mesh: could not notify candidate change", exc_info=True)
 

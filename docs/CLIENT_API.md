@@ -351,9 +351,10 @@ Close codes:
 | --- | --- |
 | `4401` | Missing, invalid or expired token, inactive user, or the session was revoked. Refresh the token (or log in again) before reconnecting |
 | `4403` | `peer_id` is not one of your devices |
+| `4408` | Replaced: the same user opened more than 8 sockets on this server and this was the oldest. Do not reconnect it automatically |
 
-The server checks the token on every ping and closes with `4401` when it expires: reconnect
-with the refreshed token. Reconnect with a backoff (e.g. 1 s doubling up to 60 s) and poll once
+The server closes with `4401` as soon as the access token expires, even on a busy socket:
+reconnect with the refreshed token. Reconnect with a backoff (e.g. 1 s doubling up to 60 s) and poll once
 after each reconnect.
 
 Messages (JSON text frames, server to client; whatever the client sends is ignored):
@@ -371,8 +372,14 @@ Messages (JSON text frames, server to client; whatever the client sends is ignor
 | `hello` | Right after connecting: your devices and their current revision | Compare with your revision; fetch `/config/delta` if behind |
 | `config_changed` | The device's `config_revision` went up (routes, permissions, network, enable…) | `GET /config/delta?client_revision=N` |
 | `mesh_changed` | Direct-link plan may have changed: a device you may link to reported new candidates, permissions changed, mesh or firewall was switched | `GET /mesh?peer_id=N` |
-| `session_revoked` | Device revoked (`device_revoked`), disabled (`device_disabled`) or deleted (`device_deleted`), `POST /disconnect` (`disconnected`), user deactivated (`user_disabled`) or all sessions revoked (`sessions_revoked`, `peer_id: null`) | The server closes with `4401` (a socket watching several devices stays open until all are gone). Stop and re-authenticate |
+| `session_revoked` | Device revoked (`device_revoked`), disabled (`device_disabled`), deleted (`device_deleted`) or given to another user (`device_reassigned`), user deactivated (`user_disabled`) or all sessions revoked (`sessions_revoked`, `peer_id: null`: password change or reset) | The server closes with `4401` (a socket watching several devices stays open until all are gone). Stop and re-authenticate |
 | `ping` | Every 25 s without other traffic | Nothing; no ping for ~60 s means the link is dead: reconnect |
+
+`POST /disconnect` (the user turned the tunnel off) does not send `session_revoked`: the socket
+stays open.
+
+After `sessions_revoked`, access tokens issued before that moment are refused everywhere in the
+client API (`401`) and by this socket (`4401`), not only refresh tokens: log in again.
 
 Every message carries the `peer_id` of one of **your** devices; other users' changes never
 reach your socket. Events are sent only after the change is committed.

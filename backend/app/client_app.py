@@ -8,6 +8,9 @@ from fastapi import FastAPI
 from app.middleware.rate_limit import RateLimitMiddleware
 from app.routers.client import router as client_router
 from app.routers.client_events import router as client_events_router
+from app.utils import log_redact
+
+log_redact.install()  # hide ?token= in uvicorn logs, whatever started the server
 
 app = FastAPI(
     title="NetLoom Client API",

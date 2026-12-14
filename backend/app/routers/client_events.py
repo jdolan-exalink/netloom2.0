@@ -11,12 +11,15 @@ Messages (JSON text frames, server -> client):
   {"type": "mesh_changed", "peer_id": 7}
   {"type": "session_revoked", "peer_id": 7 | null, "reason": "..."}   then close 4401
   {"type": "ping", "ts": "..."}
-Close codes (sent after accepting, also for rejected handshakes): 4401 token missing/invalid/expired or session revoked, 4403 peer_id not yours.
+Close codes (sent after accepting, also for rejected handshakes): 4401 token missing/invalid/expired
+or session revoked, 4403 peer_id not yours, 4408 replaced by a newer socket of the same user (more
+than MAX_SOCKETS_PER_USER open).
 Whatever the client sends is ignored. Events are hints: polling stays the source of truth.
 """
 from __future__ import annotations
 
 import asyncio
+import time
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
@@ -27,13 +30,14 @@ from app.database import get_db
 from app.models.peer import Peer
 from app.models.user import User
 from app.services import client_events
-from app.services.auth_service import CLIENT, verify_token
+from app.services.auth_service import CLIENT, decode_token, token_predates_revocation
 
 router = APIRouter(prefix="/api/v1/client", tags=["client-sync"])
 
 PING_INTERVAL = 25  # seconds; module-level so tests can shorten it
 CLOSE_UNAUTHORIZED = 4401
 CLOSE_FORBIDDEN = 4403
+CLOSE_REPLACED = 4408
 
 
 def _token(ws: WebSocket) -> str | None:
@@ -44,10 +48,10 @@ def _token(ws: WebSocket) -> str | None:
     return ws.query_params.get("token") or None
 
 
-def _lookup(db: Session, user_id: int) -> tuple[User | None, list[tuple[int, int]]]:
+def _lookup(db: Session, payload: dict) -> tuple[User | None, list[tuple[int, int]]]:
     try:
-        user = db.query(User).filter(User.id == user_id, User.is_active == True).first()  # noqa: E712
-        if not user:
+        user = db.query(User).filter(User.id == int(payload["sub"]), User.is_active == True).first()  # noqa: E712
+        if not user or token_predates_revocation(user, payload):
             return None, []
         rows = (
             db.query(Peer.id, Peer.config_revision)
@@ -66,17 +70,17 @@ async def client_events_socket(ws: WebSocket, peer_id: int | None = None, db: Se
     # Rejections accept first and then close with a 44xx code: a handshake refused with an HTTP
     # status is opaque to browsers/WebViews, a close code is not.
     token = _token(ws)
-    user_id = verify_token(token, CLIENT) if token else None
-    if user_id is None:
+    payload = decode_token(token, CLIENT) if token else None
+    if payload is None:
         return await _refuse(ws, CLOSE_UNAUTHORIZED)
-    user, peers = await run_in_threadpool(_lookup, db, user_id)
+    user, peers = await run_in_threadpool(_lookup, db, payload)
     if user is None:
         return await _refuse(ws, CLOSE_UNAUTHORIZED)
     peer_ids = {pid for pid, _ in peers}
     if peer_id is not None and peer_id not in peer_ids:
         return await _refuse(ws, CLOSE_FORBIDDEN)
 
-    sub = client_events.Subscription(user_id, peer_ids, peer_id, asyncio.get_running_loop())
+    sub = client_events.Subscription(user.id, peer_ids, peer_id, asyncio.get_running_loop())
     client_events.bus.subscribe(sub)
     try:
         await ws.accept()
@@ -86,7 +90,7 @@ async def client_events_socket(ws: WebSocket, peer_id: int | None = None, db: Se
             "ping_interval": PING_INTERVAL,
         })
         reader = asyncio.create_task(_drain(ws))
-        writer = asyncio.create_task(_pump(ws, sub, token))
+        writer = asyncio.create_task(_pump(ws, sub, float(payload["exp"])))
         done, pending = await asyncio.wait({reader, writer}, return_when=asyncio.FIRST_COMPLETED)
         for task in pending:
             task.cancel()
@@ -125,17 +129,26 @@ def _ends(sub: client_events.Subscription, ev: dict) -> bool:
     return not sub.peer_ids
 
 
-async def _pump(ws: WebSocket, sub: client_events.Subscription, token: str) -> None:
+async def _pump(ws: WebSocket, sub: client_events.Subscription, expires_at: float) -> None:
+    """Send events and pings until the token expires, the session is revoked or the socket is
+    replaced. Expiry is checked before every message, not only when idle."""
     try:
         while True:
+            left = expires_at - time.time()
+            if left <= 0:  # the access token expired: the client reconnects with a fresh one
+                await ws.close(code=CLOSE_UNAUTHORIZED)
+                return
             try:
-                ev = await asyncio.wait_for(sub.queue.get(), timeout=PING_INTERVAL)
+                ev = await asyncio.wait_for(sub.queue.get(), timeout=min(PING_INTERVAL, left))
             except asyncio.TimeoutError:
-                if verify_token(token, CLIENT) is None:  # the access token expired meanwhile
-                    await ws.close(code=CLOSE_UNAUTHORIZED)
-                    return
-                await ws.send_json({"type": "ping", "ts": datetime.now(timezone.utc).isoformat()})
+                if time.time() < expires_at:
+                    await ws.send_json({"type": "ping", "ts": datetime.now(timezone.utc).isoformat()})
                 continue
+            if ev["type"] == client_events.EVICTED:
+                await ws.close(code=CLOSE_REPLACED)
+                return
+            if time.time() >= expires_at:
+                continue  # closed at the top of the loop, without sending this event
             for msg in sub.messages(ev):
                 await ws.send_json(msg)
             if ev["type"] == client_events.SESSION_REVOKED and _ends(sub, ev):
