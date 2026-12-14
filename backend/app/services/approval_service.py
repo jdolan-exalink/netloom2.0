@@ -84,3 +84,68 @@ def request_key(db: Session, peer: Peer, public_key: str) -> bool:
                   details={"peer_name": peer.name, "reason": "new_key"}, org_id=peer.org_id)
         db.commit()
     return True
+
+
+class ApprovalConflict(ValueError):
+    """The pending key is used by another device by now."""
+
+
+def _bump(db: Session, peer: Peer) -> None:
+    """Make the device's next revision visible to its client (polling and real-time events)."""
+    from app.services.sync_service import refresh_revisions
+
+    peer.desired_config_hash = None  # a key swap does not change the client .conf digest
+    db.commit()
+    refresh_revisions(db)
+    db.commit()
+
+
+def approve(db: Session, peer: Peer, by_user_id: int) -> Peer:
+    from datetime import datetime, timezone
+
+    from app.services import wg_service
+
+    if not is_new_pending(peer) and not peer.pending_public_key:
+        raise ValueError("Este equipo no tiene nada pendiente de aprobación")
+    details = {"peer_name": peer.name}
+    if peer.pending_public_key:
+        key = peer.pending_public_key
+        if db.query(Peer.id).filter(Peer.public_key == key, Peer.id != peer.id).first():
+            raise ApprovalConflict("La clave pendiente ya la usa otro equipo")
+        peer.public_key = key
+        peer.private_key = ""
+        peer.key_source = "client"
+        peer.key_rotated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        peer.pending_public_key = None
+        details["new_key"] = True
+    if is_new_pending(peer):
+        peer.approval_status = APPROVED
+        peer.is_enabled = True
+        peer.revoked_at = None
+        details["new_device"] = True
+    audit_log(db, "device.approved", user_id=by_user_id, target_type="peer", target_id=peer.id,
+              details=details, org_id=peer.org_id)
+    _bump(db, peer)
+    db.refresh(peer)
+    wg_service.apply_config(db)
+    return peer
+
+
+def reject(db: Session, peer: Peer, by_user_id: int) -> Peer:
+    from datetime import datetime, timezone
+
+    if not is_new_pending(peer) and not peer.pending_public_key:
+        raise ValueError("Este equipo no tiene nada pendiente de aprobación")
+    details = {"peer_name": peer.name}
+    if peer.pending_public_key:
+        details["rejected_key"] = peer.pending_public_key
+        peer.pending_public_key = None
+    if is_new_pending(peer):
+        peer.revoked_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        peer.is_enabled = False
+        details["new_device"] = True
+    audit_log(db, "device.rejected", user_id=by_user_id, target_type="peer", target_id=peer.id,
+              details=details, org_id=peer.org_id)
+    db.commit()
+    db.refresh(peer)
+    return peer

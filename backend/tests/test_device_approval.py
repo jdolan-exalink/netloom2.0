@@ -204,3 +204,139 @@ def test_enroll_preapproved_default(client, db, admin, required):
     assert r.json()["approval_status"] == "approved"
     peer = db.get(Peer, r.json()["device_id"])
     assert (peer.approval_status, peer.is_enabled) == ("approved", True)
+
+
+# --- Task 3: approve and reject from the dashboard, alert --------------------------------
+
+def _pending_new(client, db, ana):
+    db.query(ServerConfig).one().device_approval_required = True
+    db.commit()
+    assert _login(client, public_key=_pub()).status_code == 200
+    return db.query(Peer).filter(Peer.user_id == ana.id).one()
+
+
+def _pending_key(client, db):
+    a, b = _pub(), _pub()
+    peer = _approved_device(client, db, a)
+    assert _login(client, public_key=b).json()["approval_status"] == "pending"
+    db.refresh(peer)
+    return peer, a, b
+
+
+def _as_admin(client, admin):
+    client.cookies.set("netloom_token", create_access_token(admin.id))
+
+
+def test_approve_new_device_enables_it(client, db, admin, ana):
+    peer = _pending_new(client, db, ana)
+    _as_admin(client, admin)
+    r = client.post(f"/api/peers/{peer.id}/approve")
+    assert r.status_code == 200, r.text
+    assert r.json()["approval_status"] == "approved" and r.json()["is_enabled"] is True
+    db.refresh(peer)
+    assert (peer.approval_status, peer.is_enabled) == ("approved", True)
+
+
+def test_approve_key_swaps_key_and_bumps_revision(client, db, admin, ana):
+    peer, a, b = _pending_key(client, db)
+    before = peer.config_revision or 0
+    _as_admin(client, admin)
+    r = client.post(f"/api/peers/{peer.id}/approve")
+    assert r.status_code == 200, r.text
+    db.refresh(peer)
+    assert (peer.public_key, peer.pending_public_key, peer.key_source) == (b, None, "client")
+    assert peer.config_revision > before
+
+
+def test_approve_key_clash_conflict(client, db, admin, ana):
+    peer, a, b = _pending_key(client, db)
+    # Someone else got key b meanwhile (e.g. set by hand).
+    other = Peer(name="x", peer_type="roadwarrior", private_key="", public_key=b, assigned_ip="100.169.0.99/32")
+    db.add(other)
+    db.commit()
+    _as_admin(client, admin)
+    assert client.post(f"/api/peers/{peer.id}/approve").status_code == 409
+    db.refresh(peer)
+    assert (peer.public_key, peer.pending_public_key) == (a, b)
+
+
+def test_reject_key_keeps_old_key(client, db, admin, ana):
+    peer, a, b = _pending_key(client, db)
+    _as_admin(client, admin)
+    r = client.post(f"/api/peers/{peer.id}/reject")
+    assert r.status_code == 200, r.text
+    db.refresh(peer)
+    assert (peer.public_key, peer.pending_public_key, peer.is_enabled) == (a, None, True)
+
+
+def test_reject_new_device_revokes_it(client, db, admin, ana):
+    peer = _pending_new(client, db, ana)
+    _as_admin(client, admin)
+    assert client.post(f"/api/peers/{peer.id}/reject").status_code == 200
+    db.refresh(peer)
+    assert peer.revoked_at is not None and peer.is_enabled is False
+
+
+def test_approve_nothing_pending_400(client, db, admin, ana):
+    peer = _approved_device(client, db, _pub())
+    _as_admin(client, admin)
+    assert client.post(f"/api/peers/{peer.id}/approve").status_code == 400
+    assert client.post(f"/api/peers/{peer.id}/reject").status_code == 400
+
+
+def test_toggle_refuses_pending(client, db, admin, ana):
+    peer = _pending_new(client, db, ana)
+    _as_admin(client, admin)
+    r = client.post(f"/api/peers/{peer.id}/toggle")
+    assert r.status_code == 409
+    db.refresh(peer)
+    assert peer.is_enabled is False
+
+
+def test_pending_survive_switch_off(client, db, admin, ana):
+    peer = _pending_new(client, db, ana)
+    db.query(ServerConfig).one().device_approval_required = False
+    db.commit()
+    assert _login(client).status_code == 200
+    db.refresh(peer)
+    assert peer.approval_status == "pending" and peer.is_enabled is False
+    assert db.query(Peer).filter(Peer.user_id == ana.id).count() == 1
+    _as_admin(client, admin)
+    assert client.post(f"/api/peers/{peer.id}/approve").status_code == 200
+
+
+def test_pending_alert_opens_and_closes(client, db, admin, ana, monkeypatch):
+    from app.services import alert_service, wg_service
+    monkeypatch.setattr(wg_service, "get_peer_statuses", lambda *a, **k: {})  # CI has no `wg` binary
+    peer = _pending_new(client, db, ana)
+    state = alert_service.collect_state(db)
+    keys = {a.key for a in alert_service.evaluate(state)}
+    assert f"device_pending:{peer.id}" in keys
+    _as_admin(client, admin)
+    client.post(f"/api/peers/{peer.id}/approve")
+    keys = {a.key for a in alert_service.evaluate(alert_service.collect_state(db))}
+    assert f"device_pending:{peer.id}" not in keys
+
+
+def test_approval_is_org_scoped(client, db, admin, ana):
+    from app.models.organization import Organization
+    peer = _pending_new(client, db, ana)
+    org = Organization(name="Otra", slug="otra")
+    db.add(org)
+    db.commit()
+    other = User(username="otro", password_hash=hash_password("secret123"), is_admin=True, role="admin",
+                 must_change_password=False, org_id=org.id, is_superadmin=False)
+    db.add(other)
+    db.commit()
+    _as_admin(client, other)
+    assert client.post(f"/api/peers/{peer.id}/approve").status_code == 404
+
+
+def test_viewer_cannot_approve(client, db, admin, ana):
+    peer = _pending_new(client, db, ana)
+    viewer = User(username="mira", password_hash=hash_password("secret123"), is_admin=True, role="viewer",
+                  must_change_password=False)
+    db.add(viewer)
+    db.commit()
+    _as_admin(client, viewer)
+    assert client.post(f"/api/peers/{peer.id}/approve").status_code == 403
