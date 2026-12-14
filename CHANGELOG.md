@@ -11,6 +11,13 @@ Newest first.
 - `/api/v1/client/config` metadata also carries `vpn_domain` (same value as `dns_domain`).
 
 ### Added
+- **Device approval** (Settings → Server → "Require device approval", off by default): a new
+  device, or a login from another computer with a new key, waits until an admin approves it in
+  Devices (filter "To approve", Approve/Reject, alert `device_pending` with webhook). The old key
+  keeps working meanwhile; key rotation never asks; enrollment keys are preapproved unless
+  unchecked. Client API: `approval_status` in login, enroll, refresh, `/config` and
+  `/config/version` ([docs/CLIENT_API.md](docs/CLIENT_API.md#device-approval-approval_status)).
+  Migration `d51e2f3a4b5c`.
 - One product version: `GET /api/v1/client/settings` returns `server_version` and
   `min_client_version` (default `2.0.0` in `backend/app/version.py`, override with
   `NETLOOM_MIN_CLIENT_VERSION`); clients below the minimum ask the user to update (#41).

@@ -69,6 +69,30 @@ The event is logged as `login_blocked`. To avoid it:
   next login goes through at once;
 - renew with `POST /refresh` instead of logging in again: `/refresh` never applies this check.
 
+### Device approval (`approval_status`)
+
+When the admin turns on **Require device approval** (Settings → Server), these wait for an
+admin to approve them in Devices:
+
+- the device created on a user's **first login**;
+- a `POST /login` whose `public_key` differs from the device's current key (another computer).
+  The old key keeps working until the admin decides;
+- a device joining with `POST /enroll` and a key that is **not preapproved** (keys are
+  preapproved by default).
+
+`POST /rotate-key` from a signed-in device never asks. Logging in again from the approved
+computer (same key) drops a pending key request.
+
+`POST /login`, `POST /enroll`, `POST /refresh`, `GET /config` and `GET /config/version` return
+`"approval_status": "approved" | "pending"`. Login still succeeds (`200`) while pending. What to
+do with `pending`:
+
+- show "Waiting for administrator approval" and do not bring the tunnel up with the new key;
+- a new device gets `interface.allowed_ips: []` in `GET /config` until approved;
+- keep polling `GET /config/version` (or listen for `config_changed` on the events socket):
+  approval bumps the revision and `approval_status` turns `approved`. A rejected new device is
+  revoked: the next login starts a new request.
+
 ## Quick example
 
 ```bash
