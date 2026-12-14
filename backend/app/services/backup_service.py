@@ -88,6 +88,9 @@ def snapshot(dest: Path, source: Path | None = None) -> Path:
     dst = sqlite3.connect(str(dest))
     try:
         src.backup(dst)
+        # The copy inherits WAL mode; make it a single self-contained file so opening it
+        # later (integrity check, restore) never leaves -wal/-shm files next to it.
+        dst.execute("PRAGMA journal_mode=DELETE")
     finally:
         dst.close()
         src.close()
@@ -448,6 +451,8 @@ def run_auto_backup(now: float | None = None) -> dict:
                 partial.unlink(missing_ok=True)
                 raise BackupError(f"integrity_check: {result}")
             partial.rename(db_file)
+            for leftover in d.glob(".auto-*.partial-*"):
+                leftover.unlink(missing_ok=True)
             _restrict(db_file)
             wg = _tar_wireguard(wg_file)
             if wg:

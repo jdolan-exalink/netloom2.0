@@ -78,6 +78,9 @@ def test_auto_backup_is_consistent_verified_and_recorded(live):
     with tarfile.open(d / "auto-20260601-030000-wg.tar.gz") as tar:
         assert "wireguard/wg0.conf" in tar.getnames()
     assert not list(d.glob("*.partial"))
+    # The copy is a single self-contained file: opening it read-only leaves no -wal/-shm behind.
+    assert sqlite3.connect(db_file).execute("PRAGMA journal_mode").fetchone()[0] == "delete"
+    assert not [p.name for p in d.iterdir() if p.name.endswith(("-wal", "-shm"))]
 
     info = backup_service.auto_info(_ts(2026, 6, 1, 4))
     assert info["status"] == "ok" and info["last_file"] == result["file"]
