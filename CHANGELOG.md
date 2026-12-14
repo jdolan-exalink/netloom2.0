@@ -1,0 +1,102 @@
+# Changelog
+
+NetLoom server. Server and clients share one product version: **MAJOR.MINOR** match and the
+patch number is free in each repo; each release carries the same tag in both repos
+([client changelog](https://github.com/jdolan-exalink/netloom2.0-client/blob/main/CHANGELOG.md)).
+Newest first.
+
+## Unreleased
+
+### Added
+- One product version: `GET /api/v1/client/settings` returns `server_version` and
+  `min_client_version` (default `2.0.0` in `backend/app/version.py`, override with
+  `NETLOOM_MIN_CLIENT_VERSION`); clients below the minimum ask the user to update (#41).
+- Each heartbeat (`POST /api/v1/client/status`) stores the client version from the User-Agent
+  (`NETLoom/x.y.z (...)`) in `peers.client_version`, shown in the device detail (#41).
+- Docs: [docs/CLIENT_API.md](docs/CLIENT_API.md) (client API reference, replaces the outdated root
+  `CLIENT_API.md`), this changelog,
+  updated [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## 2.1.0 (2026-12-14)
+
+Multiple networks, organizations, NAT traversal and high availability. Real-world test
+checklist: [docs/PROBAR-2.1.md](docs/PROBAR-2.1.md).
+
+### Added
+- **Access rules by port and protocol** (TCP/UDP/ICMP, ports and ranges) and per-user device
+  lifecycle (#12).
+- **Enrollment keys** (`nlek_…`, single-use or reusable, with expiry, groups and target network)
+  and the "Add server" flow for machines without a person: `POST /api/v1/client/enroll` (#22).
+- **Device-generated WireGuard keys**: clients send only the public key (`public_key` in login
+  and enroll) and rotate it with `POST /api/v1/client/rotate-key` (#23).
+- `POST /api/v1/client/refresh`: clients renew their session without logging in again (#16).
+- **Local firewall in the agent** for mesh links (`inbound` rules) and one Firewall section (#24).
+- **NAT traversal**: STUN on UDP 3478/3479, mesh pairing by NAT type, WireGuard-over-TLS relay
+  on TCP 7773 (#27).
+- **Internal DNS** (`<device>.<domain>`) and **internet exit through a peer**; Gateways & DNS
+  page (#28).
+- **Observability**: Prometheus `/metrics`, in-app alerts with webhook, setup checklist, diffs in
+  the audit log (#29).
+- **Personal API tokens** and the `netloomctl` CLI ([docs/CLI.md](docs/CLI.md)) (#30).
+- **Dashboard roles** (admin, operator, read-only), **TOTP** two-step verification and **OpenID
+  Connect** sign-in (#31).
+- **Windows and macOS agents** (hub only) with installers ([docs/AGENTS.md](docs/AGENTS.md)) (#32).
+- **PostgreSQL**, leader election and active/passive HA groundwork
+  ([docs/POSTGRES-HA.md](docs/POSTGRES-HA.md)) (#33).
+- **Multiple VPN networks** (overlays wg1, wg2…) ([docs/MULTI-NETWORK.md](docs/MULTI-NETWORK.md)) (#34),
+  with their own internal DNS, relay and alerts (#37).
+- **Organizations (multitenant)** with superadmins ([docs/MULTITENANT.md](docs/MULTITENANT.md)) (#35);
+  org-aware AD/SSO logins, enrollment into overlays, moving users and devices between
+  organizations (#36).
+- **Automatic daily backups** with verification and rotation, `scripts/verify_backup.py`,
+  non-superuser PostgreSQL migration and an HA smoke test ([docs/BACKUPS.md](docs/BACKUPS.md)) (#38).
+- CI on every PR: pytest (SQLite and PostgreSQL), tsc, vitest, build; Docker image on GHCR (#19).
+
+### Changed
+- UI: loading and error states, confirmations, toasts, AA contrast and one button style (#20);
+  1.x pages, wizards and onboarding translated (es/en) (#21); Settings split into five routed
+  sub-pages (#25); per-device URL (`/peers/:id`) and connection panel, Ctrl/⌘ K palette, bulk
+  actions, paging and phone cards (#26).
+
+### Security
+- Dashboard API is admin-only (#13).
+- `PostUp`/`PostDown` only from the host environment, never from the API; no line breaks in
+  config text (#14).
+- AD accounts can no longer sign in with an empty password (#15).
+- Tokens scoped per API (audience `netloom-client` for the client API), Secure cookies, rate limit
+  on the client login, no default secret key (#17).
+- Derived key for the stored AD password (#18).
+
+### Fixed
+- `POST /api/v1/client/disconnect` clears the presence timestamp, so reconnecting right away is
+  no longer refused with 409; the reference agent pins the certificate before sending
+  credentials (#16).
+- Consistent backups and validated restores (#18).
+- Backups are self-contained snapshots: no `-wal`/`-shm` files are left next to them (#40).
+
+### New ports
+- UDP 3478 and 3479 (STUN), TCP 7773 (relay), UDP 51821+ (one per extra VPN network).
+
+## 2.0.0 (2026-12-01)
+
+First NetLoom 2 release, built on wg-lan 1.1.1 and published as `2.0.0-preview`. License:
+AGPL-3.0-only.
+
+### Added
+- **Client API over HTTPS on 7772** with an auto-generated self-signed certificate (SANs include
+  the server endpoint); clients pin its fingerprint. Plain HTTP 7771 only as an opt-in for 1.x
+  clients (#1).
+- **New UI**: Tailwind 4, Dracula (default) and Light themes, a 7-section rail, Spanish and English (#2, #3, #9).
+- **Devices** list with filters and a detail view with three states (connected / tunnel /
+  configuration) (#9).
+- **Automatic map** from `/api/topology`, with group highlighting and mesh links (#9).
+- **Access matrix** group × network with draft, plain-language review, atomic apply and
+  "test an access" (#9).
+- **Mesh (MVP)**: direct WireGuard links between devices with fallback through the hub,
+  coordinated by the server (`/api/v1/client/mesh*`), Linux reference agent in `agent/` (#9).
+- Per-peer configuration revisions with confirmation (`applied_revision` in `/status`).
+- **Router sync**: tunnel deployment over SSH to MikroTik and OPNsense, missing/extra route
+  detection, manual or automatic sync ([docs/SINCRONIZACION-ROUTERS.md](docs/SINCRONIZACION-ROUTERS.md)) (#10).
+
+### Fixed
+- Migrations run on a fresh install; missing AD column; connection stats without a 500 error.

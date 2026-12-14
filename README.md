@@ -4,6 +4,8 @@ Open-source WireGuard control plane with a web dashboard. Manage peers, branch n
 
 **Stack:** FastAPI · React · SQLite or PostgreSQL · Docker Compose
 
+**Version:** 2.1.0 ([CHANGELOG.md](CHANGELOG.md)) · **Desktop client:** [netloom2.0-client](https://github.com/jdolan-exalink/netloom2.0-client) · **Client API:** [docs/CLIENT_API.md](docs/CLIENT_API.md) · **Roadmap:** [docs/ROADMAP.md](docs/ROADMAP.md)
+
 ---
 
 ## Features
@@ -15,7 +17,11 @@ Open-source WireGuard control plane with a web dashboard. Manage peers, branch n
 - **QR codes** — scan from mobile to import peer config
 - **Auto-init** — server keypair and VPN subnet provisioned automatically on first run
 - **HTTPS support** — self-signed TLS certificates with auto-generation, configurable via API and environment variables
-- **Client sync API** — `/api/v1/client/*` endpoints for managed peer configuration and delta sync
+- **Client sync API** — `/api/v1/client/*` endpoints for managed peer configuration and delta sync ([docs/CLIENT_API.md](docs/CLIENT_API.md))
+- **Port/protocol access rules** — allow whole networks or only some TCP/UDP/ICMP ports and ranges
+- **Enrollment keys** — join servers and other unattended machines without a user (`nlek_…`, single-use or reusable)
+- **Device-generated keys** — clients and agents can keep their WireGuard private key; only the public key reaches the server, with key rotation
+- **Router sync** — deploy and sync tunnels over SSH on MikroTik and OPNsense ([docs/SINCRONIZACION-ROUTERS.md](docs/SINCRONIZACION-ROUTERS.md))
 - **Connection logging** — track peer connection events and status
 - **Firewall management** — enable/disable iptables-based firewall with policy enforcement
 - **User management** — multi-user support with role-based access control
@@ -75,11 +81,15 @@ Managed peers connect to a **dedicated API port**, separate from the admin dashb
 | HTTPS | 7772 | `https://<server>:7772/api/v1/client/` |
 | HTTP (legacy, off by default) | 7771 | `http://<server>:7771/api/v1/client/` |
 
-**Key endpoints:**
-- `POST /api/v1/client/login` — Authenticate and receive JWT tokens
+**Key endpoints** (full reference with request/response fields: [docs/CLIENT_API.md](docs/CLIENT_API.md)):
+- `POST /api/v1/client/login` — Authenticate (local or Active Directory) and receive JWT tokens
+- `POST /api/v1/client/refresh` — Renew the session without logging in again
+- `POST /api/v1/client/enroll` — Join a machine with an enrollment key
 - `GET /api/v1/client/config` — Get full WireGuard configuration
 - `GET /api/v1/client/config/delta` — Get incremental config changes
-- `POST /api/v1/client/status` — Report connection status
+- `POST /api/v1/client/status` — Heartbeat and applied revision
+- `GET /api/v1/client/settings` — Server version, minimum client version, STUN/relay ports
+- `/api/v1/client/mesh*` — Direct links between devices
 
 The client API has no web UI, no docs endpoints, and no admin routes — it's a clean API surface for managed peers only.
 
@@ -119,6 +129,8 @@ Key environment variables (see `.env` for the full list):
 | `NETLOOM_MIN_CLIENT_VERSION` | `2.0.0` | Clients below this version are asked to update |
 | `NETLOOM_CLIENT_API_HTTP_ENABLED` | `false` | Also serve the legacy HTTP client API |
 | `NETLOOM_CLIENT_API_PORT` | `7771` | Legacy client API port (HTTP), if enabled |
+| `NETLOOM_STUN_ENABLED` / `NETLOOM_STUN_PORT` | `true` / `3478` | STUN for NAT discovery (UDP, on the port and the port + 1) |
+| `NETLOOM_RELAY_ENABLED` / `NETLOOM_RELAY_PORT` | `true` / `7773` | WireGuard-over-TLS relay (TCP, needs TLS) |
 | `NETLOOM_WG_POST_UP` / `NETLOOM_WG_POST_DOWN` | _(empty)_ | wg-quick hooks for `wg0`, run as root. Host-only: the API refuses them since 2.0 and values stored by older versions are ignored (logged at startup) |
 
 ### TLS/HTTPS Settings
@@ -218,9 +230,11 @@ npm run dev      # proxies /api to localhost:7777
 ### Tests
 
 ```bash
-cd backend
-pytest
+cd backend && pytest
+cd frontend && npx tsc -b && npx vitest run && npx vite build
 ```
+
+CI (`.github/workflows/ci.yml`) runs the same on every PR, plus pytest on PostgreSQL and the Docker image build.
 
 ---
 
@@ -237,6 +251,9 @@ NetLoom/
 │   │   ├── middleware/    # CSRF protection, rate limiting
 │   │   └── utils/         # ip_utils, wg_keygen, qr, tls_cert_generator
 │   └── tests/
+├── agent/                 # Reference agent (Linux full, Windows/macOS hub only) and installers
+├── cli/                   # netloomctl
+├── docs/                  # Client API, agents, multi-network, multitenant, HA, backups, roadmap
 ├── frontend/
 │   └── src/
 │       ├── pages/         # Dashboard, Peers, Networks, Groups, Policies, System, Onboarding
@@ -312,7 +329,7 @@ Set `NETLOOM_ALERT_WEBHOOK_URL` to receive a JSON `POST` (`{"event": "opened"|"r
 
 ## Security Notes
 
-- Peer private keys are stored in the server DB. This enables config regeneration and QR codes but means DB access = key access. Restrict access to the `./data/` volume.
+- Peers created from the dashboard have their private keys stored in the server DB. This enables config regeneration and QR codes but means DB access = key access. Restrict access to the `./data/` volume. Clients and agents that send their own `public_key` (device-generated keys) keep the private key on the device only.
 - Dashboard is unauthenticated from a network perspective — restrict port 7777 to your LAN (firewall rule or `127.0.0.1:7777:7777` in docker-compose).
 - Change `NETLOOM_SECRET_KEY` before deploying. A short random string is fine: `openssl rand -hex 32`.
 - HTTPS with self-signed certificates is suitable for internal/LAN use. For public-facing deployments, use certificates from a trusted CA (Let's Encrypt, etc.).
