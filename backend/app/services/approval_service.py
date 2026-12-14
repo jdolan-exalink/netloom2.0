@@ -46,36 +46,68 @@ def mark_new_pending(db: Session, peer: Peer) -> None:
               details={"peer_name": peer.name, "reason": "new_device"}, org_id=peer.org_id)
 
 
-def _check_key(db: Session, peer: Peer, public_key: str) -> str:
+class KeyRequestPending(ValueError):
+    """A new device already waits for approval with another computer's key."""
+
+
+def _valid(public_key: str) -> str:
     from app.utils.wg_keygen import is_valid_public_key
 
-    public_key = public_key.strip()
+    public_key = (public_key or "").strip()
     if not is_valid_public_key(public_key):
         raise ValueError("Clave pública de WireGuard inválida")
-    clash = db.query(Peer.id).filter(
-        or_(Peer.public_key == public_key, Peer.pending_public_key == public_key), Peer.id != peer.id
-    ).first()
-    if clash:
+    return public_key
+
+
+def check_login_key(db: Session, public_key: str, own_peer_id: int | None) -> str:
+    """Before anything is created: the key is valid and no other device has it (as its key or
+    as a pending request). ``own_peer_id``: the caller's current device, if any."""
+    public_key = _valid(public_key)
+    q = db.query(Peer.id).filter(or_(Peer.public_key == public_key, Peer.pending_public_key == public_key))
+    if own_peer_id is not None:
+        q = q.filter(Peer.id != own_peer_id)
+    if q.first():
         raise ValueError("Esa clave pública ya la usa otro equipo")
     return public_key
+
+
+def bound(peer: Peer, device_key: str | None) -> bool:
+    """The session was opened with this device's approved, device-generated key."""
+    return (
+        bool(device_key)
+        and peer.key_source == "client"
+        and peer.public_key == device_key
+        and not is_new_pending(peer)
+    )
+
+
+def session_status(db: Session, peer: Peer, device_key: str | None) -> str:
+    """What a client session sees: with approval on, only the session holding the approved key
+    is "approved"; any other (another computer, a request under review) is "pending"."""
+    if not approval_required(db):
+        return status_for_client(peer)
+    return APPROVED if bound(peer, device_key) else PENDING
 
 
 def request_key(db: Session, peer: Peer, public_key: str) -> bool:
     """A login brought ``public_key``. Returns True if it now waits for approval.
 
-    Same key as now: nothing to do. A new device still pending: the key is adopted directly
-    (approving the device covers it). Otherwise the key waits in ``pending_public_key``.
-    Raises ValueError (invalid key, used by another device) like ``adopt_client_key``.
+    Same key as now: nothing to do (a request from another computer stays for the admin).
+    A new device still pending: the first key is adopted (approving the device covers it); a
+    different key later is refused with KeyRequestPending so the request under review is never
+    swapped. Otherwise the key waits in ``pending_public_key``. Raises ValueError (invalid key,
+    used by another device, the device's own server-generated public key).
     """
     from app.services.peer_service import adopt_client_key
 
-    public_key = _check_key(db, peer, public_key)
-    if peer.key_source == "client" and peer.public_key == public_key:
-        if peer.pending_public_key:  # back on the approved computer: drop the request
-            peer.pending_public_key = None
-            db.commit()
+    public_key = check_login_key(db, public_key, peer.id)
+    if peer.public_key == public_key:
+        if peer.key_source != "client":  # public, not proof of anything: never binds a session
+            raise ValueError("Esa clave pública no sirve para este equipo: generá una propia")
         return False
     if is_new_pending(peer):
+        if peer.key_source == "client":
+            raise KeyRequestPending("Ya hay una solicitud de alta pendiente desde otra computadora")
         adopt_client_key(db, peer, public_key)
         return False
     if peer.pending_public_key != public_key:
@@ -131,21 +163,25 @@ def approve(db: Session, peer: Peer, by_user_id: int) -> Peer:
     return peer
 
 
-def reject(db: Session, peer: Peer, by_user_id: int) -> Peer:
-    from datetime import datetime, timezone
-
+def reject(db: Session, peer: Peer, by_user_id: int) -> Peer | None:
+    """Drop the request. A new device is deleted (returns None); a new key is discarded."""
     if not is_new_pending(peer) and not peer.pending_public_key:
         raise ValueError("Este equipo no tiene nada pendiente de aprobación")
     details = {"peer_name": peer.name}
     if peer.pending_public_key:
         details["rejected_key"] = peer.pending_public_key
         peer.pending_public_key = None
-    if is_new_pending(peer):
-        peer.revoked_at = datetime.now(timezone.utc).replace(tzinfo=None)
-        peer.is_enabled = False
+    new_device = is_new_pending(peer)
+    if new_device:
         details["new_device"] = True
     audit_log(db, "device.rejected", user_id=by_user_id, target_type="peer", target_id=peer.id,
               details=details, org_id=peer.org_id)
+    if new_device:
+        # The request goes away with the device: its key is free again, so the next login from
+        # that computer files a new request instead of hitting "key already used".
+        from app.services.peer_service import revoke_peer
+        revoke_peer(db, peer)
+        return None
     db.commit()
     db.refresh(peer)
     return peer

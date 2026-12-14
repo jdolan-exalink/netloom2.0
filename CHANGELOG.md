@@ -15,8 +15,10 @@ Newest first.
   device, or a login from another computer with a new key, waits until an admin approves it in
   Devices (filter "To approve", Approve/Reject, alert `device_pending` with webhook). The old key
   keeps working meanwhile; key rotation never asks; enrollment keys are preapproved unless
-  unchecked. Client API: `approval_status` in login, enroll, refresh, `/config` and
-  `/config/version` ([docs/CLIENT_API.md](docs/CLIENT_API.md#device-approval-approval_status)).
+  unchecked. With approval on, clients must send their own `public_key` and the session is
+  bound to it: only the approved key's session gets routes or rotates the key. Client API:
+  `approval_status` in login, enroll, refresh, `/config` and `/config/version`; `rotate-key`
+  returns a new `access_token` ([docs/CLIENT_API.md](docs/CLIENT_API.md#device-approval-approval_status)).
   Migration `d51e2f3a4b5c`.
 - One product version: `GET /api/v1/client/settings` returns `server_version` and
   `min_client_version` (default `2.0.0` in `backend/app/version.py`, override with

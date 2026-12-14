@@ -108,9 +108,10 @@ export function DevicesPage() {
   });
   const reject = useMutation({
     mutationFn: (id: number) => peersApi.reject(id),
-    onSuccess: () => {
+    onSuccess: (res, id) => {
       setConfirm(null);
       refresh();
+      if ("deleted" in res.data && selectedId === id) setSelectedId(null); // a rejected new device is gone
     },
     onError: (err: unknown) => setActionError(errorText(err)),
   });

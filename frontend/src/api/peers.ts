@@ -36,8 +36,8 @@ export const peersApi = {
   /** Device approval: let a new device, or its new key, in. */
   approve: (id: number) => client.post<Peer>(`/peers/${id}/approve`),
 
-  /** Device approval: discard the new key, or revoke the new device. */
-  reject: (id: number) => client.post<Peer>(`/peers/${id}/reject`),
+  /** Device approval: discard the new key (returns the device), or delete the new device. */
+  reject: (id: number) => client.post<Peer | { deleted: true }>(`/peers/${id}/reject`),
 
   regenerateKeys: (id: number) => client.post<Peer>(`/peers/${id}/regenerate-keys`),
 

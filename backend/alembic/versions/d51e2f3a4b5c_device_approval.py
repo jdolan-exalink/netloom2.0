@@ -5,6 +5,7 @@
 * peers.approval_status ("approved" | "pending", existing devices: approved) and
   peers.pending_public_key (a new key waiting for approval; the old one keeps working).
 * enrollment_keys.preapproved (default on): machines joining with the key skip approval.
+* refresh_tokens.device_key (nullable): the public key a client session was opened with.
 SQLite: plain ADD COLUMN.
 
 Revision ID: d51e2f3a4b5c
@@ -26,9 +27,12 @@ def upgrade() -> None:
     op.add_column("peers", sa.Column("approval_status", sa.String(), nullable=False, server_default="approved"))
     op.add_column("peers", sa.Column("pending_public_key", sa.String(), nullable=True))
     op.add_column("enrollment_keys", sa.Column("preapproved", sa.Boolean(), nullable=False, server_default="1"))
+    op.add_column("refresh_tokens", sa.Column("device_key", sa.String(), nullable=True))
 
 
 def downgrade() -> None:
+    with op.batch_alter_table("refresh_tokens") as batch:
+        batch.drop_column("device_key")
     with op.batch_alter_table("enrollment_keys") as batch:
         batch.drop_column("preapproved")
     with op.batch_alter_table("peers") as batch:

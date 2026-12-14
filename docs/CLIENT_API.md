@@ -71,27 +71,35 @@ The event is logged as `login_blocked`. To avoid it:
 
 ### Device approval (`approval_status`)
 
-When the admin turns on **Require device approval** (Settings → Server), these wait for an
-admin to approve them in Devices:
+When the admin turns on **Require device approval** (Settings → Server):
 
-- the device created on a user's **first login**;
-- a `POST /login` whose `public_key` differs from the device's current key (another computer).
-  The old key keeps working until the admin decides;
-- a device joining with `POST /enroll` and a key that is **not preapproved** (keys are
-  preapproved by default).
-
-`POST /rotate-key` from a signed-in device never asks. Logging in again from the approved
-computer (same key) drops a pending key request.
+- `POST /login` and `POST /enroll` **must send `public_key`** (a key pair generated on the
+  device). Without it: `400`. Clients that only use server-generated keys cannot sign in while
+  approval is on.
+- The session (access and refresh tokens) is **bound to the key it was opened with**. Only a
+  session bound to the device's approved key gets routes and may call `POST /rotate-key`
+  (otherwise `403`). Any other session gets `approval_status: "pending"`,
+  `interface.allowed_ips: []` and no private key in `GET /config`.
+- These wait for an admin to approve them in Devices:
+  - the device created on a user's **first login** (or by an enrollment key that is not
+    preapproved; keys are preapproved by default);
+  - a login with a `public_key` different from the device's current key (another computer).
+    The old key keeps working in WireGuard for the computer that has it.
+- A new device that is still pending accepts no second computer: a login with another key gets
+  `409` until the admin decides. A key already used by another device: `400`, and nothing is
+  created.
+- `POST /rotate-key` from the approved session never asks. It returns a new `access_token`
+  bound to the new key; the session's refresh tokens follow the new key too.
 
 `POST /login`, `POST /enroll`, `POST /refresh`, `GET /config` and `GET /config/version` return
-`"approval_status": "approved" | "pending"`. Login still succeeds (`200`) while pending. What to
-do with `pending`:
+`"approval_status": "approved" | "pending"` for **this session**. Login still succeeds (`200`)
+while pending. What to do with `pending`:
 
 - show "Waiting for administrator approval" and do not bring the tunnel up with the new key;
-- a new device gets `interface.allowed_ips: []` in `GET /config` until approved;
-- keep polling `GET /config/version` (or listen for `config_changed` on the events socket):
-  approval bumps the revision and `approval_status` turns `approved`. A rejected new device is
-  revoked: the next login starts a new request.
+- keep polling `GET /config/version` (or listen for `config_changed` on the events socket);
+  after approval it turns `approved` for the session holding the approved key;
+- a rejected new device is deleted: the next login from that computer starts a new request.
+  A rejected new key is discarded.
 
 ## Quick example
 
@@ -148,7 +156,8 @@ All paths are relative to `/api/v1/client`.
 - AD logins: if "require membership" is on and the user matches no mapped AD group, `401 User not
   member of any mapped AD group`. A new AD user is created on first login, in the organization
   of its group mapping; its NetLoom groups are synced from AD on every login.
-- `public_key` (optional, max 64 chars): the device generated its own key pair and sends only
+- `public_key` (optional, max 64 chars; **required with device approval on**, see
+  [Device approval](#device-approval-approval_status)): the device generated its own key pair and sends only
   the public half. The server switches the peer to `key_source = "client"` and forgets the
   private key. Invalid key or a key already used by another device: `400`.
 - `os` and `device_fingerprint` are accepted but not used by this endpoint; the OS comes from the

@@ -238,7 +238,7 @@ def toggle_peer(
     return PeerResponse.from_orm_peer(peer, db=db)
 
 
-def _pending_action(peer_id: int, db: Session, user: User, org: OrgScope, action) -> PeerResponse:
+def _pending_action(peer_id: int, db: Session, user: User, org: OrgScope, action) -> PeerResponse | dict:
     from app.services import approval_service
 
     peer = peer_service.get_peer(db, peer_id, org)
@@ -251,6 +251,8 @@ def _pending_action(peer_id: int, db: Session, user: User, org: OrgScope, action
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    if peer is None:  # a rejected new device is deleted
+        return {"deleted": True}
     return PeerResponse.from_orm_peer(peer, db=db)
 
 
@@ -266,14 +268,15 @@ def approve_peer(
     return _pending_action(peer_id, db, user, org, approval_service.approve)
 
 
-@router.post("/{peer_id}/reject", response_model=PeerResponse)
+@router.post("/{peer_id}/reject", response_model=None)
 def reject_peer(
     peer_id: int,
     db: Session = Depends(get_db),
     user: User = Depends(require_admin),
     org: OrgScope = Depends(current_org),
 ):
-    """Drop the pending request: a new key is discarded, a new device is revoked."""
+    """Drop the pending request: a new key is discarded (returns the device), a new device is
+    deleted (returns ``{"deleted": true}``)."""
     from app.services import approval_service
     return _pending_action(peer_id, db, user, org, approval_service.reject)
 
