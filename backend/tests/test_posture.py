@@ -189,3 +189,102 @@ def test_audit_records_each_device_previous_state(client, db, cfg, device, appli
     row = db.query(AuditLog).filter(AuditLog.action == "device.posture_changed").order_by(AuditLog.id.desc()).first()
     details = json.loads(row.details) if isinstance(row.details, str) else row.details
     assert details["from"] == "ok" and details["to"] == "failing" and details["failures"] == ["firewall"]
+
+
+# --- Task 3: quarantine -----------------------------------------------------------------------
+
+UPDATES, PLANTA, OTRA = "192.168.50.0/24", "192.168.207.0/24", "192.168.60.0/24"
+
+
+@pytest.fixture
+def lab(db, cfg):
+    from app.models.network import Network
+    from app.models.organization import Organization
+    db.add(Organization(id=2, name="Otra", slug="otra"))
+    db.add_all([Network(name="Updates", subnet=UPDATES, remediation=True),
+                Network(name="Planta", subnet=PLANTA),
+                Network(name="Otra-updates", subnet=OTRA, remediation=True, org_id=2)])
+    cfg.posture_mode = "enforce"
+    cfg.posture_firewall = True
+    db.commit()
+    ana = Peer(name="ana", peer_type="roadwarrior", private_key="k", public_key="ka", assigned_ip="100.169.0.11/32",
+               posture_status="failing")
+    beto = Peer(name="beto", peer_type="roadwarrior", private_key="k", public_key="kb", assigned_ip="100.169.0.12/32",
+                posture_status="ok")
+    db.add_all([ana, beto])
+    db.commit()
+    return SimpleNamespace(cfg=cfg, ana=ana, beto=beto)
+
+
+def test_quarantine_limits_access_to_remediation(db, lab):
+    from app.services.policy_compiler import compile_access
+    lab.cfg.firewall_enabled = True
+    db.commit()
+    access = compile_access(db, lab.ana.id)
+    assert access.full == {UPDATES} and not access.port_allow
+    lab.cfg.posture_mode = "warn"
+    db.commit()
+    assert compile_access(db, lab.ana.id).full != {UPDATES}  # warn only marks
+
+
+def test_quarantine_rules_with_firewall_off(db, lab):
+    from app.config import settings
+    from app.services.iptables_service import build_rules
+    lab.cfg.firewall_enabled = False
+    db.commit()
+    payload, permissions = build_rules(db, "eth0", "203.0.113.1")
+    lines = payload.splitlines()
+    iface = settings.wg_interface
+    chain = [l for l in lines if "-s 100.169.0.11/32" in l and l.startswith("-A ") and "POSTROUTING" not in l]
+    assert any(f"-d {UPDATES} -j ACCEPT" in l for l in chain), chain
+    drop = next(i for i, l in enumerate(lines) if "-s 100.169.0.11/32 -j DROP" in l)
+    general = next(i for i, l in enumerate(lines) if l.endswith(f"-i {iface} -j ACCEPT"))
+    assert drop < general
+    assert not any("-s 100.169.0.12/32" in l and "FORWARD" in l for l in lines)  # beto: nothing special
+    assert permissions == {"100.169.0.11/32": {UPDATES}}
+
+
+def test_remediation_networks_are_per_organization(db, lab):
+    from app.services.policy_compiler import compile_access
+    assert OTRA not in compile_access(db, lab.ana.id).full
+    assert posture_service.remediation_cidrs(db, 2) == {OTRA}
+
+
+def test_quarantined_device_has_no_mesh_links(db, lab):
+    from app.services import mesh_service
+    from app.services.wg_service import PeerStatus
+    lab.cfg.mesh_enabled = True
+    db.commit()
+    now = datetime(2026, 12, 14, 12, 0, 0)
+    from datetime import timezone
+    now = now.replace(tzinfo=timezone.utc)
+    for p, port in ((lab.ana, 51821), (lab.beto, 51822)):
+        mesh_service.report_candidates(db, p, listen_port=port, local_endpoints=[f"192.168.1.{p.id}:{port}"], now=now)
+    statuses = {k: PeerStatus(public_key=k, endpoint=f"203.0.113.{i}:4000{i}", last_handshake=1, rx_bytes=0,
+                              tx_bytes=0, is_online=True) for i, k in enumerate(("ka", "kb"), 1)}
+    assert mesh_service.peers_for(db, lab.ana, statuses, now=now) == []
+    assert mesh_service.peers_for(db, lab.beto, statuses, now=now) == []
+    lab.ana.posture_status = "ok"
+    db.commit()
+    assert [p.name for p in mesh_service.peers_for(db, lab.beto, statuses, now=now)] == ["ana"]
+
+
+def test_config_reports_posture_and_routes(client, db, lab, ana):
+    from app.models.network import Network  # noqa: F401
+    r = client.post("/api/v1/client/login", json={"username": "ana", "password": "secreta123"})
+    assert r.status_code == 200, r.text
+    headers = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    peer = db.get(Peer, r.json()["device_id"])
+    peer.tunnel_mode = "full"
+    peer.posture_status, peer.posture_failures = "failing", json.dumps(
+        [{"check": "firewall", "message": "El firewall del sistema está apagado"}])
+    db.commit()
+    body = client.get("/api/v1/client/config", headers=headers).json()
+    assert UPDATES in body["interface"]["allowed_ips"] and PLANTA not in body["interface"]["allowed_ips"]
+    assert "0.0.0.0/0" not in body["interface"]["allowed_ips"]  # in quarantine internet goes direct, to fix itself
+    assert body["posture"] == {"status": "failing", "quarantined": True,
+                               "failures": [{"check": "firewall", "message": "El firewall del sistema está apagado"}]}
+    peer.posture_status = "ok"
+    db.commit()
+    body = client.get("/api/v1/client/config", headers=headers).json()
+    assert body["interface"]["allowed_ips"] == ["0.0.0.0/0", "::/0"] and body["posture"]["quarantined"] is False

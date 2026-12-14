@@ -147,6 +147,20 @@ def build_rules(db, outbound_iface, server_ip):
         for iface in all_ifaces:
             forward.append(f"-A {FORWARD_CHAIN} -i {iface} -j DROP")
     else:
+        # Device posture quarantine holds with the firewall off too: those devices reach only
+        # the remediation networks, everyone else keeps the blanket ACCEPT.
+        from app.services import posture_service
+        for peer in peers:
+            if not posture_service.quarantined(cfg, peer):
+                continue
+            remediation = sorted(posture_service.remediation_cidrs(db, peer.org_id))
+            iface = ifaces.get(peer.overlay_id, settings.wg_interface)
+            for src in _sources(peer):
+                src = str(ipaddress.ip_network(src, strict=False))
+                permissions[src] = set(remediation)
+                for dst in remediation:
+                    forward.append(f"-A {FORWARD_CHAIN} -i {iface} -s {src} -d {dst} -j ACCEPT")
+                forward.append(f"-A {FORWARD_CHAIN} -i {iface} -s {src} -j DROP")
         for iface in all_ifaces:
             forward.append(f"-A {FORWARD_CHAIN} -i {iface} -j ACCEPT")
     nat = []

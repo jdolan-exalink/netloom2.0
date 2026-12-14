@@ -165,3 +165,18 @@ def sweep(db, now: datetime | None = None) -> list[int]:
         Peer.posture_reported_at.isnot(None), Peer.posture_reported_at < now - STALE_AFTER,
     ).all()
     return refresh(db, stale, now) if stale else []
+
+
+def remediation_cidrs(db, org_id) -> set[str]:
+    """Networks of the organization that devices in quarantine may still reach."""
+    from app.models.network import Network
+
+    return {n.subnet for n in db.query(Network).filter(Network.remediation == True,  # noqa: E712
+                                                       Network.org_id == org_id).all()}
+
+
+def failures_of(peer) -> list[dict]:
+    try:
+        return json.loads(peer.posture_failures or "[]")
+    except ValueError:
+        return []

@@ -678,8 +678,15 @@ def get_full_config(
     from app.services.overlay_service import server_view
     server_cfg = server_view(db, peer, server_cfg)
 
+    from app.services import posture_service
+    # The real settings, not the overlay view built above.
+    posture = {"status": peer.posture_status,
+               "quarantined": posture_service.quarantined(db.query(ServerConfig).first(), peer),
+               "failures": posture_service.failures_of(peer)}
+
     return FullConfigResponse(
         approval_status=approval_status,
+        posture=posture,
         revision=revision,
         server=WireGuardServerConfig(
             public_key=server_cfg.public_key,

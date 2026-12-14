@@ -63,6 +63,8 @@ class FullConfigResponse(BaseModel):
     peer: WireGuardPeerConfig
     metadata: dict = {}
     approval_status: str = "approved"
+    # Device posture: {"status": ok|failing|unknown|None, "quarantined": bool, "failures": [...]}
+    posture: dict | None = None
 
 
 # ── Delta Sync ────────────────────────────────────────────────
