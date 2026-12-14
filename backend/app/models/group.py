@@ -22,6 +22,10 @@ class ADGroupMapping(Base):
     ad_group_dn: Mapped[str] = mapped_column(String, nullable=False)
     ad_group_name: Mapped[str] = mapped_column(String, nullable=False)
     netloom_group_id: Mapped[int] = mapped_column(Integer, ForeignKey("peer_groups.id", ondelete="CASCADE"), nullable=False)
+    # Organization people matched by this mapping are provisioned in (None: Default). The
+    # NetLoom group must belong to it. Several matches: the lowest mapping id with an org wins.
+    org_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("organizations.id", ondelete="SET NULL"),
+                                               nullable=True)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     priority: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())

@@ -25,19 +25,26 @@ Los datos de PostgreSQL quedan en `./data/postgres`.
 
 ## Migrar los datos desde SQLite
 
-`scripts/sqlite_to_postgres.py` copia todas las tablas de los modelos en orden de dependencias, en una sola transacción, y después mueve las secuencias de ids para que los registros nuevos sigan numerando bien. **Se niega a correr si la base destino ya tiene datos** (la única excepción es el grupo «All» que crean las propias migraciones).
+`scripts/sqlite_to_postgres.py` copia una instalación SQLite a una base PostgreSQL **vacía**. **No necesita superusuario**: alcanza con un usuario dueño de la base (o con `CREATE` sobre ella). Pasos que hace:
+
+1. Toma una copia consistente del `netloom.db` en un directorio temporal y, si es de una versión anterior, la migra a la versión actual (el archivo original no se modifica). Si la copia tiene filas que apuntan a filas inexistentes (`PRAGMA foreign_key_check`) lo informa y no sigue.
+2. Si PostgreSQL no tiene esquema, lo crea con `alembic upgrade head` (las mismas migraciones que una instalación nueva: mismas claves foráneas, restricciones únicas e índices).
+3. Construye un esquema de referencia con las migraciones en un *schema* temporal de la misma base y lo compara con el de destino (tablas, columnas, PK, FK, únicos, índices). **Cualquier diferencia es un error** y no copia nada.
+4. Copia las tablas en orden de dependencias, en una sola transacción. Las claves foráneas cíclicas (redes ↔ peers, …) se resuelven sin desactivar triggers: esas columnas (todas admiten NULL) se insertan vacías y se completan con `UPDATE` cuando ya existen todas las filas.
+5. Mueve las secuencias de ids, compara la cantidad de filas de cada tabla con el origen y vuelve a comparar el esquema.
+
+**Se niega a correr si la base destino ya tiene datos** (salvo el grupo «All» y la organización Default que crean las propias migraciones).
 
 1. Hacé un respaldo de la instalación actual (Sistema › Respaldo, o `scripts/backup.sh`).
 2. Detené NetLoom para que SQLite no cambie durante la copia: `docker compose stop netloom`.
-3. Levantá PostgreSQL y creá el esquema con la **misma versión** de NetLoom:
+3. Levantá PostgreSQL: `docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d postgres`. Con un PostgreSQL propio o gestionado, creá un usuario común y una base suya:
 
-   ```bash
-   docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d postgres
-   docker compose -f docker-compose.yml -f docker-compose.postgres.yml run --rm --no-deps \
-     --entrypoint python netloom -m alembic upgrade head
+   ```sql
+   CREATE ROLE netloom LOGIN PASSWORD '...';
+   CREATE DATABASE netloom OWNER netloom;
    ```
 
-4. Copiá los datos (el script está en el repo; se monta en el contenedor):
+4. Copiá los datos con la **misma versión** de NetLoom que vas a usar (el script está en el repo; se monta en el contenedor):
 
    ```bash
    docker compose -f docker-compose.yml -f docker-compose.postgres.yml run --rm --no-deps \
@@ -46,7 +53,7 @@ Los datos de PostgreSQL quedan en `./data/postgres`.
      "postgresql+psycopg://netloom:$NETLOOM_PG_PASSWORD@127.0.0.1:5432/netloom"
    ```
 
-   Si las dos bases no están en la misma revisión de Alembic, el script lo dice y no copia nada. El usuario de PostgreSQL tiene que ser superusuario durante la copia (el `POSTGRES_USER` de la imagen oficial lo es): hay claves foráneas cíclicas (redes ↔ peers) que se validan recién con todos los datos cargados.
+   Termina con `Done: N rows in M tables, row counts verified, no schema drift`. Si la base destino ya tenía un esquema creado de otra forma (p. ej. una versión vieja del script o `create_all`), lo informa como *schema drift*: borrá la base y volvé a crearla vacía. `--skip-schema-check` omite la comparación (sólo si el usuario no puede crear un *schema* temporal).
 
 5. Arrancá todo con el override: `docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d`.
 
@@ -54,7 +61,7 @@ El archivo `netloom.db` queda intacto: para volver atrás alcanza con quitar `NE
 
 ## Respaldos con PostgreSQL
 
-Los respaldos del panel (Sistema › Respaldo) son copias del archivo SQLite, así que **con PostgreSQL no están disponibles**: la pantalla lo indica, la API responde `409` y la alerta «copia de seguridad vieja» y el ítem de la lista de inicio dejan de exigirlos. Usá las herramientas de PostgreSQL:
+Los respaldos del panel (Sistema › Respaldo) y las copias automáticas diarias son copias del archivo SQLite, así que **con PostgreSQL no están disponibles**: la pantalla lo indica, la API responde `409` y las alertas de copias y el ítem de la lista de inicio dejan de exigirlos. Usá las herramientas de PostgreSQL (ejemplos de cron y de contenedor *sidecar* en [BACKUPS.md](BACKUPS.md#postgresql)):
 
 ```bash
 # respaldo (formato custom, comprimido)
@@ -84,7 +91,13 @@ Lo que habilita PostgreSQL es tener **dos hubs NetLoom que comparten la misma ba
 
 NetLoom tiene bucles que **cambian el sistema por su cuenta**: reparar rutas (`watch_routes`), sincronizar routers por SSH (`watch_routers`) y evaluar alertas (`watch_alerts`). Si corrieran en los dos nodos, el pasivo tocaría WireGuard/iptables o empujaría cambios a los routers al mismo tiempo que el activo.
 
-Por eso, con PostgreSQL esos bucles sólo corren en el nodo **líder**: el que tiene el *advisory lock* de PostgreSQL (`pg_try_advisory_lock`) en una conexión dedicada (`app/leader.py`). El otro nodo lo intenta en cada vuelta y queda pasivo. Si el líder se cae, PostgreSQL cierra su sesión, libera el lock y el otro nodo lo toma en su próxima vuelta (15–60 s). En el log aparece `Leader election: this node is now ACTIVE (leader)` / `PASSIVE`. Con SQLite siempre hay un solo nodo, que es siempre el líder.
+Por eso, con PostgreSQL esos bucles sólo corren en el nodo **líder**: el que tiene el *advisory lock* de PostgreSQL (`pg_try_advisory_lock`) en una conexión dedicada (`app/leader.py`). El otro nodo lo intenta en cada vuelta y queda pasivo. Cada nodo revisa el lock cada `NETLOOM_LEADER_CHECK_INTERVAL` segundos (15 por defecto). Si el líder se cae, PostgreSQL cierra su sesión, libera el lock y el otro nodo lo toma en su próxima revisión. En el log aparece `Leader election: this node is now ACTIVE (leader)` / `PASSIVE`, y `GET /api/system/health` (sin autenticación) incluye `"leader": true|false`, útil para el *health check* de keepalived o de un balanceador. Con SQLite siempre hay un solo nodo, que es siempre el líder.
+
+Las migraciones (`alembic upgrade head`, que corre el entrypoint) toman un *advisory lock* de transacción en PostgreSQL: si los dos nodos arrancan a la vez, uno espera al otro y encuentra el esquema ya actualizado.
+
+### Prueba de humo de dos nodos
+
+`scripts/ha_smoke.sh` levanta `docker-compose.ha-test.yml` (PostgreSQL + dos nodos NetLoom sin red de host ni WireGuard), comprueba que exactamente uno es líder, que una sesión iniciada en un nodo sirve en el otro, mata al líder, mide cuánto tarda el otro en tomar el lock (límite `HA_TAKEOVER_TIMEOUT`, 30 s) y que el nodo reiniciado vuelve como pasivo. Siempre borra contenedores, red y volúmenes al terminar (`HA_KEEP=1` para dejarlos). En GitHub Actions se puede correr a mano (workflow «HA smoke test»).
 
 Tené en cuenta:
 

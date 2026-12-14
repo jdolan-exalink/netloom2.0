@@ -21,15 +21,15 @@ show up for superadmins, and the first two only when there is more than one orga
 
 | Table | Scope | Notes |
 |---|---|---|
-| `users` | `org_id` | Usernames and emails stay **globally unique**, because login doesn't ask for an organization. Users don't move between organizations. |
-| `peers` | `org_id` | Taken from the owner, the creating admin's organization, or the enrollment key. Cannot change. |
+| `users` | `org_id` | Usernames and emails stay **globally unique**, because login doesn't ask for an organization. Superadmins can move them (see *Moving between organizations*). |
+| `peers` | `org_id` | Taken from the owner, the creating admin's organization, or the enrollment key. Superadmins can move them. |
 | `networks` (LANs) | `org_id` | **Subnets stay globally unique and non-overlapping**, because the hub has a single routing table. A conflict never names another organization's network. `name` stays globally unique (it is a SQLite table-rebuild risk); `is_default` is per organization. |
 | `peer_groups` | `org_id` | **Name unique per organization** (`uq_peer_groups_org_name`). Every organization gets its own `All` group when it is created. |
 | `policies` | `org_id` | Always the source group's organization. Destination group and resource must be in the same organization. |
 | `ip_groups` (resources) | `org_id` | Taken from their network. Names stay globally unique (to avoid a table rebuild). |
 | `ip_group_entries` | through parent | |
 | `peer_group_members`, `user_groups`, `group_network_access`, `user_network_access`, `peer_network_access`, `peer_overrides` | through parents | Routers check that both ends belong to the same organization. The policy compiler ignores any cross-organization row anyway (defense in depth). |
-| `enrollment_keys` | `org_id` | Machines enrolled with a key, and their peers, join the key's organization. |
+| `enrollment_keys` | `org_id`, `overlay_id` | Machines enrolled with a key, and their peers, join the key's organization and, when set, the key's VPN network (overlay). |
 | `devices` | `org_id` | Taken from the owner. |
 | `router_targets` | `org_id` | Taken from the peer. |
 | `overlays` (F12) | `org_id` | Created by superadmins for an organization (active one or `org_id` in the body). Organization admins can see theirs. Peers can only join overlays of their own organization, or the shared `wg0`. |
@@ -38,7 +38,8 @@ show up for superadmins, and the first two only when there is more than one orga
 | `alerts` | `org_id` | Device alerts belong to the device's organization. System alerts (wg down, TLS, disk, backup, apply errors) go to Default and only superadmins see them. |
 | `audit_log` | `org_id` | Target's organization, else the actor's, else Default. |
 | `connection_logs` | `org_id` | Device's organization. System events (no peer) are visible to superadmins only. |
-| `ad_group_mappings` | global | AD/LDAP and OIDC are global settings; accounts they create land in Default. |
+| `ad_group_mappings` | global, optional `org_id` | AD/LDAP is a global setting; each mapping may name the organization its people are provisioned in (see *Sign-ins from AD and SSO*). |
+| `organizations.email_domains` | per organization | SSO accounts created for a verified email of these domains land in that organization. |
 | `server_config`, `refresh_tokens`, `config_revisions` | global / through parent | |
 
 ## Roles
@@ -88,6 +89,68 @@ Otherwise its remaining configuration (groups, LANs, resources, policies, keys, 
 
 `GET /api/auth/me` includes `org_id`, `org_name` and `is_superadmin`.
 
+## Sign-ins from AD and SSO
+
+AD/LDAP and OpenID Connect stay global settings (superadmins), but the accounts they create
+land in an organization:
+
+* **AD/LDAP** (`ad_group_mappings.org_id`, nullable). On a sign-in (dashboard or client app) the
+  person's AD groups are matched against the enabled mappings (by DN, else by group name).
+  A **new** account is created in the organization of the matching mapping; when several
+  matching mappings name an organization, **the one with the lowest mapping id wins**
+  (the oldest mapping; deterministic, independent of priority or AD group order).
+  No matching mapping names one → Default, exactly as before.
+  A mapping's NetLoom group must belong to the mapping's organization (Default when it has
+  none); the API answers 422 otherwise.
+  **Existing** accounts keep their organization; the client-app group sync only grants the
+  mapped groups of the account's own organization (memberships elsewhere would never apply).
+  Use *Move to organization* to relocate an existing person.
+* **OIDC** (`organizations.email_domains`). Comma separated, normalized to lowercase (a leading
+  `@` and duplicates are dropped), validated as DNS names (max 50), and **unique across
+  organizations** (409 on a clash). Matching is exact on the email's domain (no subdomains).
+  Existing accounts are matched as before (by subject, else by verified email) and keep their
+  organization. When nobody matches and the IdP says `email_verified: true` (strictly; a
+  missing claim does not count) and an organization owns the email's domain, SSO creates a
+  **read-only (`viewer`) dashboard account** in that organization (`auth_source = "oidc"`,
+  never superadmin, no local password; audit `auth.sso_provisioned`). An administrator of the
+  organization promotes it if needed. Without a matching domain the sign-in is refused, as before.
+  Configuring domains therefore lets anyone with a verified address of that domain read that
+  organization's dashboard: only add domains your IdP really owns.
+
+## Enrollment keys and VPN networks
+
+`enrollment_keys.overlay_id` (nullable; NULL = the default network, `wg0`). On creation the
+overlay must belong to the key's organization and be enabled (422 otherwise). On every use it is
+checked again: a disabled overlay or one of another organization refuses the enrollment (the use
+is not spent). Machines enrolled with the key get their tunnel IP from the overlay subnet and its
+server key/port. Deleting an overlay **revokes** the keys that pointed to it (so PostgreSQL's
+`ON DELETE SET NULL` can never silently turn them into `wg0` keys). Client-app sign-ins
+(username/password, AD) still auto-provision their device in `wg0`.
+
+## Moving between organizations
+
+Superadmins with the `admin` role only (`403` otherwise), audit-logged (`user.move_org`,
+`peer.move_org`, in the target organization), followed by the usual WireGuard/firewall apply:
+
+* `POST /api/v1/users/{id}/move-org {org_id}` moves the person and **every device they own**,
+  their device records and API tokens. Group memberships and direct LAN grants of the old
+  organization are deleted; the person gets the new organization's `All` group.
+* `POST /api/peers/{id}/move-org {org_id}` moves one device. Its group memberships (the only
+  way policies reference a device), direct LAN grants/overrides and LAN association of the old
+  organization are deleted; an unowned device joins the new organization's `All` group. A device
+  owned by a person answers 409 (move the person); a machine identity created by an enrollment
+  key moves along with its only device. Router-sync targets follow the device.
+* **Overlays: refused, not re-addressed.** A device in an extra VPN network the target
+  organization cannot use (overlays are per organization) answers **409** with the device and
+  network names. Switching it to `wg0` first (`PATCH /api/peers/{id}` `overlay_id: null`) is an
+  explicit, visible step, because re-addressing breaks manually installed configs. A person's
+  move is all-or-nothing: if any of their devices is refused, nothing moves.
+* Also refused (409): the hub itself, the internet exit gateway, sites that publish LANs (their
+  LANs, resources and policies belong to the old organization), the same organization, and the
+  **last active superadmin of Default** (keeps a superadmin anchored in the organization that
+  can't be deleted). A moved superadmin stays superadmin. Unknown organization: 404.
+* History (audit log, connection logs, alerts) stays in the old organization.
+
 ## Network isolation
 
 `wg0` and overlays are shared infrastructure. Isolation between tenants at the network level
@@ -116,6 +179,12 @@ works like this:
 
 ## Migration
 
+Revision `a21b0c1d2e3f` (down revision `f14a0b1c2d3e`) adds three nullable columns with no
+default, so every existing row keeps today's behavior: `ad_group_mappings.org_id`
+(FK organizations, `ON DELETE SET NULL`), `organizations.email_domains` and
+`enrollment_keys.overlay_id` (FK overlays, `ON DELETE SET NULL`). SQLite: plain `ADD COLUMN`
+(no table rebuild); PostgreSQL: `add_column` + named FKs. Downgrade drops them.
+
 Revision `f14a0b1c2d3e` (down revision `c7d8e9f0a1b2`). PostgreSQL and SQLite safe:
 
 - SQLite: `ALTER TABLE … ADD COLUMN org_id INTEGER NOT NULL DEFAULT 1 REFERENCES organizations (id)`
@@ -133,7 +202,7 @@ Revision `f14a0b1c2d3e` (down revision `c7d8e9f0a1b2`). PostgreSQL and SQLite sa
 
 - Usernames/emails, network names/subnets, resource names, overlay names and DNS record names
   are unique across the whole installation.
-- AD/LDAP and OIDC sign-ins create or link accounts in Default.
+- AD/LDAP sign-ins never move an existing account; SSO only creates read-only accounts.
 - Internal DNS on `wg0` only serves Default; other organizations get names through their own overlays.
-- Users and devices cannot be moved to another organization.
+- Devices in an overlay, sites with LANs and the exit gateway must be prepared before a move.
 - With the firewall off, peers of different organizations on `wg0` are not isolated.

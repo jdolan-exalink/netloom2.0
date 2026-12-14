@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from contextlib import contextmanager
 
 from sqlalchemy import text
 from sqlalchemy.engine import Connection, Engine
@@ -32,6 +33,11 @@ class LeaderElection:
     @property
     def enabled(self) -> bool:
         return self.engine.dialect.name == "postgresql"
+
+    @property
+    def current(self) -> bool:
+        """The outcome of the last check, without touching the database (for /health)."""
+        return True if not self.enabled else self._leader
 
     def is_leader(self) -> bool:
         """True if this node should run the background loops. Never raises."""
@@ -77,3 +83,25 @@ class LeaderElection:
                     pass
             self._drop_connection()
             self._leader = False
+
+
+# Serializes first-start seeding (admin user, server keypair, VPN server peer) across nodes.
+BOOTSTRAP_LOCK_KEY = 0x4E4C424F4F54  # "NLBOOT"
+
+
+@contextmanager
+def bootstrap_lock(engine: Engine):
+    """Two nodes starting at once on an empty PostgreSQL database must not both create the
+    admin user or, worse, two server keypairs: hold a session advisory lock while seeding.
+    No-op on SQLite (single node)."""
+    if engine.dialect.name != "postgresql":
+        yield
+        return
+    with engine.connect() as conn:
+        conn.execute(text("SELECT pg_advisory_lock(:k)"), {"k": BOOTSTRAP_LOCK_KEY})
+        conn.commit()
+        try:
+            yield
+        finally:
+            conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": BOOTSTRAP_LOCK_KEY})
+            conn.commit()

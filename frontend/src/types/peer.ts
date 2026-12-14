@@ -6,6 +6,8 @@ export type SyncStatus = "green" | "yellow" | "red";
 export interface Peer {
   id: number;
   name: string;
+  /** Multitenant servers: the device's organization. */
+  org_id?: number;
   description: string | null;
   peer_type: PeerType;
   device_type: DeviceType | null;

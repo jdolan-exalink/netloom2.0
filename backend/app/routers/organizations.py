@@ -57,6 +57,21 @@ def _check_unique(db: Session, name: str | None, slug: str | None, exclude: int 
                                 detail=f"Ya existe una organización con ese {'nombre' if field == 'name' else 'identificador'}")
 
 
+def _domains(db: Session, value: str | None, org_id: int | None) -> str | None:
+    """Normalized comma separated list (None when empty); 422 invalid, 409 owned by another org."""
+    from app.services import identity
+
+    try:
+        domains = identity.parse_domains(value)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    try:
+        identity.check_domains_free(db, domains, org_id)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+    return ",".join(domains) or None
+
+
 def _ip(request: Request) -> str | None:
     return request.client.host if request.client else None
 
@@ -83,7 +98,8 @@ def create_organization(body: OrganizationCreate, request: Request, db: Session 
         raise HTTPException(status_code=422, detail="El nombre es obligatorio")
     slug = body.slug or _slugify(name)
     _check_unique(db, name, slug)
-    org = Organization(name=name, slug=slug, description=body.description)
+    domains = _domains(db, body.email_domains, None)
+    org = Organization(name=name, slug=slug, description=body.description, email_domains=domains)
     db.add(org)
     db.flush()
     # Every organization starts with its own "All" group (default grant of its people/devices).
@@ -105,6 +121,8 @@ def update_organization(org_id: int, body: OrganizationUpdate, request: Request,
         if not changes["name"]:
             raise HTTPException(status_code=422, detail="El nombre es obligatorio")
     _check_unique(db, changes.get("name"), changes.get("slug"), exclude=org.id)
+    if "email_domains" in changes:
+        changes["email_domains"] = _domains(db, changes["email_domains"], org.id)
     for field, value in changes.items():
         if field in ("name", "slug") and value is None:
             continue

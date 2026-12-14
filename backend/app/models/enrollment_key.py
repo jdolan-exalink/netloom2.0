@@ -29,6 +29,9 @@ class EnrollmentKey(Base):
     group_ids: Mapped[str] = mapped_column(Text, nullable=False, default="[]")  # JSON list of peer_groups.id
     tunnel_mode: Mapped[str] = mapped_column(String, nullable=False, default="split")
     device_type: Mapped[str] = mapped_column(String, nullable=False, default="server")
+    # VPN network the machines join (None: the default network, wg0). Same organization, enabled.
+    overlay_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("overlays.id", ondelete="SET NULL"),
+                                                   nullable=True)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

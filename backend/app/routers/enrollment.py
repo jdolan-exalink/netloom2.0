@@ -48,7 +48,7 @@ def install_info(db: Session = Depends(get_db), _: User = Depends(require_admin)
 @router.get("", response_model=list[EnrollmentKeyResponse])
 def list_keys(db: Session = Depends(get_db), _: User = Depends(require_admin), org: OrgScope = Depends(current_org)):
     keys = scoped(db.query(EnrollmentKey), EnrollmentKey, org).order_by(EnrollmentKey.created_at.desc(), EnrollmentKey.id.desc()).all()
-    return [enrollment_service.to_dict(k) for k in keys]
+    return [enrollment_service.to_dict(k, db) for k in keys]
 
 
 @router.post("", response_model=EnrollmentKeyCreated, status_code=status.HTTP_201_CREATED)
@@ -59,8 +59,9 @@ def create_key(body: EnrollmentKeyCreate, db: Session = Depends(get_db), admin: 
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
     audit_log(db, "enrollment_key.create", user_id=admin.id, target_type="enrollment_key", target_id=key.id,
-              details={"name": key.name, "reusable": key.reusable, "max_uses": key.max_uses})
-    return {**enrollment_service.to_dict(key), "key": raw}
+              details={"name": key.name, "reusable": key.reusable, "max_uses": key.max_uses,
+                       "overlay_id": key.overlay_id})
+    return {**enrollment_service.to_dict(key, db), "key": raw}
 
 
 @router.delete("/{key_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -74,6 +74,14 @@ class Settings(BaseSettings):
     alert_webhook_url: str = ""
     alert_interval: int = 60  # seconds between alert evaluations
 
+    # Automatic daily backups (SQLite only; on PostgreSQL use pg_dump, see docs/BACKUPS.md)
+    backup_enabled: bool = True
+    backup_schedule_hour: int = Field(default=3, ge=0, le=23)  # local time of the container (TZ)
+    backup_keep: int = Field(default=14, ge=1)  # automatic backups kept; manual ones are never rotated
+
+    # HA: seconds between leader-election checks (PostgreSQL active/passive)
+    leader_check_interval: int = Field(default=15, ge=1)
+
     # CORS
     cors_origins: list[str] = ["http://localhost:5173"]
 

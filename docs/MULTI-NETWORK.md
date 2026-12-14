@@ -133,8 +133,9 @@ get a permanent `wg_down` alert. Disabled or deleted networks are not watched.
 * **Exit node** (internet through a site) only serves the default network: a device of an
   extra network cannot be chosen as exit gateway (409), is never used as one even if the setting
   points at it, and full-tunnel devices of an extra network leave through the hub's own NAT.
-* **Enrollment keys** and client-app auto-provisioning create devices in the default network;
-  move them afterwards if needed.
+* **Client-app auto-provisioning** (username/password or AD sign-in) creates devices in the
+  default network; move them afterwards if needed. Enrollment keys can name a network
+  (`overlay_id`, see `docs/MULTITENANT.md`).
 * Devices of `wg0` and of an extra network share the same DNS domain; a name is only resolvable
   on the listener of the network it belongs to.
 * The dashboard / metrics add per-network peer counts (`netloom_overlay_peers`) only when

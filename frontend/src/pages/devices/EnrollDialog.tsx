@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, KeyRound } from "lucide-react";
 import { useState } from "react";
+import type { UseFormRegisterReturn } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { enrollmentApi, installCommand, type AgentPlatform, type EnrollmentKey, type InstallInfo } from "@/api/enrollment";
 import { groupsApi } from "@/api/networks";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { OverlaySelect } from "@/pages/overlays/OverlaySelect";
 import { errorText } from "@/pages/sync/errors";
 
 const EXPIRY = [1, 24, 24 * 7, 24 * 30, null] as const;
@@ -121,6 +123,14 @@ export function EnrollDialog({ open, onClose }: { open: boolean; onClose: () => 
   const [maxUses, setMaxUses] = useState<string>("");
   const [expiry, setExpiry] = useState<number | null>(24);
   const [groupIds, setGroupIds] = useState<number[]>([]);
+  const [overlayId, setOverlayId] = useState<number | null>(null);
+  // OverlaySelect speaks react-hook-form; this form keeps plain state (the select remounts with the form).
+  const overlayField: UseFormRegisterReturn = {
+    name: "overlay_id",
+    onChange: async (e: { target: { value: string } }) => setOverlayId(e.target.value ? Number(e.target.value) : null),
+    onBlur: async () => undefined,
+    ref: () => undefined,
+  };
   const [created, setCreated] = useState<{ key: string; name: string } | null>(null);
   const [toRevoke, setToRevoke] = useState<EnrollmentKey | null>(null);
 
@@ -138,6 +148,7 @@ export function EnrollDialog({ open, onClose }: { open: boolean; onClose: () => 
           expires_in_hours: expiry,
           group_ids: groupIds,
           tunnel_mode: "split",
+          overlay_id: overlayId,
         })
         .then((r) => r.data),
     onSuccess: (k) => {
@@ -160,6 +171,7 @@ export function EnrollDialog({ open, onClose }: { open: boolean; onClose: () => 
     setMaxUses("");
     setExpiry(24);
     setGroupIds([]);
+    setOverlayId(null);
     create.reset();
   };
   const close = () => {
@@ -263,6 +275,8 @@ export function EnrollDialog({ open, onClose }: { open: boolean; onClose: () => 
               </div>
             </fieldset>
 
+            <OverlaySelect field={overlayField} id="enroll-overlay" />
+
             {create.isError && <p role="alert" className="text-sm text-danger">{errorText(create.error)}</p>}
 
             <div className="flex justify-end gap-2">
@@ -289,6 +303,7 @@ export function EnrollDialog({ open, onClose }: { open: boolean; onClose: () => 
                     <span className="block truncate font-semibold text-on-surface">{k.name}</span>
                     <span className="block font-mono text-xs text-on-surface-variant">
                       {k.key_prefix}… · {t("devices.enroll.usesCount", { uses: k.uses, max: k.max_uses ?? "∞" })}
+                      {k.overlay_name ? ` · ${t("devices.enroll.overlayTag", { name: k.overlay_name })}` : ""}
                     </span>
                   </span>
                   <span className={cn("rounded-full px-2.5 py-1 text-xs font-bold", statusTone(k.status))}>

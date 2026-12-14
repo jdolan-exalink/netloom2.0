@@ -28,6 +28,9 @@ export const peersApi = {
 
   revoke: (id: number) => client.delete<{ message: string }>(`/peers/${id}`),
 
+  /** Superadmin (role admin): move the device to another organization. */
+  moveOrg: (id: number, org_id: number) => client.post<Peer>(`/peers/${id}/move-org`, { org_id }),
+
   toggle: (id: number) => client.post<Peer>(`/peers/${id}/toggle`),
 
   regenerateKeys: (id: number) => client.post<Peer>(`/peers/${id}/regenerate-keys`),

@@ -44,7 +44,13 @@ def status_of(key: EnrollmentKey, now: datetime | None = None) -> str:
     return "active"
 
 
-def to_dict(key: EnrollmentKey) -> dict:
+def to_dict(key: EnrollmentKey, db: Session | None = None) -> dict:
+    overlay_name = None
+    if db is not None and key.overlay_id is not None:
+        from app.models.overlay import Overlay
+
+        overlay = db.get(Overlay, key.overlay_id)
+        overlay_name = overlay.name if overlay else None
     return {
         "id": key.id, "name": key.name, "key_prefix": key.key_prefix, "reusable": key.reusable,
         "max_uses": key.max_uses, "uses": key.uses, "group_ids": json.loads(key.group_ids or "[]"),
@@ -52,7 +58,25 @@ def to_dict(key: EnrollmentKey) -> dict:
         "revoked_at": key.revoked_at, "last_used_at": key.last_used_at, "created_at": key.created_at,
         "status": status_of(key),
         "org_id": key.org_id,
+        "overlay_id": key.overlay_id, "overlay_name": overlay_name,
     }
+
+
+def usable_overlay(db: Session, overlay_id: int | None, org_id: int):
+    """The overlay a key of `org_id` may enroll into: same organization and enabled.
+
+    None means the default network (wg0), shared by every organization. Raises ValueError.
+    """
+    if overlay_id is None:
+        return None
+    from app.models.overlay import Overlay
+
+    overlay = db.get(Overlay, overlay_id)
+    if overlay is None or overlay.org_id != org_id:
+        raise ValueError("Red VPN no encontrada")
+    if not overlay.enabled:
+        raise ValueError(f"La red VPN {overlay.name} está deshabilitada")
+    return overlay
 
 
 def create_key(db: Session, data, created_by: int | None, org_id: int | None = None) -> tuple[EnrollmentKey, str]:
@@ -66,6 +90,8 @@ def create_key(db: Session, data, created_by: int | None, org_id: int | None = N
         missing = sorted(set(data.group_ids) - found)
         if missing:
             raise ValueError(f"Grupos inexistentes: {missing}")
+    overlay_id = getattr(data, "overlay_id", None)
+    usable_overlay(db, overlay_id, org_id)
     raw = KEY_PREFIX + secrets.token_urlsafe(32)
     key = EnrollmentKey(
         name=data.name,
@@ -76,6 +102,7 @@ def create_key(db: Session, data, created_by: int | None, org_id: int | None = N
         group_ids=json.dumps(sorted(set(data.group_ids))),
         tunnel_mode=data.tunnel_mode,
         device_type=data.device_type,
+        overlay_id=overlay_id,
         expires_at=_now() + timedelta(hours=data.expires_in_hours) if data.expires_in_hours else None,
         created_by=created_by,
         org_id=org_id,
@@ -122,6 +149,11 @@ def consume(db: Session, raw: str, hostname: str, os_type: str | None = None) ->
         raise EnrollmentError({"expired": "La clave de alta venció", "exhausted": "La clave de alta ya se usó",
                                "revoked": "La clave de alta fue revocada"}[state])
 
+    try:  # checked again at use: the network may have been disabled or moved since
+        usable_overlay(db, key.overlay_id, key.org_id)
+    except ValueError:
+        raise EnrollmentError("La red VPN de esta clave no está disponible")
+
     q = db.query(EnrollmentKey).filter(EnrollmentKey.id == key.id, EnrollmentKey.revoked_at.is_(None))
     if key.max_uses is not None:
         q = q.filter(EnrollmentKey.uses < key.max_uses)
@@ -157,7 +189,7 @@ def consume(db: Session, raw: str, hostname: str, os_type: str | None = None) ->
     peer = create_roadwarrior(
         db,
         RoadWarriorCreate(name=username, device_type=key.device_type if key.device_type != "router" else "server",
-                          tunnel_mode=key.tunnel_mode, persistent_keepalive=25),
+                          tunnel_mode=key.tunnel_mode, persistent_keepalive=25, overlay_id=key.overlay_id),
         created_by=key.created_by or user.id,
         owner_user_id=user.id,
         org_id=key.org_id,
@@ -185,3 +217,30 @@ def certificate_pins(cert_path: str) -> tuple[str | None, str | None]:
     der = cert.public_bytes(serialization.Encoding.DER)
     spki = cert.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
     return hashlib.sha256(der).hexdigest(), "sha256//" + base64.b64encode(hashlib.sha256(spki).digest()).decode()
+
+
+def _revoke_keys_of_deleted_overlay(mapper, connection, target) -> None:  # noqa: ARG001
+    """Deleting a VPN network revokes the keys that enrolled into it.
+
+    Otherwise PostgreSQL's ON DELETE SET NULL would quietly turn them into keys for the
+    default network (wg0), which is not what the administrator handed out.
+    """
+    from sqlalchemy import update
+
+    connection.execute(
+        update(EnrollmentKey.__table__)
+        .where(EnrollmentKey.__table__.c.overlay_id == target.id, EnrollmentKey.__table__.c.revoked_at.is_(None))
+        .values(revoked_at=_now())
+    )
+
+
+def install_hooks() -> None:
+    from sqlalchemy import event
+
+    from app.models.overlay import Overlay
+
+    if not event.contains(Overlay, "before_delete", _revoke_keys_of_deleted_overlay):
+        event.listen(Overlay, "before_delete", _revoke_keys_of_deleted_overlay)
+
+
+install_hooks()

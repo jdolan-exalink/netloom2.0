@@ -53,7 +53,12 @@
       "deleteTitle": "¿Borrar este mapeo de AD?",
       "deleteBody": "Los usuarios de <b>{{adGroup}}</b> dejan de recibir el grupo <b>{{group}}</b> en su próximo inicio de sesión, y con él sus accesos.",
       "deleteGroupFallback": "de NetLoom",
-      "deleteConfirm": "Borrar mapeo"
+      "deleteConfirm": "Borrar mapeo",
+      "colOrg": "Organización",
+      "orgHint": "Las personas nuevas que entren con este grupo de AD se crean en esta organización. Si varias asociaciones coinciden, gana la más antigua que tenga organización.",
+      "orgDefault": "Default (predeterminada)",
+      "orgLabel": "Organización: {{name}}",
+      "saveError": "No se pudo crear la asociación."
     },
     "newGroup": {
       "title": "Crear grupo nuevo",
@@ -174,7 +179,41 @@
     "restoredDesc": "Reiniciá NetLoom para aplicar la configuración. Las variables de entorno (.env) se copian a mano.",
     "restoreError": "No se pudo restaurar la copia",
     "postgresTitle": "Base PostgreSQL: respaldos con pg_dump",
-    "postgresDesc": "Este NetLoom usa PostgreSQL. Las copias desde el panel solo existen con SQLite: respaldá la base con pg_dump y restaurala con pg_restore (ver docs/POSTGRES-HA.md)."
+    "postgresDesc": "Este NetLoom usa PostgreSQL. Las copias desde el panel solo existen con SQLite: respaldá la base con pg_dump y restaurala con pg_restore (ver docs/POSTGRES-HA.md).",
+    "auto": {
+      "title": "Copias automáticas",
+      "schedule": "Programación",
+      "daily": "Todos los días a las {{hour}}",
+      "retention": "Retención",
+      "keep_one": "Se guarda {{count}} copia",
+      "keep_other": "Se guardan {{count}} copias",
+      "last": "Última copia automática",
+      "next": "Próxima",
+      "never": "Nunca",
+      "lastError": "Falló la última copia ({{when}}):",
+      "hint": "Cada copia se verifica con integrity_check e incluye la configuración de WireGuard. Solo se rotan las copias automáticas (auto-*); las manuales y las previas a una actualización nunca se borran. Comprobá que una copia se puede restaurar con scripts/verify_backup.py.",
+      "files": "Copias en el servidor",
+      "noFiles": "Todavía no hay copias en el servidor.",
+      "status": {
+        "ok": "Al día",
+        "failed": "Con error",
+        "pending": "Pendiente",
+        "disabled": "Desactivadas",
+        "unsupported": "No disponible"
+      },
+      "col": {
+        "name": "Archivo",
+        "kind": "Tipo",
+        "date": "Fecha",
+        "size": "Tamaño"
+      },
+      "kind": {
+        "auto": "Automática",
+        "manual": "Manual",
+        "pre-deploy": "Antes de actualizar",
+        "before-restore": "Antes de restaurar"
+      }
+    }
   },
   "wg": {
     "advanced": "Acción avanzada",

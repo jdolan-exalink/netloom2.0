@@ -19,10 +19,16 @@ function OrgDialog({ org, open, onClose }: { org: Organization | null; open: boo
   const [name, setName] = useState(org?.name ?? "");
   const [slug, setSlug] = useState(org?.slug ?? "");
   const [description, setDescription] = useState(org?.description ?? "");
+  const [domains, setDomains] = useState(org?.email_domains ?? "");
 
   const save = useMutation({
     mutationFn: () => {
-      const data = { name: name.trim(), slug: slug.trim() || undefined, description: description.trim() || null };
+      const data = {
+        name: name.trim(),
+        slug: slug.trim() || undefined,
+        description: description.trim() || null,
+        email_domains: domains.trim() || null,
+      };
       return org ? organizationsApi.update(org.id, data) : organizationsApi.create(data);
     },
     onSuccess: () => {
@@ -62,6 +68,19 @@ function OrgDialog({ org, open, onClose }: { org: Organization | null; open: boo
           <label className="text-sm font-semibold text-on-surface">
             {t("organizations.fields.description")}
             <input className={field} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={500} />
+          </label>
+          <label className="text-sm font-semibold text-on-surface">
+            {t("organizations.fields.emailDomains")}
+            <input
+              className={field}
+              value={domains}
+              onChange={(e) => setDomains(e.target.value)}
+              placeholder={t("organizations.fields.emailDomainsPlaceholder")}
+              maxLength={4000}
+            />
+            <span className="mt-1 block text-xs font-normal text-on-surface-variant">
+              {t("organizations.fields.emailDomainsHint")}
+            </span>
           </label>
           {save.isError && (
             <p role="alert" className="text-sm text-danger">
@@ -163,6 +182,11 @@ export function OrganizationsPage() {
                       )}
                     </span>
                     {org.description && <span className="mt-0.5 block text-xs text-muted-fg">{org.description}</span>}
+                    {org.email_domains && (
+                      <span className="mt-0.5 block text-xs text-muted-fg">
+                        {t("organizations.domainsLabel", { domains: org.email_domains.split(",").join(", ") })}
+                      </span>
+                    )}
                   </td>
                   <td className="px-3 font-mono text-xs text-on-surface-variant">{org.slug}</td>
                   <td className="px-3 text-on-surface-variant">{org.user_count}</td>

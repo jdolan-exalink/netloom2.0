@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { systemApi } from "@/api/system";
+import { systemApi, type BackupInfo } from "@/api/system";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
-import { CloudUpload, Download, RefreshCw, TriangleAlert, Upload } from "lucide-react";
+import { CalendarClock, CloudUpload, Download, RefreshCw, TriangleAlert, Upload } from "lucide-react";
 import { ConfirmDialog } from "./shared";
 
 // ─── Backups and maintenance ──────────────────────────────────────────────────
@@ -121,6 +121,8 @@ export function BackupPage() {
           </div>
           )}
 
+          {!backupsUnsupported && backupInfo.data?.auto && <AutoBackups info={backupInfo.data} />}
+
           {/* Reiniciar WG */}
           <div className="mt-8 pt-6 border-t border-outline-variant/20">
             <div className="flex items-center justify-between p-4 bg-success/10 rounded-xl">
@@ -221,6 +223,101 @@ export function BackupPage() {
         confirmLabel={t("settings.backup.restore")}
         danger
       />
+    </div>
+  );
+}
+
+// ─── Automatic daily backups ──────────────────────────────────────────────────
+
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+const STATUS_TONE: Record<string, string> = {
+  ok: "bg-success/15 text-success",
+  failed: "bg-danger/15 text-danger",
+  pending: "bg-surface-2 text-on-surface-variant",
+  disabled: "bg-surface-2 text-on-surface-variant",
+  unsupported: "bg-surface-2 text-on-surface-variant",
+};
+
+export function AutoBackups({ info }: { info: BackupInfo }) {
+  const { t, i18n } = useTranslation();
+  const auto = info.auto!;
+  const when = (ts?: number | null) => (ts ? new Date(ts * 1000).toLocaleString(i18n.language) : t("settings.backup.auto.never"));
+  const hour = `${String(auto.schedule_hour).padStart(2, "0")}:00`;
+  const backups = info.backups ?? [];
+
+  return (
+    <div className="mt-8 pt-6 border-t border-outline-variant/20" data-testid="auto-backups">
+      <div className="flex items-center justify-between gap-3 mb-4">
+        <h4 className="font-bold text-on-surface flex items-center gap-2">
+          <CalendarClock className="size-5 text-primary" aria-hidden />
+          {t("settings.backup.auto.title")}
+        </h4>
+        <span className={`px-3 py-1 rounded-full text-xs font-bold ${STATUS_TONE[auto.status] ?? STATUS_TONE.pending}`}>
+          {t(`settings.backup.auto.status.${auto.status}`)}
+        </span>
+      </div>
+
+      <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
+        <div className="bg-surface-2 rounded-xl p-4">
+          <dt className="text-xs text-on-surface-variant">{t("settings.backup.auto.schedule")}</dt>
+          <dd className="font-bold text-on-surface">
+            {auto.enabled ? t("settings.backup.auto.daily", { hour }) : t("settings.backup.auto.status.disabled")}
+          </dd>
+        </div>
+        <div className="bg-surface-2 rounded-xl p-4">
+          <dt className="text-xs text-on-surface-variant">{t("settings.backup.auto.retention")}</dt>
+          <dd className="font-bold text-on-surface">{t("settings.backup.auto.keep", { count: auto.keep })}</dd>
+        </div>
+        <div className="bg-surface-2 rounded-xl p-4">
+          <dt className="text-xs text-on-surface-variant">{t("settings.backup.auto.last")}</dt>
+          <dd className="font-bold text-on-surface">{when(auto.last_success_at)}</dd>
+          {auto.last_file && <dd className="text-[11px] font-mono text-on-surface-variant truncate">{auto.last_file}</dd>}
+        </div>
+        <div className="bg-surface-2 rounded-xl p-4">
+          <dt className="text-xs text-on-surface-variant">{t("settings.backup.auto.next")}</dt>
+          <dd className="font-bold text-on-surface">{auto.enabled ? when(auto.next_run_at) : "—"}</dd>
+        </div>
+      </dl>
+
+      {auto.status === "failed" && auto.last_error && (
+        <p className="mt-3 text-sm text-danger" role="alert">
+          {t("settings.backup.auto.lastError", { when: when(auto.last_failure_at) })} <code className="font-mono">{auto.last_error}</code>
+        </p>
+      )}
+      <p className="mt-3 text-xs text-on-surface-variant">{t("settings.backup.auto.hint")}</p>
+
+      <h5 className="mt-6 mb-2 text-sm font-bold text-on-surface">{t("settings.backup.auto.files")}</h5>
+      {backups.length === 0 ? (
+        <p className="text-sm text-on-surface-variant">{t("settings.backup.auto.noFiles")}</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs text-on-surface-variant">
+                <th className="py-2 pr-4 font-medium">{t("settings.backup.auto.col.name")}</th>
+                <th className="py-2 pr-4 font-medium">{t("settings.backup.auto.col.kind")}</th>
+                <th className="py-2 pr-4 font-medium">{t("settings.backup.auto.col.date")}</th>
+                <th className="py-2 font-medium text-right">{t("settings.backup.auto.col.size")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {backups.map((b) => (
+                <tr key={b.name} className="border-t border-outline-variant/10">
+                  <td className="py-2 pr-4 font-mono text-xs break-all">{b.name}</td>
+                  <td className="py-2 pr-4">{t(`settings.backup.auto.kind.${b.kind}`)}</td>
+                  <td className="py-2 pr-4 whitespace-nowrap">{when(b.modified_at)}</td>
+                  <td className="py-2 text-right whitespace-nowrap">{formatSize(b.size)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

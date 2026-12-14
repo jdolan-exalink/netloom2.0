@@ -465,7 +465,8 @@
       },
       "revoke": "Revocar",
       "revokeTitle": "¿Revocar la clave «{{name}}»?",
-      "revokeBody": "Ningún equipo nuevo va a poder darse de alta con ella. Los equipos que ya entraron siguen conectados."
+      "revokeBody": "Ningún equipo nuevo va a poder darse de alta con ella. Los equipos que ya entraron siguen conectados.",
+      "overlayTag": "red {{name}}"
     },
     "connection": {
       "title": "Conexión",

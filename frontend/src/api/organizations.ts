@@ -5,6 +5,8 @@ export interface Organization {
   name: string;
   slug: string;
   description: string | null;
+  /** Comma separated: SSO accounts for verified emails of these domains land here. */
+  email_domains?: string | null;
   created_at: string;
   updated_at: string;
   user_count: number;
@@ -15,6 +17,7 @@ export interface OrganizationInput {
   name?: string;
   slug?: string;
   description?: string | null;
+  email_domains?: string | null;
 }
 
 /** Superadmin only. The Default organization (id 1) cannot be deleted. */

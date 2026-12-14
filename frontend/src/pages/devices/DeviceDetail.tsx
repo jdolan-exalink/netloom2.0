@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { MoveOrgButton } from "@/components/org/MoveOrgButton";
 import { Activity, Download, Pencil, Power, RefreshCw, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -382,6 +383,7 @@ export function DeviceDetail({ peer, groups, now, onAction, embedded }: Props) {
                 onClick={() => act("toggle")}
               />
               <ActionButton icon={Trash2} label={t("devices.detail.delete")} onClick={() => act("delete")} danger />
+              {!peer.is_system && <MoveOrgButton kind="peer" id={peer.id} name={peer.name} orgId={peer.org_id} />}
             </div>
           </Section>
         </TabsContent>

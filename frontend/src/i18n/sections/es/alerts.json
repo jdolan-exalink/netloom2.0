@@ -20,7 +20,8 @@
     "disk_low": "Poco espacio en disco",
     "wg_down": "WireGuard caído",
     "apply_error": "Error al aplicar la configuración",
-    "backup_stale": "Copia de seguridad vieja"
+    "backup_stale": "Copia de seguridad vieja",
+    "backup_failed": "Falló la copia automática"
   },
   "time": {
     "justNow": "recién"

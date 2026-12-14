@@ -465,7 +465,8 @@
       },
       "revoke": "Revoke",
       "revokeTitle": "Revoke key “{{name}}”?",
-      "revokeBody": "No new device will be able to enroll with it. Devices that already joined stay connected."
+      "revokeBody": "No new device will be able to enroll with it. Devices that already joined stay connected.",
+      "overlayTag": "network {{name}}"
     },
     "connection": {
       "title": "Connection",

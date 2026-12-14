@@ -49,6 +49,37 @@ export interface HealthResponse {
   tunnel_count: number;
   uptime_seconds: number;
   is_initialized: boolean;
+  /** HA: this node holds the leader lock (always true on SQLite). Missing on older servers. */
+  leader?: boolean;
+}
+
+export interface AutoBackupInfo {
+  enabled: boolean;
+  status: "ok" | "failed" | "pending" | "disabled" | "unsupported";
+  schedule_hour: number;
+  keep: number;
+  last_success_at?: number | null;
+  last_failure_at?: number | null;
+  last_error?: string | null;
+  last_file?: string | null;
+  next_run_at?: number | null;
+  message: string | null;
+}
+
+export interface BackupFile {
+  name: string;
+  size: number;
+  modified_at: number;
+  kind: "auto" | "manual" | "pre-deploy" | "before-restore";
+}
+
+export interface BackupInfo {
+  supported: boolean;
+  engine: "sqlite" | "postgresql";
+  message: string | null;
+  /** Missing on servers older than the automatic backups. */
+  auto?: AutoBackupInfo;
+  backups?: BackupFile[];
 }
 
 export interface SystemMetrics {
@@ -116,6 +147,9 @@ export interface ADGroupMapping {
   netloom_group_name: string | null;
   enabled: boolean;
   priority: number;
+  /** Organization the people of this mapping land in (null: Default). */
+  org_id?: number | null;
+  org_name?: string | null;
 }
 
 export interface ADGroupMappingCreate {
@@ -124,6 +158,7 @@ export interface ADGroupMappingCreate {
   netloom_group_id: number;
   enabled?: boolean;
   priority?: number;
+  org_id?: number | null;
 }
 
 export interface ADGroupFromAD {
@@ -143,8 +178,7 @@ export const systemApi = {
   wgDown: () => client.post<{ message: string }>("/system/wg/down"),
   wgRestart: () => client.post<{ message: string }>("/system/wg/restart"),
   backup: () => client.post<{ message: string; path: string }>("/system/backup"),
-  backupInfo: () =>
-    client.get<{ supported: boolean; engine: "sqlite" | "postgresql"; message: string | null }>("/system/backup/info"),
+  backupInfo: () => client.get<BackupInfo>("/system/backup/info"),
   getMetrics: () => client.get<SystemMetrics>("/system/metrics"),
   exportBackup: async () => {
     const response = await client.get("/system/backup/export", { responseType: "blob" });

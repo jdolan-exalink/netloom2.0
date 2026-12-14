@@ -29,6 +29,7 @@ TLS_WARN_BEFORE = timedelta(days=14)
 DISK_MIN_FREE = 0.10
 DISK_CRITICAL_FREE = 0.05
 BACKUP_MAX_AGE = timedelta(days=7)
+AUTO_BACKUP_MAX_SILENCE = timedelta(hours=48)
 
 SEVERITIES = ("info", "warning", "critical")
 
@@ -67,6 +68,10 @@ class SystemState:
     last_backup_at: datetime | None = None
     installed_at: datetime | None = None
     track_backups: bool = True  # False on PostgreSQL: backups are pg_dump, outside NetLoom's view
+    # Automatic daily backups (None when disabled/unsupported): the newest attempt's error, and
+    # seconds since the last success (or since the scheduler was enabled, if none yet).
+    auto_backup_error: str | None = None
+    auto_backup_silence: float | None = None
 
 
 @dataclass(frozen=True)
@@ -177,7 +182,24 @@ def evaluate(state: SystemState) -> list[DesiredAlert]:
             message="Nunca se hizo una copia de seguridad",
         ))
 
+    out.extend(_auto_backup_alerts(state))
     return out
+
+
+def _auto_backup_alerts(state: SystemState) -> list[DesiredAlert]:
+    """One `backup_failed` alert when the newest automatic backup failed or none succeeded in 48 h."""
+    silent = state.auto_backup_silence is not None and state.auto_backup_silence > AUTO_BACKUP_MAX_SILENCE.total_seconds()
+    if state.auto_backup_error:
+        return [DesiredAlert(
+            key="backup_failed", kind="backup_failed", severity="critical" if silent else "warning",
+            message=f"Falló la copia de seguridad automática: {state.auto_backup_error[:300]}",
+        )]
+    if silent:
+        return [DesiredAlert(
+            key="backup_failed", kind="backup_failed", severity="warning",
+            message=f"No hubo copia de seguridad automática en {_ago(timedelta(seconds=state.auto_backup_silence))}",
+        )]
+    return []
 
 
 # ─── State collection ─────────────────────────────────────────────────────────
@@ -263,6 +285,7 @@ def collect_state(db: Session, now: datetime | None = None) -> SystemState:
         pass
 
     backup_ts = backup_service.last_backup_at()
+    auto_error, auto_silence = backup_service.auto_alert_state(now.replace(tzinfo=timezone.utc).timestamp())
     cfg = db.query(ServerConfig).first()
     wg_up = watched_state(settings.wg_interface, settings.wg_config_file)
     overlays_up, overlay_names = {}, {}
@@ -286,6 +309,8 @@ def collect_state(db: Session, now: datetime | None = None) -> SystemState:
         last_backup_at=datetime.fromtimestamp(backup_ts, timezone.utc).replace(tzinfo=None) if backup_ts else None,
         installed_at=cfg.created_at if cfg else None,
         track_backups=backup_service.supported(),
+        auto_backup_error=auto_error,
+        auto_backup_silence=auto_silence,
     )
 
 

@@ -26,12 +26,15 @@ python -m alembic upgrade head
 # Create initial admin user + server config (idempotent)
 echo "==> Initialising defaults..."
 python -c "
-from app.database import SessionLocal
+from app.database import SessionLocal, engine
+from app.leader import bootstrap_lock
 db = SessionLocal()
 from app.services.auth_service import create_admin_user, create_server_config, create_vpn_server_peer
-create_admin_user(db)
-create_server_config(db)
-create_vpn_server_peer(db)
+# HA: two nodes starting on an empty PostgreSQL must not both seed it (no-op on SQLite)
+with bootstrap_lock(engine):
+    create_admin_user(db)
+    create_server_config(db)
+    create_vpn_server_peer(db)
 db.close()
 print('Defaults ready')
 "
