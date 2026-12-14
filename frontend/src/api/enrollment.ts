@@ -17,6 +17,9 @@ export interface EnrollmentKey {
   last_used_at: string | null;
   created_at: string;
   status: EnrollmentStatus;
+  /** VPN network the machines join (null: the default network). */
+  overlay_id?: number | null;
+  overlay_name?: string | null;
 }
 
 export interface EnrollmentKeyCreate {
@@ -26,6 +29,7 @@ export interface EnrollmentKeyCreate {
   expires_in_hours: number | null;
   group_ids: number[];
   tunnel_mode: "split" | "full";
+  overlay_id?: number | null;
 }
 
 export interface InstallInfo {

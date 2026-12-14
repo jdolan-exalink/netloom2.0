@@ -53,7 +53,12 @@
       "deleteTitle": "Delete this AD mapping?",
       "deleteBody": "Members of <b>{{adGroup}}</b> lose the <b>{{group}}</b> group, and the access that comes with it, the next time they sign in.",
       "deleteGroupFallback": "NetLoom",
-      "deleteConfirm": "Delete mapping"
+      "deleteConfirm": "Delete mapping",
+      "colOrg": "Organization",
+      "orgHint": "New people who sign in with this AD group are created in this organization. If several mappings match, the oldest one with an organization wins.",
+      "orgDefault": "Default",
+      "orgLabel": "Organization: {{name}}",
+      "saveError": "The mapping could not be created."
     },
     "newGroup": {
       "title": "Create new group",

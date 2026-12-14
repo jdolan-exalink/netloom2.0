@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
-from app.dependencies import current_org, get_current_user, require_admin
+from app.dependencies import current_org, get_current_user, require_admin, require_superadmin
+from app.schemas.organization import MoveOrgRequest
 from app.services.tenancy import OrgScope, scoped
 from app.models.user import User
 from app.models.user_group import UserGroup
@@ -673,3 +674,39 @@ def remove_network_from_user(
         details={"network_id": network_id},
         ip_address=request.client.host if request.client else None,
     )
+
+
+@router.post("/{user_id}/move-org", response_model=UserResponse)
+def move_user_to_org(
+    user_id: int,
+    body: MoveOrgRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_superadmin),
+    org: OrgScope = Depends(current_org),
+):
+    """Superadmins (role admin): move a person, and the devices they own, to another organization."""
+    from app.services import org_move
+
+    if current_user.role != "admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tu rol no permite hacer este cambio")
+    user = _target(db, user_id, org, current_user)
+    try:
+        result = org_move.move_user(db, user, body.org_id)
+    except LookupError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except org_move.MoveConflict as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+    audit_log(
+        db,
+        "user.move_org",
+        user_id=current_user.id,
+        target_type="user",
+        target_id=user.id,
+        details={"username": user.username, **result},
+        changes={"org_id": {"old": result["from_org_id"], "new": body.org_id}},
+        ip_address=request.client.host if request.client else None,
+        org_id=body.org_id,
+    )
+    db.refresh(user)
+    return user

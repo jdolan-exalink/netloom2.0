@@ -131,6 +131,9 @@ export const usersApi = {
 
   removeNetwork: (userId: number, networkId: number) =>
     api.delete(`/v1/users/${userId}/networks/${networkId}`),
+
+  /** Superadmin (role admin): move the person, and the devices they own, to another organization. */
+  moveOrg: (id: number, org_id: number) => api.post<User>(`/v1/users/${id}/move-org`, { org_id }),
 };
 
 export const groupsApi = {

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { MoveOrgButton } from "@/components/org/MoveOrgButton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -302,6 +303,7 @@ export function UserPanel({ user, tab, onTabChange, onAction, embedded }: Props)
                   {t("security.users.resetMfa")}
                 </Button>
               )}
+              <MoveOrgButton kind="user" id={user.id} name={user.username} orgId={user.org_id} />
             </div>
             {isRoot && (
               <p className="mt-2 text-xs text-muted-fg">{t("people.detail.rootCannotDisable")}</p>

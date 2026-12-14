@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 import hashlib
@@ -6,7 +6,8 @@ import json
 import re
 
 from app.database import get_db
-from app.dependencies import current_org, require_admin
+from app.dependencies import current_org, require_admin, require_superadmin
+from app.schemas.organization import MoveOrgRequest
 from app.services.tenancy import OrgScope
 from app.models.network import Network
 from app.models.user import User
@@ -505,3 +506,33 @@ def mikrotik_update(peer_id: int, interface: str, db: Session = Depends(get_db),
     peer.last_config_downloaded_at = datetime.now(timezone.utc)
     db.commit()
     return Response("\n".join(lines) + "\n", media_type="text/plain")
+
+
+@router.post("/{peer_id}/move-org", response_model=PeerResponse)
+def move_peer_to_org(
+    peer_id: int,
+    body: MoveOrgRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_superadmin),
+    org: OrgScope = Depends(current_org),
+):
+    """Superadmins (role admin): move a device to another organization (docs/MULTITENANT.md)."""
+    from app.services import org_move
+
+    if current_user.role != "admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tu rol no permite hacer este cambio")
+    peer = peer_service.get_peer(db, peer_id, org)
+    if not peer:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
+    try:
+        result = org_move.move_peer(db, peer, body.org_id)
+    except LookupError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except org_move.MoveConflict as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+    audit_log(db, "peer.move_org", user_id=current_user.id, target_type="peer", target_id=peer.id,
+              details={"name": peer.name, **result}, changes={"org_id": {"old": result["from_org_id"], "new": body.org_id}},
+              ip_address=request.client.host if request.client else None, org_id=body.org_id)
+    db.refresh(peer)
+    return PeerResponse.from_orm_peer(peer, db=db)

@@ -576,29 +576,40 @@ def get_ad_groups_from_server(
     return ADGroupsFromADResponse(groups=groups)
 
 
+def _mapping_response(db: Session, m: ADGroupMapping) -> ADGroupMappingResponse:
+    from app.models.organization import Organization
+
+    group = db.get(PeerGroup, m.netloom_group_id)
+    org = db.get(Organization, m.org_id) if m.org_id is not None else None
+    return ADGroupMappingResponse(
+        id=m.id,
+        ad_group_dn=m.ad_group_dn,
+        ad_group_name=m.ad_group_name,
+        netloom_group_id=m.netloom_group_id,
+        netloom_group_name=group.name if group else None,
+        enabled=m.enabled,
+        priority=m.priority,
+        org_id=m.org_id,
+        org_name=org.name if org else None,
+    )
+
+
+def _check_mapping(db: Session, netloom_group_id: int, org_id: int | None) -> None:
+    try:
+        ad_mapping_service.validate_mapping_org(db, netloom_group_id, org_id)
+    except LookupError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
+
+
 @router.get("/ad/group-mappings", response_model=list[ADGroupMappingResponse])
 def get_ad_group_mappings(
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
 ):
     """Get all AD to NetLoom group mappings."""
-    mappings = ad_mapping_service.get_ad_group_mappings(db)
-    result = []
-    for m in mappings:
-        group_name = None
-        group = db.query(PeerGroup).filter(PeerGroup.id == m.netloom_group_id).first()
-        if group:
-            group_name = group.name
-        result.append(ADGroupMappingResponse(
-            id=m.id,
-            ad_group_dn=m.ad_group_dn,
-            ad_group_name=m.ad_group_name,
-            netloom_group_id=m.netloom_group_id,
-            netloom_group_name=group_name,
-            enabled=m.enabled,
-            priority=m.priority,
-        ))
-    return result
+    return [_mapping_response(db, m) for m in ad_mapping_service.get_ad_group_mappings(db)]
 
 
 @router.post("/ad/group-mappings", response_model=ADGroupMappingResponse)
@@ -608,10 +619,7 @@ def create_ad_group_mapping(
     _: User = Depends(require_admin),
 ):
     """Create a new AD to NetLoom group mapping."""
-    group = db.query(PeerGroup).filter(PeerGroup.id == body.netloom_group_id).first()
-    if not group:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="NetLoom group not found")
-
+    _check_mapping(db, body.netloom_group_id, body.org_id)
     mapping = ad_mapping_service.create_ad_group_mapping(
         db,
         ad_group_dn=body.ad_group_dn,
@@ -619,17 +627,9 @@ def create_ad_group_mapping(
         netloom_group_id=body.netloom_group_id,
         enabled=body.enabled,
         priority=body.priority,
+        org_id=body.org_id,
     )
-
-    return ADGroupMappingResponse(
-        id=mapping.id,
-        ad_group_dn=mapping.ad_group_dn,
-        ad_group_name=mapping.ad_group_name,
-        netloom_group_id=mapping.netloom_group_id,
-        netloom_group_name=group.name,
-        enabled=mapping.enabled,
-        priority=mapping.priority,
-    )
+    return _mapping_response(db, mapping)
 
 
 @router.post("/ad/group-mappings/bulk", response_model=list[ADGroupMappingResponse])
@@ -639,25 +639,11 @@ def bulk_create_ad_group_mappings(
     _: User = Depends(require_admin),
 ):
     """Create multiple AD to NetLoom group mappings at once."""
+    for m in body.mappings:
+        _check_mapping(db, m.netloom_group_id, m.org_id)
     mappings_data = [m.model_dump() for m in body.mappings]
     mappings = ad_mapping_service.bulk_create_ad_group_mappings(db, mappings_data)
-
-    result = []
-    for m in mappings:
-        group_name = None
-        group = db.query(PeerGroup).filter(PeerGroup.id == m.netloom_group_id).first()
-        if group:
-            group_name = group.name
-        result.append(ADGroupMappingResponse(
-            id=m.id,
-            ad_group_dn=m.ad_group_dn,
-            ad_group_name=m.ad_group_name,
-            netloom_group_id=m.netloom_group_id,
-            netloom_group_name=group_name,
-            enabled=m.enabled,
-            priority=m.priority,
-        ))
-    return result
+    return [_mapping_response(db, m) for m in mappings]
 
 
 @router.patch("/ad/group-mappings/{mapping_id}", response_model=ADGroupMappingResponse)
@@ -668,37 +654,22 @@ def update_ad_group_mapping(
     _: User = Depends(require_admin),
 ):
     """Update an existing AD to NetLoom group mapping."""
-    if body.netloom_group_id:
-        group = db.query(PeerGroup).filter(PeerGroup.id == body.netloom_group_id).first()
-        if not group:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="NetLoom group not found")
-
+    current = ad_mapping_service.get_ad_group_mapping(db, mapping_id)
+    if not current:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Mapping not found")
+    org_given = "org_id" in body.model_fields_set
+    _check_mapping(db, body.netloom_group_id or current.netloom_group_id,
+                   body.org_id if org_given else current.org_id)
+    extra = {"org_id": body.org_id} if org_given else {}
     mapping = ad_mapping_service.update_ad_group_mapping(
         db,
         mapping_id,
         netloom_group_id=body.netloom_group_id,
         enabled=body.enabled,
         priority=body.priority,
+        **extra,
     )
-
-    if not mapping:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Mapping not found")
-
-    group_name = None
-    if mapping.netloom_group_id:
-        group = db.query(PeerGroup).filter(PeerGroup.id == mapping.netloom_group_id).first()
-        if group:
-            group_name = group.name
-
-    return ADGroupMappingResponse(
-        id=mapping.id,
-        ad_group_dn=mapping.ad_group_dn,
-        ad_group_name=mapping.ad_group_name,
-        netloom_group_id=mapping.netloom_group_id,
-        netloom_group_name=group_name,
-        enabled=mapping.enabled,
-        priority=mapping.priority,
-    )
+    return _mapping_response(db, mapping)
 
 
 @router.delete("/ad/group-mappings/{mapping_id}")

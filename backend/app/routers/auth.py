@@ -143,7 +143,8 @@ def login(
             ad_result = ad_service.authenticate_ad(db, body.username, body.password)
             if ad_result:
                 auth_source = "ad"
-                netloom_groups = ad_mapping_service.map_ad_groups_to_netloom(db, ad_result.get("ad_groups", []))
+                mappings = ad_mapping_service.matching_mappings(db, ad_result.get("ad_groups", []))
+                netloom_groups = ad_mapping_service.groups_for_mappings(db, mappings)
                 
                 if require_membership and not netloom_groups:
                     raise HTTPException(
@@ -157,6 +158,8 @@ def login(
                         username=body.username,
                         password_hash=NO_LOCAL_PASSWORD,
                         is_active=True,
+                        # New people land in their mapping's organization (docs/MULTITENANT.md).
+                        org_id=ad_mapping_service.org_for_mappings(mappings),
                     )
                     db.add(user)
                     db.commit()
@@ -498,6 +501,17 @@ def oidc_callback(request: Request, code: str = "", state: str = "", error: str 
         user = db.query(User).filter(func.lower(User.email) == email).first()
         if user:
             user.oidc_subject = sub  # linked: later sign-ins match by subject
+    if not user and email and claims.get("email_verified") is True:
+        # Nobody has this email yet: an organization that owns its domain gets a read-only
+        # account for it (docs/MULTITENANT.md). Existing accounts above keep their organization.
+        from app.services import identity
+
+        org_id = identity.org_for_email(db, email)
+        if org_id is not None:
+            user = identity.provision_sso_user(db, email, sub, org_id)
+            db.commit()
+            audit_log(db, "auth.sso_provisioned", user_id=user.id, target_type="user", target_id=user.id,
+                      details={"email": email, "role": user.role}, org_id=org_id)
     if not user or not user.is_active or not user.is_admin:
         audit_log(db, "auth.sso_refused", details={"subject": sub, "email": email})
         return fail("Tu cuenta no tiene acceso al panel. Pedile a un administrador que te agregue con este email.")

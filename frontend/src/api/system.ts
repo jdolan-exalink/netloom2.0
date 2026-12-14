@@ -116,6 +116,9 @@ export interface ADGroupMapping {
   netloom_group_name: string | null;
   enabled: boolean;
   priority: number;
+  /** Organization the people of this mapping land in (null: Default). */
+  org_id?: number | null;
+  org_name?: string | null;
 }
 
 export interface ADGroupMappingCreate {
@@ -124,6 +127,7 @@ export interface ADGroupMappingCreate {
   netloom_group_id: number;
   enabled?: boolean;
   priority?: number;
+  org_id?: number | null;
 }
 
 export interface ADGroupFromAD {

@@ -13,7 +13,10 @@
     "name": "Nombre",
     "slug": "Identificador",
     "slugHint": "Se genera a partir del nombre si lo dejás vacío",
-    "description": "Descripción"
+    "description": "Descripción",
+    "emailDomains": "Dominios de email (SSO)",
+    "emailDomainsPlaceholder": "empresa.com, empresa.com.ar",
+    "emailDomainsHint": "Separados por coma. Quien entre por SSO con un email verificado de estos dominios y todavía no tenga cuenta, obtiene una cuenta de solo lectura en esta organización. Cada dominio puede pertenecer a una sola organización."
   },
   "create": {
     "button": "Nueva organización",
@@ -39,5 +42,16 @@
   "switcher": {
     "label": "Organización activa",
     "all": "Todas las organizaciones"
+  },
+  "domainsLabel": "Dominios SSO: {{domains}}",
+  "move": {
+    "button": "Mover a organización",
+    "title": "¿Mover {{name}} a otra organización?",
+    "bodyUser": "La persona y todos sus equipos pasan a la organización elegida. Pierde los grupos y accesos de la organización actual y recibe el grupo All de la nueva.",
+    "bodyPeer": "El equipo pasa a la organización elegida. Pierde los grupos y accesos de la organización actual y entra al grupo All de la nueva.",
+    "target": "Organización de destino",
+    "confirm": "Mover a {{org}}",
+    "overlayNote": "Los equipos en una red VPN extra de la organización actual no se mueven: primero pasalos a la red por defecto.",
+    "error": "No se pudo mover."
   }
 }

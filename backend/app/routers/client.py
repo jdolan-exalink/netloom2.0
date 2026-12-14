@@ -233,7 +233,8 @@ def client_login(
             ad_result = ad_service.authenticate_ad(db, body.username, body.password)
             if ad_result:
                 auth_source = "ad"
-                netloom_groups = ad_mapping_service.map_ad_groups_to_netloom(db, ad_result.get("ad_groups", []))
+                mappings = ad_mapping_service.matching_mappings(db, ad_result.get("ad_groups", []))
+                netloom_groups = ad_mapping_service.groups_for_mappings(db, mappings)
                 
                 if require_membership and not netloom_groups:
                     raise HTTPException(
@@ -260,6 +261,8 @@ def client_login(
                         username=canonical_username,
                         password_hash=NO_LOCAL_PASSWORD,
                         is_active=True,
+                        # New people land in their mapping's organization (docs/MULTITENANT.md).
+                        org_id=ad_mapping_service.org_for_mappings(mappings),
                     )
                     db.add(user)
                     db.commit()
@@ -275,7 +278,8 @@ def client_login(
                 from app.services.sync_service import clear_default_user_peer_groups
                 clear_default_user_peer_groups(db, user.id)
                 db.query(UserGroup).filter(UserGroup.user_id == user.id).delete()
-                for group_id in {group.id for group in netloom_groups}:
+                # Existing people keep their organization; only its groups are synced.
+                for group_id in {group.id for group in netloom_groups if group.org_id == user.org_id}:
                     db.add(UserGroup(user_id=user.id, group_id=group_id))
                 db.commit()
                 from app.services.sync_service import apply_permission_changes

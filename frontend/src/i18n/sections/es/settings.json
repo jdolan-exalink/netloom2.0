@@ -53,7 +53,12 @@
       "deleteTitle": "¿Borrar este mapeo de AD?",
       "deleteBody": "Los usuarios de <b>{{adGroup}}</b> dejan de recibir el grupo <b>{{group}}</b> en su próximo inicio de sesión, y con él sus accesos.",
       "deleteGroupFallback": "de NetLoom",
-      "deleteConfirm": "Borrar mapeo"
+      "deleteConfirm": "Borrar mapeo",
+      "colOrg": "Organización",
+      "orgHint": "Las personas nuevas que entren con este grupo de AD se crean en esta organización. Si varias asociaciones coinciden, gana la más antigua que tenga organización.",
+      "orgDefault": "Default (predeterminada)",
+      "orgLabel": "Organización: {{name}}",
+      "saveError": "No se pudo crear la asociación."
     },
     "newGroup": {
       "title": "Crear grupo nuevo",

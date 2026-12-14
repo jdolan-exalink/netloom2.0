@@ -23,6 +23,7 @@ export interface PeerGroup {
   name: string;
   description: string | null;
   member_count: number;
+  org_id?: number;
 }
 
 export interface Policy {
