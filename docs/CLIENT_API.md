@@ -118,6 +118,8 @@ curl -fsS -k -A "$UA" -H "Authorization: Bearer $TOKEN" "$URL/config"
 | Method and path | Auth | Purpose |
 | --- | --- | --- |
 | `POST /login` | none | User and password (local or Active Directory) |
+| `POST /sso/start` | none | Start a single sign-on in the browser |
+| `POST /sso/poll` | login secret | Collect the SSO session (like `/login`) |
 | `POST /refresh` | refresh token | New access + refresh token |
 | `POST /enroll` | enrollment key | Join an unattended machine |
 | `POST /rotate-key` | bearer | Replace the device's WireGuard public key |
@@ -185,6 +187,40 @@ should use the bearer token.
 
 Errors: `401 Invalid credentials` (also inactive users), `409` (active session, see above),
 `400` (bad `public_key`), `429` (rate limit).
+
+### Single sign-on
+
+People sign in with the same OpenID Connect provider as the panel (Google, Entra, Okta…). The
+hub brokers it, so nothing new is registered at the provider:
+
+1. `POST /sso/start` with `{"public_key": "<device key>", "os": "windows"}` (both optional,
+   `public_key` required when the hub requires device approval, as in `/login`):
+
+   ```json
+   {"login_id": "…", "secret": "…", "browser_url": "https://panel/api/auth/oidc/client/…",
+    "poll_interval": 2, "expires_in": 600}
+   ```
+
+2. Open `browser_url` in the system browser. The person signs in at the provider and lands on a
+   panel page that says to go back to the app. **Never put `secret` in a URL.**
+3. Every `poll_interval` seconds, `POST /sso/poll` with `{"login_id", "secret"}`:
+
+   | Status | Meaning |
+   | --- | --- |
+   | 202 `{"status": "pending"}` | Still in the browser: poll again. |
+   | 200 | Same body as `POST /login`; keep the tokens as usual. Collected once. |
+   | 401 | Refused: no VPN access for that account, or the provider refused. Show `detail`. |
+   | 404 | Unknown `login_id` or wrong `secret`. |
+   | 409 | The user already has an active connection (as `/login`); polling again may succeed later. |
+   | 410 | Expired (10 minutes) or already collected: start again. |
+
+People are matched by the SSO account linked to them or by verified email. Someone unknown whose
+email domain an organization owns becomes a VPN user of that organization (default access, no
+panel access) unless the admin turned that off. Device approval, one session per user and the
+key-bound session work as with `/login`.
+
+The browser must reach the panel address registered at the provider (Settings → Sign-in). SSO
+is offered once an admin has saved those settings on a hub of this version.
 
 ### `POST /refresh`
 
@@ -342,7 +378,8 @@ logs a `disconnect` event. Response: `{"status": "ok", "timestamp": "…"}`.
   "relay_port": 7773,
   "relay_peer": true,
   "server_version": "2.1.0",
-  "min_client_version": "2.0.0"
+  "min_client_version": "2.0.0",
+  "sso": {"enabled": true, "label": "Google"}
 }
 ```
 
@@ -352,6 +389,8 @@ logs a `disconnect` event. Response: `{"status": "ok", "timestamp": "…"}`.
 - `stun_port`: `null` if STUN is disabled. `relay_port` and `relay_peer`: `null`/`false` unless the
   relay **and** TLS are enabled. `relay_peer: true` means the relay accepts the peer id in its
   hello (see below). Hubs older than 2.1 return only `client_retry_enabled`.
+- `sso`: show "Sign in with `label`" when `enabled` (see [Single sign-on](#single-sign-on)).
+  Missing on older hubs: no SSO.
 
 ### Versions
 
