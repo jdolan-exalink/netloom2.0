@@ -92,7 +92,10 @@ def test_panel_backups_are_refused_on_postgres(client, db, monkeypatch):
 def test_backup_info_on_sqlite(client, db, monkeypatch):
     monkeypatch.setattr(settings, "database_url_override", "")
     _admin_login(client, db)
-    assert client.get("/api/system/backup/info").json() == {"supported": True, "engine": "sqlite", "message": None}
+    info = client.get("/api/system/backup/info").json()
+    assert {k: info[k] for k in ("supported", "engine", "message")} == {"supported": True, "engine": "sqlite", "message": None}
+    assert {"enabled", "status", "schedule_hour", "keep", "next_run_at"} <= set(info["auto"])
+    assert isinstance(info["backups"], list)
 
 
 def _load_migration_script():
@@ -106,56 +109,191 @@ def _load_migration_script():
     return module
 
 
+def _non_superuser_database(role: str) -> str:
+    """A fresh database owned by a plain role (no SUPERUSER, no CREATEDB): what a real
+    managed PostgreSQL gives NetLoom. Returns its URL."""
+    from sqlalchemy import text
+    from sqlalchemy.engine import make_url
+
+    base = make_url(TEST_DB_URL)
+    name = f"{base.database}_{role}"
+    admin = create_engine(base, isolation_level="AUTOCOMMIT")
+    with admin.connect() as conn:
+        conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+        conn.execute(text(f'DROP ROLE IF EXISTS "{role}"'))
+        conn.execute(text(f"CREATE ROLE \"{role}\" LOGIN PASSWORD 'pw' NOSUPERUSER NOCREATEDB NOCREATEROLE"))
+        conn.execute(text(f'CREATE DATABASE "{name}" OWNER "{role}"'))
+    admin.dispose()
+    return base.set(database=name, username=role, password="pw").render_as_string(hide_password=False)
+
+
+def _drop_non_superuser_database(role: str) -> None:
+    from sqlalchemy import text
+    from sqlalchemy.engine import make_url
+
+    base = make_url(TEST_DB_URL)
+    admin = create_engine(base, isolation_level="AUTOCOMMIT")
+    with admin.connect() as conn:
+        conn.execute(text(f'DROP DATABASE IF EXISTS "{base.database}_{role}" WITH (FORCE)'))
+        conn.execute(text(f'DROP ROLE IF EXISTS "{role}"'))
+    admin.dispose()
+
+
+def _populated_sqlite(path, monkeypatch):
+    """A migrated SQLite file with fixtures that exercise the cyclic FKs (networks <-> peers)."""
+    from sqlalchemy.orm import sessionmaker
+
+    from app.database import make_engine
+    from app.models.group import PeerGroup
+    from app.models.network import Network
+    from app.models.peer import Peer
+    from app.services.auth_service import create_admin_user, create_server_config
+
+    monkeypatch.setattr(settings, "database_url_override", "")
+    monkeypatch.setattr(settings, "db_path", str(path))
+    backup_service.alembic_upgrade(url=f"sqlite:///{path}")
+    src = make_engine(f"sqlite:///{path}")
+    with sessionmaker(bind=src)() as s:
+        create_server_config(s)
+        create_admin_user(s)
+        net = Network(name="Planta", subnet="10.10.10.0/24")
+        s.add_all([PeerGroup(name="soporte"), net])
+        s.flush()
+        site = Peer(name="sucursal", peer_type="branch_office", private_key="k", public_key="pub-site",
+                    assigned_ip="100.169.0.10/32", network_id=net.id)
+        laptop = Peer(name="laptop", peer_type="roadwarrior", private_key="k2", public_key="pub-laptop",
+                      assigned_ip="100.169.0.11/32")
+        s.add_all([site, laptop])
+        s.flush()
+        net.peer_id = site.id  # networks.peer_id -> peers and peers.network_id -> networks: a cycle
+        s.commit()
+    src.dispose()
+
+
 @postgres_only
-def test_sqlite_to_postgres_copies_everything_and_refuses_a_second_run(tmp_path, monkeypatch):
+def test_sqlite_to_postgres_without_superuser_matches_a_fresh_alembic_schema(tmp_path, monkeypatch):
     import pytest
-    from alembic import command
     from sqlalchemy import func, select
     from sqlalchemy.orm import sessionmaker
 
     from app.database import make_engine
     from app.models.group import PeerGroup
     from app.models.network import Network
+    from app.models.peer import Peer
     from app.models.user import User
-    from app.services.auth_service import create_admin_user, create_server_config
-    from tests.test_migrations import _fresh_postgres_url
 
     script = _load_migration_script()
-    cfg = backup_service._alembic_config()
-
-    # Source: a migrated SQLite file with some data.
     db_file = tmp_path / "netloom.db"
-    monkeypatch.setattr(settings, "database_url_override", "")
-    monkeypatch.setattr(settings, "db_path", str(db_file))
-    command.upgrade(cfg, "head")
-    src = make_engine(f"sqlite:///{db_file}")
-    with sessionmaker(bind=src)() as s:
-        create_server_config(s)
-        create_admin_user(s)
-        s.add_all([PeerGroup(name="soporte"), Network(name="Planta", subnet="10.10.10.0/24")])
-        s.commit()
-    src.dispose()
+    _populated_sqlite(db_file, monkeypatch)
+    before = db_file.read_bytes()
 
-    # Target: an empty PostgreSQL database at the same revision.
-    pg_url = _fresh_postgres_url()
-    monkeypatch.setattr(settings, "database_url_override", pg_url)
-    command.upgrade(cfg, "head")
-
-    counts = script.copy_database(f"sqlite:///{db_file}", pg_url, out=lambda *_: None)
-    assert counts["users"] == 1 and counts["peer_groups"] >= 1 and counts["networks"] >= 1
-
-    dst = make_engine(pg_url)
+    role = "netloom_migrator"
+    pg_url = _non_superuser_database(role)
     try:
-        with sessionmaker(bind=dst)() as s:
-            assert s.scalar(select(User.username)) == "admin"
-            assert s.scalar(select(func.count()).select_from(Network).where(Network.name == "Planta")) == 1
-            # Sequences continue after the copied ids.
-            max_id = s.scalar(select(func.max(PeerGroup.id)))
-            g = PeerGroup(name="nuevo")
-            s.add(g)
-            s.commit()
-            assert g.id == max_id + 1
+        # Empty target: the script creates the schema itself with alembic.
+        counts = script.copy_database(f"sqlite:///{db_file}", pg_url, out=lambda *_: None)
+        assert counts["users"] == 1 and counts["peers"] == 2 and counts["networks"] == 1
+        assert db_file.read_bytes() == before  # the source is never written
+
+        dst = make_engine(pg_url)
+        try:
+            with sessionmaker(bind=dst)() as s:
+                assert s.scalar(select(User.username)) == "admin"
+                net = s.scalar(select(Network).where(Network.name == "Planta"))
+                site = s.scalar(select(Peer).where(Peer.name == "sucursal"))
+                assert net.peer_id == site.id and site.network_id == net.id  # cyclic FKs restored
+                # Sequences continue after the copied ids.
+                max_id = s.scalar(select(func.max(PeerGroup.id)))
+                g = PeerGroup(name="nuevo")
+                s.add(g)
+                s.commit()
+                assert g.id == max_id + 1
+            with dst.connect() as conn:
+                assert not conn.execute(select(func.count()).select_from(
+                    __import__("sqlalchemy").text("pg_namespace WHERE nspname LIKE 'netloom_schemacheck%'")
+                )).scalar()  # the throwaway reference schema is gone
+                # The role really is not a superuser.
+                assert conn.exec_driver_sql("SELECT rolsuper FROM pg_roles WHERE rolname = current_user").scalar() is False
+        finally:
+            dst.dispose()
+
         with pytest.raises(script.MigrationError, match="already has data"):
             script.copy_database(f"sqlite:///{db_file}", pg_url, out=lambda *_: None)
     finally:
+        _drop_non_superuser_database(role)
+
+
+@postgres_only
+def test_sqlite_to_postgres_reports_schema_drift(tmp_path, monkeypatch):
+    import pytest
+
+    from app.database import make_engine
+
+    script = _load_migration_script()
+    db_file = tmp_path / "netloom.db"
+    _populated_sqlite(db_file, monkeypatch)
+    role = "netloom_drift"
+    pg_url = _non_superuser_database(role)
+    try:
+        backup_service.alembic_upgrade(url=pg_url)
+        dst = make_engine(pg_url)
+        with dst.begin() as conn:
+            # What an old create_all()-built database looks like: a unique constraint is missing.
+            conn.exec_driver_sql("ALTER TABLE peer_network_access DROP CONSTRAINT uq_peer_network_access")
         dst.dispose()
+        with pytest.raises(script.MigrationError, match=r"Schema drift(.|\n)*peer_network_access: missing unique"):
+            script.copy_database(f"sqlite:///{db_file}", pg_url, out=lambda *_: None)
+    finally:
+        _drop_non_superuser_database(role)
+
+
+def test_copy_plan_breaks_the_cycles_with_nullable_columns_only():
+    script = _load_migration_script()
+    tables, deferred = script.copy_plan()
+    names = [t.name for t in tables]
+    assert names.index("organizations") < names.index("networks") < names.index("peers")
+    assert "peer_id" in deferred["networks"] and "network_id" in deferred["peers"]
+    from app.database import Base
+
+    for table, cols in deferred.items():
+        assert all(Base.metadata.tables[table].c[c].nullable for c in cols)
+
+
+def test_schema_drift_comparison():
+    script = _load_migration_script()
+    ref = {"t": {"columns": {"id": ("INTEGER", False)}, "pk": ("id",), "fks": [], "uniques": [("t_x_key", ("x",))], "indexes": []}}
+    assert script.schema_drift(ref, ref) == []
+    actual = {"t": {**ref["t"], "uniques": []}, "extra": ref["t"]}
+    problems = script.schema_drift(ref, actual)
+    assert "unexpected table extra" in problems
+    assert any("missing unique" in p for p in problems)
+
+
+def test_bootstrap_lock_is_a_no_op_on_sqlite():
+    from app.leader import bootstrap_lock
+
+    with bootstrap_lock(create_engine("sqlite://")):
+        pass
+
+
+@postgres_only
+def test_bootstrap_lock_serializes_nodes():
+    import threading
+
+    from app.leader import bootstrap_lock
+
+    other_engine = create_engine(TEST_DB_URL)
+    entered = threading.Event()
+    try:
+        with bootstrap_lock(engine):
+            def second_node():
+                with bootstrap_lock(other_engine):
+                    entered.set()
+
+            t = threading.Thread(target=second_node, daemon=True)
+            t.start()
+            assert not entered.wait(1.0)  # the second node waits while the first one seeds
+        assert entered.wait(10)
+        t.join(10)
+    finally:
+        other_engine.dispose()

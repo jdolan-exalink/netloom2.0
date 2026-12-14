@@ -127,6 +127,8 @@ class HealthResponse(BaseModel):
     tunnel_count: int
     uptime_seconds: int
     is_initialized: bool = True
+    # HA: True on the node holding the leader lock (always True on SQLite)
+    leader: bool = True
 
     model_config = {"from_attributes": True}
 
