@@ -2,7 +2,7 @@
 
 Open-source WireGuard control plane with a web dashboard. Manage peers, branch networks, Linux routes, and group-based access policies from a web dashboard.
 
-**Stack:** FastAPI · React · SQLite · Docker Compose
+**Stack:** FastAPI · React · SQLite or PostgreSQL · Docker Compose
 
 ---
 
@@ -21,7 +21,16 @@ Open-source WireGuard control plane with a web dashboard. Manage peers, branch n
 - **User management** — multi-user support with role-based access control
 - **Audit logging** — track all configuration changes and user actions
 - **System metrics** — monitor CPU, RAM, and WireGuard interface status
-- **Database backup/export** — create and download database backups
+- **Database backup/export** — create and download database backups; automatic daily, verified backups with rotation ([docs/BACKUPS.md](docs/BACKUPS.md))
+- **NAT traversal** — STUN, peer-to-peer mesh by NAT type and WireGuard-over-TLS relay for networks without UDP
+- **Internal DNS and internet gateway** — `<device>.<domain>` names and full-tunnel exit through a site
+- **Multiple VPN networks** — extra isolated WireGuard interfaces (wg1, wg2…) ([docs/MULTI-NETWORK.md](docs/MULTI-NETWORK.md))
+- **Organizations (multitenant)** — per-organization users, devices, networks and policies, with superadmins ([docs/MULTITENANT.md](docs/MULTITENANT.md))
+- **Dashboard roles, MFA and SSO** — admin / operator / read-only, TOTP two-step verification, OpenID Connect
+- **API tokens and CLI** — `netloomctl` ([docs/CLI.md](docs/CLI.md))
+- **Desktop agents** — Linux, Windows and macOS ([docs/AGENTS.md](docs/AGENTS.md))
+- **PostgreSQL and active/passive HA** — ([docs/POSTGRES-HA.md](docs/POSTGRES-HA.md))
+- **Prometheus metrics and alerts** — `/metrics`, in-app alerts and webhook
 
 ---
 
@@ -49,6 +58,11 @@ docker compose up -d
 | 7776 | TCP | Web dashboard (HTTPS) |
 | 7772 | TCP | Client sync API (HTTPS, self-signed by default) |
 | 7771 | TCP | Legacy client API (HTTP) — **disabled by default**, only for migrating 1.x clients |
+| 3478, 3479 | UDP | STUN (NAT discovery for agents) |
+| 7773 | TCP | WireGuard-over-TLS relay (for networks that block UDP) |
+| 51821+ | UDP | One per extra VPN network (wg1, wg2…), only if you create them |
+
+Internal DNS (UDP 53) only listens on the hub's tunnel addresses, never on public interfaces.
 
 ---
 
