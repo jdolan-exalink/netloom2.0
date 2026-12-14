@@ -11,7 +11,7 @@ DASHBOARD_HTTPS_URL="https://localhost:7776"
 
 # Credentials (change if needed)
 USERNAME="${TEST_USERNAME:-admin}"
-PASSWORD="${TEST_PASSWORD:-sode1450}"
+PASSWORD="${TEST_PASSWORD:?Definí TEST_PASSWORD con la contraseña del admin}"
 
 echo "========================================="
 echo "  NetLoom API Test Suite"
