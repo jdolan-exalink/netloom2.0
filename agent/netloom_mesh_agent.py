@@ -227,8 +227,9 @@ class Relay:
     """WireGuard over TLS when UDP to the hub is blocked: wg talks to 127.0.0.1:51829, each datagram
     travels as a 2-byte length + payload on one TLS connection to the hub's relay port."""
 
-    def __init__(self, api: "Api", port: int) -> None:
+    def __init__(self, api: "Api", port: int, peer_id: int | None = None) -> None:
         self.api, self.port = api, port
+        self.peer_id = peer_id  # tells the hub which interface (wg0 or an overlay) to forward to
         self.udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.udp.bind(RELAY_LOCAL)
         self.wg_addr: tuple[str, int] | None = None
@@ -244,7 +245,8 @@ class Relay:
             if not der or hashlib.sha256(der).hexdigest() != self.api.pin:
                 tls.close()
                 raise PinMismatch("relay certificate fingerprint does not match NETLOOM_CERT_SHA256")
-        tls.sendall(b"NLRELAY1 " + self.api.token.encode() + b"\n")
+        suffix = f" {self.peer_id}".encode() if self.peer_id else b""
+        tls.sendall(b"NLRELAY1 " + self.api.token.encode() + suffix + b"\n")
         line = b""
         while not line.endswith(b"\n") and len(line) < 64:
             chunk = tls.recv(1)
@@ -1106,10 +1108,13 @@ class Agent:
             self.close_relay()
             self.hub_endpoint(f"{srv['endpoint']}:{srv['listen_port']}")
             return
-        port = self.nat_settings().get("relay_port")
+        nat = self.nat_settings()
+        port = nat.get("relay_port")
         if port and os.environ.get("NETLOOM_RELAY") != "0":
             log("no hub handshake over UDP: switching to the TLS relay")
-            self.relay = Relay(self.api, port)
+            # Hubs that route per device (multi-network) learn which one this is.
+            peer_id = (self.cfg.get("metadata") or {}).get("peer_id") if nat.get("relay_peer") else None
+            self.relay = Relay(self.api, port, peer_id) if peer_id else Relay(self.api, port)
             self.hub_endpoint(f"{RELAY_LOCAL[0]}:{RELAY_LOCAL[1]}")
 
     def nat_settings(self) -> dict:

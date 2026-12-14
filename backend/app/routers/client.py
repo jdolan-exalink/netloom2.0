@@ -663,6 +663,9 @@ def get_client_settings(
     nat = {
         "stun_port": settings.stun_port if settings.stun_enabled else None,
         "relay_port": settings.relay_port if settings.relay_enabled and settings.tls_enabled else None,
+        # The relay accepts `NLRELAY1 <token> <peer id>` and forwards to that device's own
+        # interface (wg0 or its overlay). Older hubs lack the key: agents then send the token only.
+        "relay_peer": bool(settings.relay_enabled and settings.tls_enabled),
     }
     if not cfg:
         return {"client_retry_enabled": False, **nat}

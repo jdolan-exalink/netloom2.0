@@ -82,19 +82,62 @@ network (as before, the firewall decides).
 
 Direct peer-to-peer links are only offered between devices **of the same network**.
 
+## Internal DNS
+
+With internal DNS on (*Ajustes › DNS*), the hub resolver listens on UDP 53 at the hub
+address of `wg0` **and of every enabled extra network** (e.g. `10.60.0.1`), never on public
+interfaces. Each listener answers from its own zone:
+
+* on `wg0`: exactly as before — `hub.<domain>`, the Default organization's `wg0` devices and
+  its custom records;
+* on an extra network: `hub.<domain>` (that network's hub address), the devices **of that
+  network only** and the custom records of the network's organization. Names of `wg0`, of other
+  networks and of other organizations are NXDOMAIN there.
+
+Forwarding of outside names, NXDOMAIN and SERVFAIL work the same on every listener.
+Listeners follow the configuration: creating, enabling, disabling or deleting a network, or
+switching DNS on/off, adds or removes them on the fly (the `wg0` listener, as always, starts
+when DNS is turned on and stays until restart).
+
+Devices of an extra network get `DNS = <network hub address>, <domain>` when internal DNS is
+on, unless the network has its own DNS set (that explicit value wins); with DNS off they keep
+getting the network's DNS or the server DNS. `wg0` device configs do not change.
+
+Organizations that own an extra network can manage their own DNS records (*DNS* page); they
+are published on that organization's networks only.
+
+## Relay and STUN
+
+The WireGuard-over-TLS relay (TCP 7773) forwards each session to `127.0.0.1:<port>` of the
+device's own interface: `wg0`'s port, or its extra network's port. Current agents say which
+device they are (`NLRELAY1 <token> <peer id>`, advertised by `relay_peer: true` in
+`/api/v1/client/settings`); the device must belong to the token's user and be enabled, and its
+network must be enabled, otherwise the relay answers `ERR auth`. Older agents (token only) go to
+the extra network's port when all of the user's active devices are in that same network, else
+to `wg0` as before. The relay still only ever talks to loopback.
+
+STUN (UDP 3478/3479) only reports the public address it sees, so it already works for agents
+of every network; overlay ports can never take the STUN ports.
+
+## Alerts
+
+The *wg_down* alert (critical, system-wide: superadmins only) watches `wg0` (key `wg_down`) and
+every enabled extra network (key `wg_down:<iface>`, e.g. `wg_down:wg1`). An interface counts as
+down only when the `wg` tool is present, it can be queried, and this hub really runs it: it was
+up earlier in this process, or its config file exists in `/etc/wireguard`. Hosts without
+WireGuard (dev/test machines, containers without the interface, non-root processes) no longer
+get a permanent `wg_down` alert. Disabled or deleted networks are not watched.
+
 ## Limitations
 
-* **Exit node** (internet through a site) and the **internal DNS** (`hub.<domain>`,
-  `<device>.<domain>`) only serve the default network. Devices of extra networks get the
-  network's DNS (or the server DNS); their names are not published in the hub DNS; a device
-  of an extra network cannot be chosen as exit gateway. Full-tunnel devices of an extra
-  network leave through the hub's own NAT.
-* The **WireGuard-over-TLS relay** (port 7773) and STUN-assisted fallback reach `wg0` only;
-  agents in extra networks need direct UDP to their network's port.
+* **Exit node** (internet through a site) only serves the default network: a device of an
+  extra network cannot be chosen as exit gateway (409), is never used as one even if the setting
+  points at it, and full-tunnel devices of an extra network leave through the hub's own NAT.
 * **Client-app auto-provisioning** (username/password or AD sign-in) creates devices in the
   default network; move them afterwards if needed. Enrollment keys can name a network
   (`overlay_id`, see `docs/MULTITENANT.md`).
-* The *wg_down* alert watches `wg0` only.
+* Devices of `wg0` and of an extra network share the same DNS domain; a name is only resolvable
+  on the listener of the network it belongs to.
 * The dashboard / metrics add per-network peer counts (`netloom_overlay_peers`) only when
   extra networks exist.
 

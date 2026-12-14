@@ -5,8 +5,11 @@
   per socket (direct links can work); two different ports mean a symmetric NAT.
 * WireGuard relay over TLS (TCP `relay_port`, default 7773; 443 works too) for
   networks that block UDP. Frames are a 2-byte big-endian length plus one
-  WireGuard datagram. The first line authenticates with a client API access token;
-  traffic only ever goes to the local WireGuard port, so the relay is not an open proxy.
+  WireGuard datagram. The first line authenticates with a client API access token
+  (`NLRELAY1 <token>`, optionally followed by the agent's peer id). Traffic only ever goes
+  to a local WireGuard port on 127.0.0.1, so the relay is not an open proxy: wg0's port, or
+  the port of the overlay (wg1, ...) the agent's device belongs to (docs/MULTI-NETWORK.md).
+  STUN is interface-agnostic and serves agents of every overlay as is.
 """
 from __future__ import annotations
 
@@ -95,19 +98,44 @@ class _ToWireGuard(asyncio.DatagramProtocol):
             self.writer.write(struct.pack("!H", len(data)) + data)
 
 
+def parse_hello(line: bytes) -> tuple[str, int | None] | None:
+    """(token, peer id or None) of `NLRELAY1 <token>[ <peer id>]`; None if it isn't a hello."""
+    if not line.startswith(RELAY_HELLO):
+        return None
+    parts = line[len(RELAY_HELLO):].strip().decode(errors="replace").split()
+    if not parts or len(parts) > 2:
+        return None
+    if len(parts) == 2:
+        if not parts[1].isdigit():
+            return None
+        return parts[0], int(parts[1])
+    return parts[0], None
+
+
 async def handle_relay(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, wg_addr: tuple[str, int],
-                       verify) -> None:
-    """One agent connection: authenticate, then shuttle frames <-> one UDP socket to WireGuard."""
+                       verify, route=None) -> None:
+    """One agent connection: authenticate, then shuttle frames <-> one UDP socket to WireGuard.
+
+    `route(user_id, peer_id)` (blocking, run in a worker thread) picks the local WireGuard
+    port for that agent; None refuses the session. Without it every agent goes to `wg_addr`.
+    The host part is always 127.0.0.1.
+    """
     peer = writer.get_extra_info("peername")
     transport = None
     try:
         line = await asyncio.wait_for(reader.readline(), timeout=10)
-        if not line.startswith(RELAY_HELLO) or verify(line[len(RELAY_HELLO):].strip().decode(errors="replace")) is None:
+        hello = parse_hello(line)
+        user_id = verify(hello[0]) if hello else None
+        target = wg_addr
+        if user_id is not None and route is not None:
+            port = await asyncio.get_running_loop().run_in_executor(None, route, user_id, hello[1])
+            target = ("127.0.0.1", port) if port else None
+        if user_id is None or target is None:
             writer.write(b"ERR auth\n")
             return
         writer.write(b"OK\n")
         loop = asyncio.get_running_loop()
-        transport, _ = await loop.create_datagram_endpoint(lambda: _ToWireGuard(writer), remote_addr=wg_addr)
+        transport, _ = await loop.create_datagram_endpoint(lambda: _ToWireGuard(writer), remote_addr=target)
         logger.info("relay: %s connected", peer)
         while True:
             head = await reader.readexactly(2)
@@ -122,20 +150,60 @@ async def handle_relay(reader: asyncio.StreamReader, writer: asyncio.StreamWrite
         logger.info("relay: %s closed", peer)
 
 
-async def serve_relay(port: int, wg_port: int, ssl_ctx: ssl.SSLContext | None, verify, host: str = "0.0.0.0"):
+async def serve_relay(port: int, wg_port: int, ssl_ctx: ssl.SSLContext | None, verify, host: str = "0.0.0.0",
+                      route=None):
     return await asyncio.start_server(
-        lambda r, w: handle_relay(r, w, ("127.0.0.1", wg_port), verify), host, port, ssl=ssl_ctx)
+        lambda r, w: handle_relay(r, w, ("127.0.0.1", wg_port), verify, route), host, port, ssl=ssl_ctx)
+
+
+def relay_port_for(db, user_id: int, peer_id: int | None, default_port: int) -> int | None:
+    """The local WireGuard port a relayed agent talks to.
+
+    * With a peer id (current agents): that device must belong to the token's user and be
+      enabled; wg0 devices get `default_port`, overlay devices their overlay's port (None while
+      the overlay is disabled or gone, which refuses the session).
+    * Without one (older agents): the overlay port when all the user's active devices sit in
+      the same enabled overlay, else `default_port`, exactly as before overlays existed.
+    """
+    from app.models.overlay import Overlay
+    from app.models.peer import Peer
+
+    def port_of(p: Peer) -> int | None:
+        if p.overlay_id is None:
+            return default_port
+        ov = db.get(Overlay, p.overlay_id)
+        return ov.listen_port if ov is not None and ov.enabled else None
+
+    if peer_id is not None:
+        p = db.query(Peer).filter(Peer.id == peer_id, Peer.user_id == user_id).first()
+        if p is None or not p.is_enabled or p.revoked_at is not None or p.peer_type == "server":
+            return None
+        return port_of(p)
+    peers = db.query(Peer).filter(Peer.user_id == user_id, Peer.is_enabled == True,  # noqa: E712
+                                  Peer.revoked_at.is_(None), Peer.peer_type != "server").all()
+    ports = {port_of(p) for p in peers} - {None}
+    return ports.pop() if len(ports) == 1 else default_port
 
 
 def start_relay(port: int, wg_port: int, cert: str, key: str) -> None:
+    from app.database import SessionLocal
     from app.services.auth_service import CLIENT, verify_token
 
     ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
     ctx.load_cert_chain(cert, key)
 
+    def route(user_id: int, peer_id: int | None) -> int | None:
+        try:
+            with SessionLocal() as db:
+                return relay_port_for(db, user_id, peer_id, wg_port)
+        except Exception as e:  # noqa: BLE001 — database trouble: behave as before overlays
+            logger.warning("relay: %s", e)
+            return wg_port if peer_id is None else None
+
     def run() -> None:
         loop = asyncio.new_event_loop()
-        server = loop.run_until_complete(serve_relay(port, wg_port, ctx, lambda tok: verify_token(tok, CLIENT)))
+        server = loop.run_until_complete(serve_relay(port, wg_port, ctx, lambda tok: verify_token(tok, CLIENT),
+                                                     route=route))
         print(f"==> WireGuard relay on tls://0.0.0.0:{port}")
         loop.run_until_complete(server.serve_forever())
 

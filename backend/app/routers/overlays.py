@@ -50,7 +50,11 @@ def _apply(db: Session) -> None:
     """
     _bump_config_changed(db)
     db.commit()
-    wg_service.apply_config(db)
+    try:
+        wg_service.apply_config(db)
+    finally:
+        from app import dns
+        dns.start_from_db()  # one hub DNS listener per enabled overlay (no-op outside the server)
 
 
 @router.get("", response_model=OverlayList)

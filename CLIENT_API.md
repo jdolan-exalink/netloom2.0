@@ -532,14 +532,19 @@ func main() {
 
 ## NAT traversal (mesh agent)
 
-`GET /api/v1/client/settings` also returns `stun_port` and `relay_port` (null when off).
+`GET /api/v1/client/settings` also returns `stun_port` and `relay_port` (null when off), and
+`relay_peer` (true when the relay accepts a device id, see below).
 
 - **STUN** (UDP `stun_port` and `stun_port + 1`, IPv4 and IPv6): RFC 5389 Binding only. The agent
   asks both ports from one socket: same public port → `cone`, different → `symmetric`, no answer →
   `blocked`. It reports this as `nat_type` in `POST /mesh/candidates`. The server offers no direct link
   between two `symmetric` peers or with a `blocked` one; those keep going through the hub.
 - **Relay** (TCP `relay_port`, TLS with the client API certificate): for networks where UDP to the hub
-  is blocked. The agent sends `NLRELAY1 <access token>\n`, gets `OK\n`, then each WireGuard datagram as a
-  2-byte big-endian length plus payload, both ways. Traffic only goes to the hub's own WireGuard port.
+  is blocked. The agent sends `NLRELAY1 <access token>\n` (or `NLRELAY1 <access token> <peer id>\n`
+  when `relay_peer` is true), gets `OK\n`, then each WireGuard datagram as a 2-byte big-endian length
+  plus payload, both ways. Traffic only goes to one of the hub's own WireGuard ports on 127.0.0.1:
+  the port of the device's network (`wg0`, or its extra network `wg1`, ...). With a peer id the device
+  must belong to the token's user and be enabled (else `ERR auth`); without one, the hub uses the
+  extra network's port only when all of the user's active devices are in that same network.
   The agent switches after 60 s without a hub handshake and retries UDP every minute. Set
   `NETLOOM_RELAY=0` on the agent to never use it.

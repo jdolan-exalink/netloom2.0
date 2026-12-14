@@ -33,7 +33,7 @@ show up for superadmins, and the first two only when there is more than one orga
 | `devices` | `org_id` | Taken from the owner. |
 | `router_targets` | `org_id` | Taken from the peer. |
 | `overlays` (F12) | `org_id` | Created by superadmins for an organization (active one or `org_id` in the body). Organization admins can see theirs. Peers can only join overlays of their own organization, or the shared `wg0`. |
-| `dns_records` | `org_id` | The hub DNS publishes the **Default organization only** (see below). |
+| `dns_records` | `org_id` | Published on `wg0` for Default, and on each extra network (overlay) for the overlay's organization (see below). |
 | `api_tokens` | `org_id` | Taken from the owner. A token acts as its owner, in the owner's organization. |
 | `alerts` | `org_id` | Device alerts belong to the device's organization. System alerts (wg down, TLS, disk, backup, apply errors) go to Default and only superadmins see them. |
 | `audit_log` | `org_id` | Target's organization, else the actor's, else Default. |
@@ -168,10 +168,12 @@ works like this:
   organization's own LANs and branch offices.
 - **Mesh** (`mesh_service.peers_for`) never pairs devices of two organizations, whether the
   firewall is on or off.
-- **Internal DNS**: the hub's resolver cannot tell which organization a query comes from, so it
-  publishes only the **Default organization's** device names and records. Other organizations
-  get an empty record list in the UI; creating a record there returns 409. Their devices still
-  use the hub to resolve outside names.
+- **Internal DNS**: the resolver on `wg0` cannot tell which organization a query comes from, so
+  it publishes only the **Default organization's** `wg0` device names and records. Each extra
+  network (overlay) has its own listener on its hub address that publishes only that network's
+  devices and its organization's records (`docs/MULTI-NETWORK.md`). An organization with an
+  overlay manages its records in the UI; one without overlays gets an empty list and 409 on
+  create. Every device can still use the hub to resolve outside names.
 - **Access matrix / checker**: groups and networks are listed per organization. Changes that
   pair a group and a network of different organizations are rejected.
 
@@ -201,6 +203,6 @@ Revision `f14a0b1c2d3e` (down revision `c7d8e9f0a1b2`). PostgreSQL and SQLite sa
 - Usernames/emails, network names/subnets, resource names, overlay names and DNS record names
   are unique across the whole installation.
 - AD/LDAP sign-ins never move an existing account; SSO only creates read-only accounts.
-- Internal DNS only serves Default.
+- Internal DNS on `wg0` only serves Default; other organizations get names through their own overlays.
 - Devices in an overlay, sites with LANs and the exit gateway must be prepared before a move.
 - With the firewall off, peers of different organizations on `wg0` are not isolated.

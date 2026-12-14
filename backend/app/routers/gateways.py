@@ -115,42 +115,47 @@ def update_dns(body: DnsSettingsUpdate, db: Session = Depends(get_db), admin: Us
         cfg.dns_upstream = changes["upstream"]
     db.commit()
     audit_log(db, "dns.settings", user_id=admin.id, details=changes)
-    if cfg.dns_enabled:
-        from app import dns
-        dns.start_from_db()
+    from app import dns
+    dns.start_from_db()  # wg0 starts when turned on; overlay listeners follow the switch
     _apply(db)  # device configs carry the new DNS line
     return _dns_settings(cfg)
 
 
 @router.get("/api/dns/records", response_model=list[DnsRecordOut])
 def records(db: Session = Depends(get_db), _: User = Depends(require_admin), org: OrgScope = Depends(current_org)):
-    # The hub DNS publishes the Default organization only (docs/MULTITENANT.md).
-    if org.org_id not in (None, DEFAULT_ORG_ID):
-        return []
-    zone = dns_service.build_zone(db)
-    custom = {f"{r.name}.{zone.domain}": r for r in db.query(DnsRecord).filter(DnsRecord.org_id == DEFAULT_ORG_ID).all()}
-    out = []
-    for fqdn, addresses in zone.names.items():
-        name = fqdn[: -len(zone.domain) - 1]
-        rec = custom.get(fqdn)
-        for a in addresses:
-            mine = rec is not None and rec.address == a
-            out.append(DnsRecordOut(id=rec.id if mine else None, name=name, fqdn=fqdn, address=a,
-                                    source="custom" if mine else ("hub" if name == "hub" else "device")))
+    # wg0 publishes the Default organization; each extra overlay publishes its own peers and its
+    # organization's records (docs/MULTITENANT.md, docs/MULTI-NETWORK.md).
+    org_id = DEFAULT_ORG_ID if org.org_id is None else org.org_id
+    custom_rows = db.query(DnsRecord).filter(DnsRecord.org_id == org_id).all()
+    out, seen = [], set()
+    for zone in dns_service.org_zones(db, org_id):
+        custom = {f"{r.name}.{zone.domain}": r for r in custom_rows}
+        for fqdn, addresses in zone.names.items():
+            name = fqdn[: -len(zone.domain) - 1]
+            rec = custom.get(fqdn)
+            for a in addresses:
+                if (fqdn, a) in seen:  # a custom record shows up in every zone of the organization
+                    continue
+                seen.add((fqdn, a))
+                mine = rec is not None and rec.address == a
+                out.append(DnsRecordOut(id=rec.id if mine else None, name=name, fqdn=fqdn, address=a,
+                                        source="custom" if mine else ("hub" if name == "hub" else "device")))
     return out
 
 
 @router.post("/api/dns/records", response_model=DnsRecordOut, status_code=201)
 def add_record(body: DnsRecordCreate, db: Session = Depends(get_db), admin: User = Depends(require_admin),
                org: OrgScope = Depends(current_org)):
-    if org.target() != DEFAULT_ORG_ID:
-        raise HTTPException(409, "El DNS interno sólo publica nombres de la organización Default")
+    target = org.target()
+    zones = dns_service.org_zones(db, target)
+    if not zones:  # neither Default (wg0) nor the owner of an overlay: no listener would publish it
+        raise HTTPException(409, "El DNS interno sólo publica nombres de la organización Default o de sus redes VPN")
     cfg = _cfg(db)
-    zone = dns_service.build_zone(db)
     domain = dns_service.domain_of(cfg)
-    if db.query(DnsRecord).filter(DnsRecord.name == body.name).first() or f"{body.name}.{domain}" in zone.names:
+    if db.query(DnsRecord).filter(DnsRecord.name == body.name).first() or any(
+            f"{body.name}.{domain}" in z.names for z in zones):
         raise HTTPException(409, "Ese nombre ya existe")
-    rec = DnsRecord(name=body.name, address=body.address, org_id=DEFAULT_ORG_ID)
+    rec = DnsRecord(name=body.name, address=body.address, org_id=target)
     db.add(rec)
     db.commit()
     audit_log(db, "dns.record.create", user_id=admin.id, target_type="dns_record", target_id=rec.id,

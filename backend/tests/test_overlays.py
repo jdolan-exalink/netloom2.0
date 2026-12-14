@@ -375,7 +375,8 @@ def test_hub_dns_and_exit_stay_on_the_default_overlay(client, db, admin, hub):
     hub["cfg"].dns_enabled = True
     db.commit()
     conf = client.get(f"/api/peers/{member['id']}/config").text
-    assert "DNS = 1.1.1.1" in conf  # never the hub resolver on wg0
+    assert "DNS = 10.60.0.1, netloom" in conf  # the hub resolver on the overlay's own address, never wg0's
+    assert "100.169.0.1" not in conf
 
     assert client.put("/api/gateways/exit", json={"peer_id": member["id"]}).status_code == 409
     candidates = client.get("/api/gateways").json()["exit_candidates"]

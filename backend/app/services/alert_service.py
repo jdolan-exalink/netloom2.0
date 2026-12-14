@@ -57,6 +57,9 @@ class SystemState:
     now: datetime
     peers: list[PeerState] = field(default_factory=list)
     wg_up: bool | None = None  # None = unknown / not checked
+    # Enabled extra overlays (wg1, ...): interface → up (True), down (False), unknown (None).
+    overlays_up: dict[str, bool | None] = field(default_factory=dict)
+    overlay_names: dict[str, str] = field(default_factory=dict)  # interface → network name
     apply_error: str | None = None
     tls_cert_path: str | None = None
     tls_not_after: datetime | None = None
@@ -128,6 +131,14 @@ def evaluate(state: SystemState) -> list[DesiredAlert]:
             key="wg_down", kind="wg_down", severity="critical", subject=settings.wg_interface,
             message=f"La interfaz WireGuard {settings.wg_interface} está caída",
         ))
+    for iface, up in sorted(state.overlays_up.items()):
+        if up is False:
+            name = state.overlay_names.get(iface)
+            network = f" (red «{name}»)" if name else ""
+            out.append(DesiredAlert(
+                key=f"wg_down:{iface}", kind="wg_down", severity="critical", subject=iface,
+                message=f"La interfaz WireGuard {iface}{network} está caída",
+            ))
     if state.apply_error:
         out.append(DesiredAlert(
             key="apply_error", kind="apply_error", severity="critical", subject=settings.wg_interface,
@@ -193,6 +204,37 @@ def _auto_backup_alerts(state: SystemState) -> list[DesiredAlert]:
 
 # ─── State collection ─────────────────────────────────────────────────────────
 
+# Interfaces seen up by this process. See watched_state().
+_seen_up: set[str] = set()
+
+
+def watched_state(iface: str, conf_path: str | Path) -> bool | None:
+    """Interface state for the wg_down alert, without false positives.
+
+    `is_interface_up()` used to be the source: any non-zero exit of `wg show` meant "down",
+    so hosts without WireGuard (dev/test machines with wireguard-tools but no interface, a
+    container without NET_ADMIN, a non-root process) had a permanent wg_down alert. Now:
+
+    * no `wg` binary, or not allowed to query → unknown (no alert);
+    * up → up, and remembered;
+    * absent/down → down only if this hub runs that interface: it was up earlier in this
+      process, or its config file exists (NetLoom writes it on every apply, so a real hub
+      whose interface failed to come up at boot still alerts). Otherwise unknown.
+    """
+    from app.services import wg_service
+
+    try:
+        up = wg_service.interface_state(iface)
+    except Exception:  # noqa: BLE001
+        return None
+    if up:
+        _seen_up.add(iface)
+        return True
+    if up is None:
+        return None
+    return False if iface in _seen_up or Path(conf_path).exists() else None
+
+
 
 def _cert_not_after(path: str) -> datetime | None:
     try:
@@ -245,15 +287,20 @@ def collect_state(db: Session, now: datetime | None = None) -> SystemState:
     backup_ts = backup_service.last_backup_at()
     auto_error, auto_silence = backup_service.auto_alert_state(now.replace(tzinfo=timezone.utc).timestamp())
     cfg = db.query(ServerConfig).first()
-    try:
-        wg_up = wg_service.is_interface_up()
-    except Exception:
-        wg_up = None
+    wg_up = watched_state(settings.wg_interface, settings.wg_config_file)
+    overlays_up, overlay_names = {}, {}
+    from app.models.overlay import Overlay
+    from app.services.overlay_service import config_path
+    for ov in db.query(Overlay).filter(Overlay.enabled == True).order_by(Overlay.id).all():  # noqa: E712
+        overlays_up[ov.interface_name] = watched_state(ov.interface_name, config_path(ov.interface_name))
+        overlay_names[ov.interface_name] = ov.name
 
     return SystemState(
         now=now,
         peers=peers,
         wg_up=wg_up,
+        overlays_up=overlays_up,
+        overlay_names=overlay_names,
         apply_error=wg_service.last_apply_error,
         tls_cert_path=settings.tls_cert_path if settings.tls_enabled else None,
         tls_not_after=_cert_not_after(settings.tls_cert_path) if settings.tls_enabled else None,
