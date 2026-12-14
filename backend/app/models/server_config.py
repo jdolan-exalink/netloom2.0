@@ -30,6 +30,8 @@ class ServerConfig(Base):
     api_https_port: Mapped[int] = mapped_column(Integer, nullable=False, default=7772)
     api_http_enabled: Mapped[bool] = mapped_column(nullable=False, default=False)  # legacy 7771, insecure
     mesh_enabled: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")  # P2P between devices
+    # New devices and new keys at login wait for an admin (docs/CLIENT_API.md, approval_status).
+    device_approval_required: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
     vpn_domain: Mapped[str | None] = mapped_column(String, nullable=True)
     # Internal DNS on the hub's tunnel address: <device>.<vpn_domain> plus dns_records; the rest is forwarded.
     dns_enabled: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")

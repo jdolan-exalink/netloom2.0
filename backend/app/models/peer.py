@@ -29,6 +29,10 @@ class Peer(Base):
     # "server": NetLoom generated the pair; "client": the device generated it and only sent its public key.
     key_source: Mapped[str] = mapped_column(String, nullable=False, default="server", server_default="server")
     key_rotated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Device approval (server_config.device_approval_required): "approved" | "pending". A new
+    # device waiting for approval is also disabled; a new key waits in pending_public_key.
+    approval_status: Mapped[str] = mapped_column(String, nullable=False, default="approved", server_default="approved")
+    pending_public_key: Mapped[str | None] = mapped_column(String, nullable=True)
     public_key: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     preshared_key: Mapped[str | None] = mapped_column(String, nullable=True)
     assigned_ip: Mapped[str] = mapped_column(String, unique=True, nullable=False)  # e.g., 100.169.0.2/32

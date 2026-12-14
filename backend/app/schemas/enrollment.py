@@ -13,6 +13,7 @@ class EnrollmentKeyCreate(BaseModel):
     tunnel_mode: Literal["split", "full"] = "split"
     device_type: Literal["server", "laptop", "router"] = "server"
     overlay_id: int | None = Field(None, ge=1)  # VPN network to join (None: default network, wg0)
+    preapproved: bool = True  # machines joining with it skip device approval
 
     @field_validator("name")
     @classmethod
@@ -42,6 +43,7 @@ class EnrollmentKeyResponse(BaseModel):
     device_type: str
     overlay_id: int | None = None
     overlay_name: str | None = None
+    preapproved: bool = True
     expires_at: datetime | None
     revoked_at: datetime | None
     last_used_at: datetime | None
