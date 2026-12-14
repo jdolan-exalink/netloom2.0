@@ -342,6 +342,18 @@ def client_login(
             detail="Invalid credentials",
         )
 
+    return _complete_client_login(db, user, request, response, body.public_key, auth_source)
+
+def _complete_client_login(
+    db: Session,
+    user: User,
+    request: Request,
+    response: Response,
+    public_key: str | None,
+    method: str,
+) -> ClientLoginResponse:
+    """Everything after the person is identified (password, AD or SSO): the single-session check,
+    device approval, the device itself and a session bound to the device's key."""
     # Active presence is tracked independently from downloads and application ACKs.
     existing_peer = (
         db.query(Peer)
@@ -375,29 +387,29 @@ def client_login(
     if approval:
         # Device approval binds the session to a device-generated key: without one there is
         # nothing to approve, and the server's own key would be handed to any password holder.
-        if not body.public_key:
+        if not public_key:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Este servidor exige aprobación de equipos: el cliente tiene que generar su clave (public_key). Actualizá el cliente.",
             )
         try:  # before anything is created: a bad or taken key leaves no device behind
-            approval_service.check_login_key(db, body.public_key, existing_peer.id if existing_peer else None)
+            approval_service.check_login_key(db, public_key, existing_peer.id if existing_peer else None)
         except ValueError as e:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
     # Auto-provision peer if needed (uses username only, no OS)
     peer = _get_or_create_peer(db, user, request)
-    if body.public_key:
+    if public_key:
         if approval:
             try:
-                approval_service.request_key(db, peer, body.public_key)
+                approval_service.request_key(db, peer, public_key)
             except approval_service.KeyRequestPending as e:
                 raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
             except ValueError as e:
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
         else:
-            _adopt_or_400(db, peer, body.public_key)
-    device_key = body.public_key.strip() if body.public_key else None
+            _adopt_or_400(db, peer, public_key)
+    device_key = public_key.strip() if public_key else None
 
     access_token = create_access_token(user.id, CLIENT, device_key=device_key)
     refresh_token_str = create_refresh_token(
@@ -423,6 +435,7 @@ def client_login(
         user_id=user.id,
         target_type="user",
         target_id=user.id,
+        details={"method": method},
     )
 
     return ClientLoginResponse(
