@@ -38,6 +38,8 @@ COPY --from=frontend-build /app/backend/static ./static
 # Copy entrypoint
 COPY scripts/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
+# Restore check for backups: python /scripts/verify_backup.py <file>
+COPY scripts/verify_backup.py /scripts/verify_backup.py
 
 # Create data and certs directories
 RUN mkdir -p /app/data /etc/wireguard /app/certs
