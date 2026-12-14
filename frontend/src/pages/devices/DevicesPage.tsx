@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, Plus, Server, User } from "lucide-react";
+import { Building2, Plus, QrCode, Server, User } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -14,6 +14,7 @@ import type { Peer } from "@/types/peer";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DeviceDetail } from "./DeviceDetail";
 import { EnrollDialog } from "./EnrollDialog";
+import { QrEnrollDialog } from "./QrEnrollDialog";
 import { DeviceFilters, filterDevices, listableDevices, type DeviceFilter } from "./DeviceFilters";
 import { DeviceStats } from "./DeviceStats";
 import { DeviceTable, type RowAction } from "./DeviceTable";
@@ -70,6 +71,7 @@ export function DevicesPage() {
   const [confirm, setConfirm] = useState<{ peer: Peer; kind: ConfirmKind } | null>(null);
   const [wizard, setWizard] = useState<"roadwarrior" | "branch_office" | null>(null);
   const [enrollOpen, setEnrollOpen] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
 
   const peersQuery = useQuery({
@@ -282,6 +284,22 @@ export function DevicesPage() {
                     <span className="block text-xs text-on-surface-variant">{t("devices.addMachineHint")}</span>
                   </span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddOpen(false);
+                    setQrOpen(true);
+                  }}
+                  className="flex min-h-14 w-full items-start gap-3 rounded-m3-md px-3 py-2.5 text-left hover:bg-surface-2"
+                >
+                  <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-m3-sm bg-primary/15 text-primary">
+                    <QrCode className="size-4" aria-hidden />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-bold text-on-surface">{t("devices.addQr")}</span>
+                    <span className="block text-xs text-on-surface-variant">{t("devices.addQrHint")}</span>
+                  </span>
+                </button>
               </div>
             </>
           )}
@@ -439,6 +457,7 @@ export function DevicesPage() {
       )}
 
       <EnrollDialog open={enrollOpen} onClose={() => setEnrollOpen(false)} />
+      <QrEnrollDialog open={qrOpen} onClose={() => setQrOpen(false)} />
 
       {confirm && (
         <ConfirmDialog
