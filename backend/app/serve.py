@@ -26,8 +26,11 @@ LOGGING_CONFIG = {
             "class": "logging.StreamHandler",
             "formatter": "default",
             "stream": "ext://sys.stdout",
+            "filters": ["redact_tokens"],
         },
     },
+    # WebSocket clients may pass the access token as ?token=: never write it to the logs.
+    "filters": {"redact_tokens": {"()": "app.utils.log_redact.RedactTokens"}},
     "root": {"handlers": ["default"], "level": "INFO"},
 }
 

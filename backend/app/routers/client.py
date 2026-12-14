@@ -612,6 +612,8 @@ def report_client_disconnect(
     if peer:
         # Clear the presence timestamp so the single-session check lets the next login in.
         peer.last_seen_at = None
+        from app.services import client_events
+        client_events.emit(db, client_events.SESSION_REVOKED, user.id, peer.id, reason="disconnected")
         db.commit()
 
     log_connection(
@@ -686,7 +688,8 @@ def get_client_settings(
         "relay_peer": bool(settings.relay_enabled and settings.tls_enabled),
     }
     from app.version import VERSION
-    versions = {"server_version": VERSION, "min_client_version": min_client_version()}
+    versions = {"server_version": VERSION, "min_client_version": min_client_version(),
+                "events": "/api/v1/client/events"}  # WebSocket with real-time hints (client_events.py)
     if not cfg:
         return {"client_retry_enabled": False, **nat, **versions}
     return {"client_retry_enabled": cfg.client_retry_enabled, **nat, **versions}

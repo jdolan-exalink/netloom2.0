@@ -8,6 +8,11 @@ Newest first.
 ## Unreleased
 
 ### Added
+- **Real-time events for clients**: WebSocket `GET /api/v1/client/events` (bearer token or
+  `?token=`, redacted from the logs) with `config_changed`, `mesh_changed`, `session_revoked`
+  and a `ping` every 25 s, scoped to the caller's devices. Fan-out in-process and, with
+  PostgreSQL, across nodes with `LISTEN/NOTIFY`. `GET /settings` advertises it in `events`;
+  polling stays the fallback. See [docs/CLIENT_API.md](docs/CLIENT_API.md#real-time-events-get-events).
 - One product version: `GET /api/v1/client/settings` returns `server_version` and
   `min_client_version` (default `2.0.0` in `backend/app/version.py`, override with
   `NETLOOM_MIN_CLIENT_VERSION`); clients below the minimum ask the user to update (#41).

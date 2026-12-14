@@ -170,6 +170,8 @@ def revoke_all_user_tokens(db: Session, user_id: int) -> int:
         )
         .update({"revoked_at": datetime.now(timezone.utc)})
     )
+    from app.services import client_events
+    client_events.emit(db, client_events.SESSION_REVOKED, user_id, reason="sessions_revoked")
     db.commit()
     return count
 
