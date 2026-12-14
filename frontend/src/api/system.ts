@@ -17,6 +17,7 @@ export interface ServerConfig {
   api_https_port: number;
   api_http_enabled: boolean;
   mesh_enabled: boolean;
+  device_approval_required: boolean;
   vpn_domain: string | null;
 }
 
@@ -34,6 +35,7 @@ export interface ServerConfigUpdate {
   api_https_port?: number;
   api_http_enabled?: boolean;
   mesh_enabled?: boolean;
+  device_approval_required?: boolean;
   vpn_domain?: string | null;
 }
 

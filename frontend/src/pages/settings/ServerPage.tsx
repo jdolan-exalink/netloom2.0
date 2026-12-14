@@ -6,6 +6,7 @@ import { systemApi, type ServerConfigUpdate } from "@/api/system";
 import { ThemePicker } from "@/components/ui/theme-picker";
 import { LegacyHttpSwitch } from "@/pages/settings/LegacyHttpSwitch";
 import { MeshSwitch } from "@/pages/settings/MeshSwitch";
+import { ApprovalSwitch } from "@/pages/settings/ApprovalSwitch";
 import { Input } from "@/components/ui/input";
 import { KeyRound, SlidersHorizontal } from "lucide-react";
 import { CopyButton, ConfirmDialog } from "./shared";
@@ -70,6 +71,7 @@ export function ServerPage() {
         api_https_port: cfg.api_https_port,
         api_http_enabled: cfg.api_http_enabled,
         mesh_enabled: cfg.mesh_enabled,
+        device_approval_required: cfg.device_approval_required,
       });
   }, [cfg, resetCfg]);
 
@@ -234,6 +236,12 @@ export function ServerPage() {
             <MeshSwitch
               value={!!watchCfg("mesh_enabled")}
               onChange={(v) => setCfgValue("mesh_enabled", v, { shouldDirty: true })}
+            />
+
+            {/* Device approval: new devices and new keys wait for an admin */}
+            <ApprovalSwitch
+              value={!!watchCfg("device_approval_required")}
+              onChange={(v) => setCfgValue("device_approval_required", v, { shouldDirty: true })}
             />
 
             {/* Legacy HTTP client API (7771): insecure, confirmed before enabling */}

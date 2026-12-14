@@ -20,6 +20,7 @@ export interface EnrollmentKey {
   /** VPN network the machines join (null: the default network). */
   overlay_id?: number | null;
   overlay_name?: string | null;
+  preapproved?: boolean;
 }
 
 export interface EnrollmentKeyCreate {
@@ -30,6 +31,8 @@ export interface EnrollmentKeyCreate {
   group_ids: number[];
   tunnel_mode: "split" | "full";
   overlay_id?: number | null;
+  /** Machines joining with the key skip device approval (default true). */
+  preapproved?: boolean;
 }
 
 export interface InstallInfo {

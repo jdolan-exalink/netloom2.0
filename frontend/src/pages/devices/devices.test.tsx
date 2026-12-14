@@ -35,6 +35,8 @@ const api = vi.hoisted(() => ({
   revoke: vi.fn(),
   regenerateKeys: vi.fn(),
   toggle: vi.fn(),
+  approve: vi.fn(),
+  reject: vi.fn(),
   update: vi.fn(),
   updateGroups: vi.fn(),
   upsertOverride: vi.fn(),
@@ -659,5 +661,56 @@ describe("deep link from the map", () => {
   it("opens the device given in ?id=", async () => {
     renderPage("/peers?id=3");
     expect(await screen.findByRole("region", { name: "Detalle de pedro-movil" })).toBeInTheDocument();
+  });
+});
+
+describe("Aprobación de equipos", () => {
+  const WAITING: Peer[] = [
+    ...PEERS,
+    peer({ id: 7, name: "ana@local", owner: "ana", assigned_ip: "100.169.0.17/32", is_enabled: false, approval_status: "pending" }),
+    peer({ id: 8, name: "beto@local", owner: "beto", assigned_ip: "100.169.0.18/32", pending_public_key: "NEWKEY0123456789abcdefghijklmnopqrstuvwxyz=" }),
+  ];
+
+  beforeEach(() => {
+    api.list.mockResolvedValue({ data: WAITING });
+    api.approve.mockResolvedValue({ data: WAITING[4] });
+    api.reject.mockResolvedValue({ data: WAITING[5] });
+  });
+
+  it("filters the devices waiting for approval and marks them", async () => {
+    renderPage();
+    await screen.findByText("ana@local");
+    const chips = within(screen.getByRole("group", { name: "Filtrar equipos" }));
+    const pill = chips.getByRole("button", { name: /Por aprobar/ });
+    expect(pill).toHaveTextContent("2");
+    await userEvent.click(pill);
+    expect(rows()).toHaveLength(2);
+    expect(screen.getAllByText("Espera aprobación")).toHaveLength(2);
+  });
+
+  it("approves from the row menu", async () => {
+    renderPage();
+    await screen.findByText("ana@local");
+    await userEvent.click(screen.getByRole("button", { name: "Más acciones ana@local" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Aprobar ana@local" }));
+    expect(api.approve).toHaveBeenCalledWith(7);
+  });
+
+  it("asks before rejecting", async () => {
+    renderPage();
+    await screen.findByText("beto@local");
+    await userEvent.click(screen.getByRole("button", { name: "Más acciones beto@local" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Rechazar beto@local" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(api.reject).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Rechazar pedido" }));
+    expect(api.reject).toHaveBeenCalledWith(8);
+  });
+
+  it("does not offer approval for approved devices", async () => {
+    renderPage();
+    await screen.findByText("lucia-laptop");
+    await userEvent.click(screen.getByRole("button", { name: "Más acciones lucia-laptop" }));
+    expect(screen.queryByRole("menuitem", { name: /Aprobar/ })).toBeNull();
   });
 });

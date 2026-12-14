@@ -33,6 +33,12 @@ export const peersApi = {
 
   toggle: (id: number) => client.post<Peer>(`/peers/${id}/toggle`),
 
+  /** Device approval: let a new device, or its new key, in. */
+  approve: (id: number) => client.post<Peer>(`/peers/${id}/approve`),
+
+  /** Device approval: discard the new key, or revoke the new device. */
+  reject: (id: number) => client.post<Peer>(`/peers/${id}/reject`),
+
   regenerateKeys: (id: number) => client.post<Peer>(`/peers/${id}/regenerate-keys`),
 
   configUrl: (id: number) => buildSameOriginApiUrl(`/api/peers/${id}/config`),
