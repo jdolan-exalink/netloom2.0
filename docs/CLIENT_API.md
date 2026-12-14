@@ -442,8 +442,9 @@ against carelessness, not against a modified client.
 
 `status`: `ok`, `failing`, `unknown` or `null` (never evaluated). In quarantine `allowed_ips`
 holds only the remediation networks and the VPN subnet, never `0.0.0.0/0`, so the device keeps
-its own internet to fix itself. When the state changes the device gets a new configuration
-revision; with `/config/version` polling, the change shows within one poll.
+its own internet to fix itself. Entering or leaving quarantine changes the routes, so the
+device gets a new configuration revision; other changes (a new failure in warn mode) show at the
+next `GET /config`.
 
 ## Mesh
 
