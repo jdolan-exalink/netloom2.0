@@ -44,6 +44,12 @@ class ServerConfig(Base):
     oidc_client_id: Mapped[str | None] = mapped_column(String, nullable=True)
     oidc_client_secret: Mapped[str | None] = mapped_column(String, nullable=True)  # encrypted
     oidc_button_label: Mapped[str | None] = mapped_column(String, nullable=True)
+    # The panel's callback URL registered at the provider, saved with the SSO settings: the client
+    # API (7772) does not know the panel's address and the app's SSO goes through it.
+    oidc_redirect_uri: Mapped[str | None] = mapped_column(String, nullable=True)
+    # People unknown to NetLoom whose email domain an organization owns become VPN users at their
+    # first SSO sign-in from the app.
+    oidc_client_autoprovision: Mapped[bool] = mapped_column(nullable=False, default=True, server_default="1")
     mfa_required: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
     # Active Directory Configuration
     ad_enabled: Mapped[bool] = mapped_column(nullable=False, default=False)

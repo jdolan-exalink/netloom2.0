@@ -791,6 +791,9 @@ def get_client_settings(
     }
     from app.version import VERSION
     versions = {"server_version": VERSION, "min_client_version": min_client_version()}
+    from app.services import client_sso_service
+    sso_on = client_sso_service.sso_available(cfg)
+    versions["sso"] = {"enabled": sso_on, "label": (cfg.oidc_button_label or "SSO") if sso_on else None}
     if not cfg:
         return {"client_retry_enabled": False, **nat, **versions}
     return {"client_retry_enabled": cfg.client_retry_enabled, **nat, **versions}
