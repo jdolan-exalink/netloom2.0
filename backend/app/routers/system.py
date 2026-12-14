@@ -75,7 +75,14 @@ def health(db: Session = Depends(get_db)):
         tunnel_count=tunnel_count,
         uptime_seconds=uptime_seconds,
         is_initialized=is_initialized,
+        leader=_leader_status(),
     )
+
+
+def _leader_status() -> bool:
+    from app.main import leader
+
+    return leader.current
 
 
 @router.get("/server-config", response_model=ServerConfigResponse)
@@ -195,6 +202,8 @@ def backup_info(_: User = Depends(require_admin)):
         "supported": supported,
         "engine": "sqlite" if settings.is_sqlite else "postgresql",
         "message": None if supported else backup_service.UNSUPPORTED_MESSAGE,
+        "auto": backup_service.auto_info(),
+        "backups": backup_service.list_backups() if supported else [],
     }
 
 

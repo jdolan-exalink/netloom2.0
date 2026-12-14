@@ -1,0 +1,48 @@
+# Two-node active/passive smoke test (scripts/ha_smoke.sh). NOT for production:
+# throwaway secrets, no WireGuard (no NET_ADMIN, no host network: wg apply fails and the
+# dashboard keeps running, which is all the leader-election test needs).
+#
+#   scripts/ha_smoke.sh            # builds, runs the scenario, tears everything down
+name: netloom-ha-test
+
+x-node: &node
+  image: netloom-ha-test:latest
+  pull_policy: never  # built once by node-a (scripts/ha_smoke.sh runs `build node-a` first)
+  depends_on:
+    postgres:
+      condition: service_healthy
+  environment: &node-env
+    NETLOOM_SECRET_KEY: ha-smoke-test-secret-key-0123456789abcdef0123456789abcdef
+    NETLOOM_ADMIN_PASSWORD: ha-smoke-Admin-pw-1
+    NETLOOM_SERVER_ENDPOINT: vpn.ha-test.invalid
+    NETLOOM_SERVER_PORT: "51820"
+    NETLOOM_SUBNET: 100.169.0.0/16
+    NETLOOM_DATABASE_URL: postgresql+psycopg://netloom:ha-test-pw@postgres:5432/netloom
+    NETLOOM_TLS_ENABLED: "true"
+    NETLOOM_STUN_ENABLED: "false"
+    NETLOOM_RELAY_ENABLED: "false"
+    NETLOOM_LEADER_CHECK_INTERVAL: "2"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: netloom
+      POSTGRES_PASSWORD: ha-test-pw
+      POSTGRES_DB: netloom
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U netloom -d netloom"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  node-a:
+    <<: *node
+    build: .
+    ports:
+      - "127.0.0.1:${HA_PORT_A:-17901}:7777"
+
+  node-b:
+    <<: *node
+    ports:
+      - "127.0.0.1:${HA_PORT_B:-17902}:7777"

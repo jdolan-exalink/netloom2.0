@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
 from app.database import Base, SessionLocal, engine
-from app.leader import LeaderElection
+from app.leader import LeaderElection, bootstrap_lock
 from app.services import ad_service, config_service
 from app.services.auth_service import insecure_secret_reason, lock_blank_ad_passwords
 from app.middleware.csrf import CSRFMiddleware
@@ -87,6 +87,30 @@ async def watch_alerts():
             await asyncio.to_thread(tick)
 
 
+async def watch_leader():
+    """Keep the leader election fresh (and /api/system/health's `leader` accurate) even when no
+    loop asked recently: on PostgreSQL a passive node takes over within this interval."""
+    while True:
+        await is_leader()
+        await asyncio.sleep(max(1, settings.leader_check_interval))
+
+
+async def watch_backups():
+    """Automatic daily SQLite backup (leader only; skipped on PostgreSQL: use pg_dump)."""
+    import time
+
+    from app.services import backup_service
+
+    await asyncio.to_thread(backup_service.mark_scheduler_started)
+    while True:
+        await asyncio.sleep(60)
+        try:
+            if backup_service.auto_backup_due(time.time()) and await is_leader():
+                await asyncio.to_thread(backup_service.run_auto_backup)
+        except Exception:
+            logging.getLogger(__name__).exception("Automatic backup scheduler failed")
+
+
 def _ensure_overlays_up() -> None:
     """Extra VPN overlays (wg1, ...): bring enabled ones up, like the entrypoint does for wg0.
 
@@ -117,8 +141,9 @@ async def lifespan(app: FastAPI):
     # Seed defaults if not present
     db = SessionLocal()
     try:
-        create_admin_user(db)
-        create_server_config(db)
+        with bootstrap_lock(engine):  # HA: another node may be seeding the same database right now
+            create_admin_user(db)
+            create_server_config(db)
         config_service.warn_about_database_hooks(db)
         lock_blank_ad_passwords(db)
         ad_service.upgrade_stored_bind_password(db)
@@ -126,7 +151,7 @@ async def lifespan(app: FastAPI):
         db.close()
     await asyncio.to_thread(_ensure_overlays_up)
 
-    watchers = [asyncio.create_task(watch_routes()), asyncio.create_task(watch_routers()), asyncio.create_task(watch_alerts())]
+    watchers = [asyncio.create_task(w()) for w in (watch_leader, watch_routes, watch_routers, watch_alerts, watch_backups)]
     try:
         yield
     finally:

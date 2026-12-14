@@ -179,7 +179,41 @@
     "restoredDesc": "Restart NetLoom to apply the config. Environment variables (.env) must be copied manually.",
     "restoreError": "Couldn't restore the backup",
     "postgresTitle": "PostgreSQL database: back up with pg_dump",
-    "postgresDesc": "This NetLoom runs on PostgreSQL. Panel backups only exist with SQLite: back up the database with pg_dump and restore it with pg_restore (see docs/POSTGRES-HA.md)."
+    "postgresDesc": "This NetLoom runs on PostgreSQL. Panel backups only exist with SQLite: back up the database with pg_dump and restore it with pg_restore (see docs/POSTGRES-HA.md).",
+    "auto": {
+      "title": "Automatic backups",
+      "schedule": "Schedule",
+      "daily": "Every day at {{hour}}",
+      "retention": "Retention",
+      "keep_one": "{{count}} backup kept",
+      "keep_other": "{{count}} backups kept",
+      "last": "Last automatic backup",
+      "next": "Next",
+      "never": "Never",
+      "lastError": "The last backup failed ({{when}}):",
+      "hint": "Every backup is checked with integrity_check and includes the WireGuard configuration. Only automatic backups (auto-*) are rotated; manual and pre-upgrade backups are never deleted. Check that a backup can be restored with scripts/verify_backup.py.",
+      "files": "Backups on the server",
+      "noFiles": "No backups on the server yet.",
+      "status": {
+        "ok": "Up to date",
+        "failed": "Failing",
+        "pending": "Pending",
+        "disabled": "Disabled",
+        "unsupported": "Not available"
+      },
+      "col": {
+        "name": "File",
+        "kind": "Type",
+        "date": "Date",
+        "size": "Size"
+      },
+      "kind": {
+        "auto": "Automatic",
+        "manual": "Manual",
+        "pre-deploy": "Before upgrade",
+        "before-restore": "Before restore"
+      }
+    }
   },
   "wg": {
     "advanced": "Advanced action",

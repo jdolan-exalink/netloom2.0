@@ -20,7 +20,8 @@
     "disk_low": "Low disk space",
     "wg_down": "WireGuard down",
     "apply_error": "Failed to apply configuration",
-    "backup_stale": "Backup is old"
+    "backup_stale": "Backup is old",
+    "backup_failed": "Automatic backup failed"
   },
   "time": {
     "justNow": "just now"
