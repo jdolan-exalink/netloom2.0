@@ -75,6 +75,11 @@ export function NetworkDetail({ network, peers, tab, onTabChange, onAction, embe
     onSuccess: refresh,
   });
 
+  const toggleRemediation = useMutation({
+    mutationFn: (remediation: boolean) => networksApi.update(network.id, { remediation }),
+    onSuccess: refresh,
+  });
+
   const setGateway = useMutation({
     mutationFn: (peerId: number | null) => networksApi.update(network.id, { peer_id: peerId, gateway_ip: null }),
     onSuccess: refresh,
@@ -154,6 +159,20 @@ export function NetworkDetail({ network, peers, tab, onTabChange, onAction, embe
               />
               <span className="text-sm font-semibold text-on-surface">
                 {network.nat_enabled ? t("sites.detail.natEnabled") : t("sites.detail.natDisabled")}
+              </span>
+            </label>
+          </Section>
+
+          <Section title={t("sites.detail.remediationTitle")} hint={t("sites.detail.remediationHint")}>
+            <label className="flex cursor-pointer items-center gap-3">
+              <Switch
+                checked={!!network.remediation}
+                disabled={toggleRemediation.isPending}
+                onCheckedChange={(v) => toggleRemediation.mutate(v)}
+                aria-label={t("sites.detail.remediationAria", { name: network.name })}
+              />
+              <span className="text-sm font-semibold text-on-surface">
+                {network.remediation ? t("sites.detail.remediationOn") : t("sites.detail.remediationOff")}
               </span>
             </label>
           </Section>

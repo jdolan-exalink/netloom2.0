@@ -142,7 +142,8 @@
       "disconnected": "Desconectados",
       "pending": "Sin aplicar",
       "sites": "Sitios",
-      "approval": "Por aprobar"
+      "approval": "Por aprobar",
+      "posture": "No cumple"
     },
     "col": {
       "device": "Equipo",
@@ -518,6 +519,17 @@
       "newDevice": "Equipo nuevo: no tiene acceso a la VPN hasta que lo apruebes.",
       "newKey": "Pidió entrar desde otra computadora con una clave nueva. Mientras tanto sigue funcionando la clave anterior.",
       "key": "Clave nueva"
+    },
+    "posture": {
+      "title": "Seguridad del equipo",
+      "failing": "No cumple",
+      "quarantined": "En cuarentena",
+      "unknown": "Sin datos de seguridad",
+      "ok": "Cumple los requisitos",
+      "quarantineDesc": "En cuarentena: solo llega a las redes de remediación hasta que cumpla.",
+      "exempt": "Eximir de los requisitos de seguridad",
+      "selfReport": "El equipo informa sobre sí mismo: sirve contra descuidos, no contra un cliente modificado.",
+      "reported": "Último informe"
     }
   },
   "map": {

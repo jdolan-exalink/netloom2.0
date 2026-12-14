@@ -7,6 +7,7 @@ import { ThemePicker } from "@/components/ui/theme-picker";
 import { LegacyHttpSwitch } from "@/pages/settings/LegacyHttpSwitch";
 import { MeshSwitch } from "@/pages/settings/MeshSwitch";
 import { ApprovalSwitch } from "@/pages/settings/ApprovalSwitch";
+import { PostureSettings } from "@/pages/settings/PostureSettings";
 import { Input } from "@/components/ui/input";
 import { KeyRound, SlidersHorizontal } from "lucide-react";
 import { CopyButton, ConfirmDialog } from "./shared";
@@ -286,6 +287,9 @@ export function ServerPage() {
             </div>
           </form>
         </section>
+
+        {/* Device posture: requirements for people's devices (own endpoint, saved apart) */}
+        <PostureSettings />
       </div>
 
       <ConfirmDialog

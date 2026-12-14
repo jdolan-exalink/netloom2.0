@@ -142,7 +142,8 @@
       "disconnected": "Disconnected",
       "pending": "Not applied",
       "sites": "Sites",
-      "approval": "To approve"
+      "approval": "To approve",
+      "posture": "Non-compliant"
     },
     "col": {
       "device": "Device",
@@ -518,6 +519,17 @@
       "newDevice": "New device: it has no VPN access until you approve it.",
       "newKey": "It asked to sign in from another computer with a new key. The previous key keeps working meanwhile.",
       "key": "New key"
+    },
+    "posture": {
+      "title": "Device security",
+      "failing": "Non-compliant",
+      "quarantined": "Quarantined",
+      "unknown": "No security data",
+      "ok": "Meets the requirements",
+      "quarantineDesc": "Quarantined: it only reaches the remediation networks until it complies.",
+      "exempt": "Exempt from the security requirements",
+      "selfReport": "The device reports on itself: this guards against carelessness, not against a modified client.",
+      "reported": "Last report"
     }
   },
   "map": {

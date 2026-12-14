@@ -32,6 +32,13 @@ export interface Peer {
   approval_status?: "approved" | "pending";
   /** A new key from another computer, waiting for approval; the current key keeps working. */
   pending_public_key?: string | null;
+  /** Device posture: ok | failing | unknown (null: never evaluated). */
+  posture_status?: string | null;
+  posture_failures?: { check: string; message: string }[];
+  posture_report?: Record<string, unknown> | null;
+  posture_reported_at?: string | null;
+  posture_exempt?: boolean;
+  posture_quarantined?: boolean;
   is_system: boolean;
   group_ids: number[];
   created_at: string;
