@@ -76,6 +76,7 @@ const SSO = {
   oidc_button_label: "Microsoft",
   mfa_required: false,
   redirect_uri: "https://vpn.example.com/api/auth/oidc/callback",
+  oidc_client_autoprovision: true,
 };
 
 function renderAt(path: string) {
@@ -216,8 +217,19 @@ describe("sign-in settings (SSO)", () => {
       oidc_issuer: "https://login.example.com",
       oidc_client_id: "netloom",
       oidc_button_label: "Google",
+      oidc_client_autoprovision: true,
     });
     expect(body).not.toHaveProperty("oidc_client_secret");
+  });
+
+  it("turns off creating VPN users from the app's SSO", async () => {
+    renderAt("/system/sso");
+    const sw = await screen.findByRole("switch", { name: "Crear usuarios de VPN nuevos al entrar desde la app" });
+    expect(sw).toBeChecked();
+    expect(screen.getByText(/La app de NetLoom también puede entrar con SSO/)).toBeInTheDocument();
+    await userEvent.click(sw);
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(systemApi.updateSso.mock.calls[0][0]).toMatchObject({ oidc_client_autoprovision: false });
   });
 
   it("sends a new secret, or an empty one to clear it", async () => {
