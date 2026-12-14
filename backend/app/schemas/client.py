@@ -32,6 +32,7 @@ class ClientLoginResponse(BaseModel):
     expires_in: int
     device_id: Optional[int] = None
     requires_registration: bool = True
+    approval_status: str = "approved"  # "pending": an admin must approve this device or its new key
 
 
 # ── Client Config ─────────────────────────────────────────────
@@ -61,6 +62,7 @@ class FullConfigResponse(BaseModel):
     interface: WireGuardInterfaceConfig
     peer: WireGuardPeerConfig
     metadata: dict = {}
+    approval_status: str = "approved"
 
 
 # ── Delta Sync ────────────────────────────────────────────────
@@ -83,6 +85,7 @@ class DeltaConfigResponse(BaseModel):
 class ConfigVersionResponse(BaseModel):
     current_revision: int
     last_updated_at: Optional[datetime] = None
+    approval_status: str = "approved"
 
 
 # ── Client Status ─────────────────────────────────────────────

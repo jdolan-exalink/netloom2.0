@@ -199,8 +199,15 @@ def consume(db: Session, raw: str, hostname: str, os_type: str | None = None) ->
     if os_type:
         peer.os = os_type[:20]
     peer.description = f"Alta con la clave «{key.name}»"
+    from app.services import approval_service
+    pending = not key.preapproved and approval_service.approval_required(db)
+    if pending:
+        approval_service.mark_new_pending(db, peer)
     db.commit()
     db.refresh(peer)
+    if pending:
+        from app.services import wg_service
+        wg_service.apply_config(db)  # it was added to WireGuard when it was created
     return user, peer
 
 

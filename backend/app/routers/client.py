@@ -38,6 +38,7 @@ from app.services.auth_service import (
     revoke_refresh_token,
     verify_token,
 )
+from app.services import approval_service
 from app.services.audit_service import log as audit_log
 from app.services.connection_log_service import log_connection
 from app.services import ad_service, ad_mapping_service
@@ -154,7 +155,7 @@ def _get_or_create_peer(
         db.query(Peer)
         .filter(
             Peer.user_id == user.id,
-            Peer.is_enabled == True,
+            approval_service.live_device_filter(),
             Peer.peer_type == "roadwarrior",
         )
         .first()
@@ -201,8 +202,14 @@ def _get_or_create_peer(
     # Link peer to user and set OS
     peer.user_id = user.id
     peer.os = os_type if os_type != "unknown" else None
+    pending = approval_service.approval_required(db)
+    if pending:
+        approval_service.mark_new_pending(db, peer)
     db.commit()
     db.refresh(peer)
+    if pending:
+        from app.services import wg_service
+        wg_service.apply_config(db)  # it was added to WireGuard when it was created
 
     audit_log(
         db,
@@ -329,7 +336,7 @@ def client_login(
         db.query(Peer)
         .filter(
             Peer.user_id == user.id,
-            Peer.is_enabled == True,
+            approval_service.live_device_filter(),
             Peer.peer_type == "roadwarrior",
         )
         .first()
@@ -356,7 +363,13 @@ def client_login(
     # Auto-provision peer if needed (uses username only, no OS)
     peer = _get_or_create_peer(db, user, request)
     if body.public_key:
-        _adopt_or_400(db, peer, body.public_key)
+        if approval_service.approval_required(db):
+            try:
+                approval_service.request_key(db, peer, body.public_key)
+            except ValueError as e:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        else:
+            _adopt_or_400(db, peer, body.public_key)
 
     access_token = create_access_token(user.id, CLIENT)
     refresh_token_str = create_refresh_token(
@@ -389,6 +402,7 @@ def client_login(
         expires_in=60 * settings.access_token_expire_minutes,
         device_id=peer.id,
         requires_registration=False,
+        approval_status=approval_service.status_for_client(peer),
     )
 
 
@@ -406,7 +420,7 @@ def rotate_key(body: ClientRotateKeyRequest, user: User = Depends(_get_current_c
     """The device made a new key pair: swap its public key on the hub. The old key stops working at once."""
     peer = (
         db.query(Peer)
-        .filter(Peer.user_id == user.id, Peer.is_enabled == True, Peer.peer_type == "roadwarrior")  # noqa: E712
+        .filter(Peer.user_id == user.id, approval_service.live_device_filter(), Peer.peer_type == "roadwarrior")
         .first()
     )
     if not peer:
@@ -442,6 +456,7 @@ def client_enroll(body: ClientEnrollRequest, request: Request, db: Session = Dep
         expires_in=60 * settings.access_token_expire_minutes,
         device_id=peer.id,
         requires_registration=False,
+        approval_status=approval_service.status_for_client(peer),
     )
 
 
@@ -462,7 +477,7 @@ def client_refresh(body: ClientRefreshRequest, request: Request, db: Session = D
     revoke_refresh_token(db, body.refresh_token)
     peer = (
         db.query(Peer)
-        .filter(Peer.user_id == user.id, Peer.is_enabled == True, Peer.peer_type == "roadwarrior")  # noqa: E712
+        .filter(Peer.user_id == user.id, approval_service.live_device_filter(), Peer.peer_type == "roadwarrior")
         .first()
     )
     return ClientLoginResponse(
@@ -471,6 +486,7 @@ def client_refresh(body: ClientRefreshRequest, request: Request, db: Session = D
         expires_in=60 * settings.access_token_expire_minutes,
         device_id=peer.id if peer else None,
         requires_registration=False,
+        approval_status=approval_service.status_for_client(peer) if peer else "approved",
     )
 
 
@@ -501,13 +517,15 @@ def get_full_config(
 
     # Get allowed IPs from policy compiler (includes VPN subnet + branch routes)
     from app.services.policy_compiler import compile_client_allowed_ips
-    allowed_ips = compile_client_allowed_ips(db, peer.id)
+    # A new device waiting for approval gets no routes (the hub does not know it yet either).
+    allowed_ips = [] if approval_service.is_new_pending(peer) else compile_client_allowed_ips(db, peer.id)
     revision = peer.config_revision
     # Peers of an extra overlay talk to its interface (own key, endpoint and port).
     from app.services.overlay_service import server_view
     server_cfg = server_view(db, peer, server_cfg)
 
     return FullConfigResponse(
+        approval_status=approval_service.status_for_client(peer),
         revision=revision,
         server=WireGuardServerConfig(
             public_key=server_cfg.public_key,
@@ -549,7 +567,8 @@ def get_config_version(
     from app.services.sync_service import refresh_revisions
     refresh_revisions(db)
     latest = db.query(ConfigRevision).filter(ConfigRevision.peer_id == peer.id).order_by(ConfigRevision.revision_number.desc()).first()
-    return ConfigVersionResponse(current_revision=peer.config_revision, last_updated_at=latest.created_at if latest else None)
+    return ConfigVersionResponse(current_revision=peer.config_revision, last_updated_at=latest.created_at if latest else None,
+                                 approval_status=approval_service.status_for_client(peer))
 
 
 @router.get("/config/delta", response_model=DeltaConfigResponse)
@@ -609,7 +628,7 @@ def report_client_disconnect(
         db.query(Peer)
         .filter(
             Peer.user_id == user.id,
-            Peer.is_enabled == True,
+            approval_service.live_device_filter(),
             Peer.peer_type == "roadwarrior",
         )
         .first()
