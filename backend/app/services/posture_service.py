@@ -48,7 +48,10 @@ def evaluate(cfg, report: dict | None, reported_at: datetime | None, now: dateti
         return UNKNOWN, []
     failures: list[dict] = []
     platform = report.get("os")
-    need = min_os(cfg).get(platform) if isinstance(platform, str) else None
+    minimums = min_os(cfg)
+    need = minimums.get(platform) if isinstance(platform, str) else None
+    if minimums and not isinstance(platform, str):
+        failures.append({"check": "os_version", "message": "Sistema: sin dato (hay versiones mínimas)"})
     if need:
         have = _version(report.get("os_version"))
         if have is None:
@@ -121,6 +124,7 @@ def refresh(db, peers=None, now: datetime | None = None, apply: bool = True) -> 
     if peers is None:
         peers = db.query(Peer).filter(Peer.peer_type == "roadwarrior", Peer.revoked_at.is_(None)).all()
     changed = []
+    access_changed = False  # warn mode, or failing -> failing: nothing to re-apply
     for peer in peers:
         if peer.peer_type != "roadwarrior":
             continue
@@ -128,14 +132,17 @@ def refresh(db, peers=None, now: datetime | None = None, apply: bool = True) -> 
         encoded = json.dumps(failures, ensure_ascii=False) if failures else None
         if peer.posture_status == status and peer.posture_failures == encoded:
             continue
+        was_quarantined = quarantined(cfg, peer)
         changed.append((peer, peer.posture_status))
         peer.posture_status, peer.posture_failures = status, encoded
-    db.commit()
+        access_changed = access_changed or was_quarantined != quarantined(cfg, peer)
+    if changed:
+        db.commit()
     for peer, before in changed:
         audit_log(db, "device.posture_changed", target_type="peer", target_id=peer.id,
                   details={"from": before, "to": peer.posture_status,
                            "failures": [f["check"] for f in json.loads(peer.posture_failures or "[]")]})
-    if changed and apply:
+    if access_changed and apply:
         apply_changes(db)
     return [p.id for p, _ in changed]
 
@@ -152,13 +159,22 @@ def apply_changes(db) -> None:
         logging.getLogger(__name__).exception("Posture changed; applying permissions failed")
 
 
-def record(db, peer, report: dict, now: datetime | None = None) -> bool:
-    """Store a device's report from its heartbeat and re-evaluate it. True if its state changed."""
+REFRESH_EVERY = timedelta(hours=1)  # an unchanged report re-stamps its time this often
+
+
+def stage(peer, report: dict, now: datetime | None = None) -> bool:
+    """Put a heartbeat's report on the device without committing (the heartbeat commits once).
+    Returns True when it must be evaluated: a different report, or never evaluated. An unchanged
+    report only re-stamps its time once an hour (the stale window is 24 h)."""
     now = now or _utcnow()
-    peer.posture_report = json.dumps(report, sort_keys=True)
-    peer.posture_reported_at = now
-    db.commit()
-    return bool(refresh(db, [peer], now))
+    encoded = json.dumps(report, sort_keys=True)
+    at = _reported_at(peer)
+    if encoded != peer.posture_report:
+        peer.posture_report, peer.posture_reported_at = encoded, now
+        return True
+    if at is None or now - at >= REFRESH_EVERY:
+        peer.posture_reported_at = now
+    return peer.posture_status is None
 
 
 def sweep(db, now: datetime | None = None) -> list[int]:
@@ -179,6 +195,28 @@ def remediation_cidrs(db, org_id) -> set[str]:
 
     return {n.subnet for n in db.query(Network).filter(Network.remediation == True,  # noqa: E712
                                                        Network.org_id == org_id).all()}
+
+
+def dns_cidrs(peer, cfg) -> set[str]:
+    """The DNS servers the device is told to use (its tunnel DNS): kept reachable in quarantine,
+    or it could not resolve its update servers, nor the hub to report a fix."""
+    import ipaddress
+
+    from app.services.dns_service import dns_for
+
+    out = set()
+    for token in (dns_for(peer, cfg) or "").split(","):
+        try:
+            ip = ipaddress.ip_address(token.strip())
+        except ValueError:
+            continue  # a search domain
+        out.add(f"{ip}/{ip.max_prefixlen}")
+    return out
+
+
+def quarantine_cidrs(db, peer, cfg) -> set[str]:
+    """Where a device in quarantine may go: its organization's remediation networks and its DNS."""
+    return remediation_cidrs(db, peer.org_id) | dns_cidrs(peer, cfg)
 
 
 def failures_of(peer) -> list[dict]:

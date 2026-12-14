@@ -441,10 +441,12 @@ against carelessness, not against a modified client.
 ```
 
 `status`: `ok`, `failing`, `unknown` or `null` (never evaluated). In quarantine `allowed_ips`
-holds only the remediation networks and the VPN subnet, never `0.0.0.0/0`, so the device keeps
-its own internet to fix itself. Entering or leaving quarantine changes the routes, so the
-device gets a new configuration revision; other changes (a new failure in warn mode) show at the
-next `GET /config`.
+holds only the remediation networks, the device's DNS servers and the VPN subnet, never
+`0.0.0.0/0`, so the device keeps its own internet and name resolution to fix itself. Entering or
+leaving quarantine always gives the device a new configuration revision; other changes (a new
+failure in warn mode) show at the next `GET /config`. With minimum OS versions set, a report
+without `os` fails them. An unchanged report is evaluated once; send it with every heartbeat
+anyway.
 
 ## Mesh
 

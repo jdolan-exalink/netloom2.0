@@ -34,6 +34,7 @@ def refresh_revisions(db: Session) -> list[int]:
 
 
 def _refresh_revisions(db: Session) -> list[int]:
+    from app.services import posture_service
     cfg = db.query(ServerConfig).first()
     if not cfg:
         return []
@@ -45,7 +46,9 @@ def _refresh_revisions(db: Session) -> list[int]:
         config = generate_client_config(peer, server_view(db, peer, cfg), routes)
         # Being the exit node is not in the .conf text but the agent must hear about it.
         exit_flag = "exit" if cfg.exit_peer_id == peer.id else ""
-        digest = hashlib.sha256((config + str(peer.is_enabled) + exit_flag).encode()).hexdigest()
+        # Entering or leaving posture quarantine is news for the app even when its routes stay.
+        quarantine_flag = "quarantine" if posture_service.quarantined(cfg, peer) else ""
+        digest = hashlib.sha256((config + str(peer.is_enabled) + exit_flag + quarantine_flag).encode()).hexdigest()
         if digest == peer.desired_config_hash:
             continue
         revision += 1

@@ -754,4 +754,15 @@ describe("Postura del dispositivo", () => {
     await userEvent.click(panel.getByRole("switch", { name: "Eximir de los requisitos de seguridad" }));
     expect(api.setPostureExempt).toHaveBeenCalledWith(9, true);
   });
+
+  it("lets an admin exempt a quarantined device that never reported", async () => {
+    const silent = peer({ id: 12, name: "fede@local", owner: "fede", assigned_ip: "100.169.0.22/32",
+                          posture_status: null, posture_quarantined: true });
+    api.list.mockResolvedValue({ data: [...POSTURE, silent] });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Ver ficha de fede@local" }));
+    const panel = within(screen.getByRole("region", { name: "Detalle de fede@local" }));
+    await userEvent.click(panel.getByRole("switch", { name: "Eximir de los requisitos de seguridad" }));
+    expect(api.setPostureExempt).toHaveBeenCalledWith(12, true);
+  });
 });

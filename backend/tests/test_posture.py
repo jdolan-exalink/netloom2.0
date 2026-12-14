@@ -145,11 +145,24 @@ def test_heartbeat_stores_report_and_status(client, db, cfg, device, applied):
 
 
 def test_change_applies_permissions_and_audits(client, db, cfg, device, applied):
-    _beat(client, device, GOOD)
+    cfg.posture_mode = "enforce"
+    db.commit()
+    _beat(client, device, GOOD)  # never evaluated (quarantined) -> ok: access changes
     assert len(applied) == 1 and _audits(db) == 1
 
 
+def test_warn_mode_changes_do_not_reapply(client, db, cfg, device, applied):
+    """In warn mode posture never changes access: a status change is audited, not applied."""
+    cfg.posture_firewall = True
+    db.commit()
+    _beat(client, device, GOOD)
+    _beat(client, device, {**GOOD, "firewall_enabled": False})
+    assert applied == [] and _audits(db) == 2
+
+
 def test_same_report_changes_nothing(client, db, cfg, device, applied):
+    cfg.posture_mode = "enforce"
+    db.commit()
     _beat(client, device, GOOD)
     _beat(client, device, GOOD)
     assert len(applied) == 1 and _audits(db) == 1
@@ -164,6 +177,8 @@ def test_heartbeat_without_posture_keeps_last_report(client, db, cfg, device, ap
 
 
 def test_sweep_marks_stale_unknown(client, db, cfg, device, applied):
+    cfg.posture_mode = "enforce"
+    db.commit()
     _beat(client, device, GOOD)
     peer = db.get(Peer, device[0])
     peer.posture_reported_at = datetime.utcnow() - timedelta(hours=25)
@@ -400,3 +415,59 @@ def test_viewer_cannot_change_posture(client, db, cfg, lab):
     assert client.get("/api/system/posture").status_code == 200
     assert client.put("/api/system/posture", json={"mode": "enforce"}).status_code == 403
     assert client.put(f"/api/peers/{lab.ana.id}/posture-exempt", json={"exempt": True}).status_code == 403
+
+
+
+# --- Final review fixes -----------------------------------------------------------------------
+
+def test_missing_os_fails_the_minimum(db):
+    c = _cfg(posture_min_os=json.dumps({"windows": "10.0.19045"}))
+    report = {k: v for k, v in GOOD.items() if k != "os"}
+    status, failures = posture_service.evaluate(c, {**report, "os_version": "6.1"}, NOW, NOW)
+    assert status == "failing" and failures[0]["check"] == "os_version" and "sin dato" in failures[0]["message"]
+
+
+def test_same_report_is_not_rewritten_every_beat(client, db, cfg, device, monkeypatch):
+    calls = []
+    real = posture_service.refresh
+    monkeypatch.setattr(posture_service, "refresh", lambda *a, **k: calls.append(1) or real(*a, **k))
+    _beat(client, device, GOOD)
+    peer = db.get(Peer, device[0])
+    db.refresh(peer)
+    first = peer.posture_reported_at
+    _beat(client, device, GOOD)
+    db.refresh(peer)
+    assert peer.posture_reported_at == first and len(calls) == 1  # unchanged: no write, no evaluation
+    peer.posture_reported_at = first - timedelta(hours=2)
+    db.commit()
+    _beat(client, device, GOOD)
+    db.refresh(peer)
+    assert peer.posture_reported_at > first  # refreshed well inside the 24 h window
+
+
+def test_quarantine_keeps_the_configured_dns(db, lab):
+    from app.services.iptables_service import build_rules
+    from app.services.policy_compiler import compile_access, compile_client_allowed_ips
+    lab.ana.dns = "192.168.207.53, corp.local"
+    db.commit()
+    assert compile_access(db, lab.ana.id).full == {UPDATES, "192.168.207.53/32"}
+    assert "192.168.207.53/32" in compile_client_allowed_ips(db, lab.ana.id)
+    lab.cfg.firewall_enabled = False
+    db.commit()
+    payload, _ = build_rules(db, "eth0", "203.0.113.1")
+    assert "-s 100.169.0.11/32 -d 192.168.207.53/32 -j ACCEPT" in payload
+
+
+def test_quarantine_changes_the_revision_even_without_route_changes(db, cfg):
+    """No networks at all: the routes are the same in and out of quarantine, yet the app must
+    hear about it."""
+    from app.services import sync_service
+    peer = Peer(name="solo", peer_type="roadwarrior", private_key="k", public_key="ks", assigned_ip="100.169.0.40/32",
+                posture_status="ok")
+    db.add(peer)
+    db.commit()
+    sync_service.refresh_revisions(db)
+    cfg.posture_mode = "enforce"
+    peer.posture_status = "failing"
+    db.commit()
+    assert peer.id in sync_service.refresh_revisions(db)

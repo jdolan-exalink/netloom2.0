@@ -191,7 +191,9 @@ export function DeviceDetail({ peer, groups, now, onAction, embedded }: Props) {
         </section>
       )}
 
-      {peer.peer_type === "roadwarrior" && (peer.posture_status || peer.posture_exempt) && <PostureBox peer={peer} />}
+      {peer.peer_type === "roadwarrior" && (peer.posture_status || peer.posture_exempt || peer.posture_quarantined) && (
+        <PostureBox peer={peer} />
+      )}
 
       {/* ── Tabs ─────────────────────────────────────────────────────────── */}
       <Tabs defaultValue="summary">

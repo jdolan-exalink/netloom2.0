@@ -153,7 +153,7 @@ def build_rules(db, outbound_iface, server_ip):
         for peer in peers:
             if not posture_service.quarantined(cfg, peer):
                 continue
-            remediation = sorted(posture_service.remediation_cidrs(db, peer.org_id))
+            remediation = sorted(posture_service.quarantine_cidrs(db, peer, cfg))
             iface = ifaces.get(peer.overlay_id, settings.wg_interface)
             for src in _sources(peer):
                 src = str(ipaddress.ip_network(src, strict=False))
