@@ -9,6 +9,8 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.services.dns_service import dns_for, domain_of
 from app.database import get_db
+from pydantic import BaseModel, Field
+
 from app.models.user import User
 from app.models.device import Device
 from app.models.peer import Peer
@@ -447,6 +449,73 @@ def _complete_client_login(
         approval_status=approval_service.session_status(db, peer, device_key),
     )
 
+
+
+# ── Single sign-on from the app (brokered by the hub) ─────────────────────────────
+
+class ClientSsoStart(BaseModel):
+    public_key: str | None = Field(None, max_length=64)  # bound to the session, like /login
+    os: str | None = Field(None, max_length=20)
+
+
+class ClientSsoPoll(BaseModel):
+    login_id: str = Field(..., max_length=64)
+    secret: str = Field(..., max_length=128)
+
+
+@router.post("/sso/start")
+def client_sso_start(body: ClientSsoStart, db: Session = Depends(get_db)):
+    """Start an SSO sign-in: open ``browser_url`` in the system browser, then poll /sso/poll with
+    ``login_id`` and ``secret`` (never put the secret in the browser)."""
+    from app.services import client_sso_service
+
+    cfg = db.query(ServerConfig).first()
+    if not client_sso_service.sso_available(cfg):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="SSO no configurado")
+    if approval_service.approval_required(db) and not body.public_key:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Este servidor exige aprobación de equipos: el cliente tiene que generar su clave (public_key). Actualizá el cliente.",
+        )
+    if body.public_key:
+        from app.utils.wg_keygen import is_valid_public_key
+        if not is_valid_public_key(body.public_key.strip()):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Clave pública de WireGuard inválida")
+    row, secret = client_sso_service.start(db, cfg, body.public_key.strip() if body.public_key else None, body.os)
+    return {
+        "login_id": row.id,
+        "secret": secret,
+        "browser_url": client_sso_service.browser_url(cfg, row.id),
+        "poll_interval": client_sso_service.POLL_INTERVAL,
+        "expires_in": int(client_sso_service.TTL.total_seconds()),
+    }
+
+
+@router.post("/sso/poll", response_model=ClientLoginResponse)
+def client_sso_poll(body: ClientSsoPoll, request: Request, response: Response, db: Session = Depends(get_db)):
+    """202 while the person is still in the browser; the session (like /login) once it is done."""
+    from fastapi.responses import JSONResponse
+
+    from app.services import client_sso_service
+
+    try:
+        row = client_sso_service.claim(db, body.login_id, body.secret)
+    except client_sso_service.SsoError as e:
+        raise HTTPException(status_code=e.status, detail=str(e))
+    if row is None:
+        return JSONResponse({"status": "pending"}, status_code=status.HTTP_202_ACCEPTED)
+    user = db.query(User).filter(User.id == row.user_id, User.is_active == True).first()  # noqa: E712
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=client_sso_service.NO_ACCESS)
+    try:
+        result = _complete_client_login(db, user, request, response, row.public_key, "oidc")
+    except HTTPException:
+        client_sso_service.release(db, row)  # e.g. 409 another device connected: the app may retry
+        raise
+    user.last_login_at = datetime.now(timezone.utc)
+    db.commit()
+    audit_log(db, "client.sso_login", user_id=user.id, target_type="user", target_id=user.id)
+    return result
 
 def _adopt_or_400(db: Session, peer: Peer, public_key: str) -> None:
     from app.services.peer_service import adopt_client_key

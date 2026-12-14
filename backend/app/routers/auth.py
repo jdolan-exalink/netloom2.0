@@ -474,10 +474,60 @@ def _q(text: str) -> str:
     return urllib.parse.quote(text[:200])
 
 
+def _app_page(title: str, text: str, status_code: int = 200):
+    """The page the browser shows at the end of an SSO sign-in from the app."""
+    import html
+
+    from fastapi.responses import HTMLResponse
+
+    return HTMLResponse(
+        f"""<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport"
+content="width=device-width,initial-scale=1"><title>NetLoom</title></head>
+<body style="font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;line-height:1.5">
+<h1 style="font-size:1.4rem">{html.escape(title)}</h1><p>{html.escape(text)}</p></body></html>""",
+        status_code=status_code,
+    )
+
+
+@router.get("/oidc/client/{login_id}")
+def oidc_client_start(login_id: str, db: Session = Depends(get_db)):
+    """Opened by the app in the system browser: on to the provider (docs/CLIENT_API.md, SSO)."""
+    from app.services import client_sso_service, oidc_service
+
+    cfg = db.query(ServerConfig).first()
+    if not client_sso_service.sso_available(cfg):
+        return _app_page("SSO no disponible", "El inicio de sesión con SSO no está configurado.", 404)
+    try:
+        url = client_sso_service.provider_url(db, cfg, login_id)
+    except client_sso_service.SsoError as e:
+        return _app_page("No se pudo iniciar sesión", str(e), e.status)
+    except oidc_service.OidcError as e:
+        return _app_page("No se pudo iniciar sesión", str(e), 502)
+    return RedirectResponse(url, status_code=303)
+
+
+def _client_callback(db: Session, state: str, code: str, error: str):
+    from app.services import client_sso_service
+
+    cfg = db.query(ServerConfig).first()
+    if not client_sso_service.sso_available(cfg):
+        return _app_page("SSO no disponible", "El inicio de sesión con SSO no está configurado.", 404)
+    try:
+        row = client_sso_service.callback(db, cfg, state, code, error)
+    except client_sso_service.SsoError as e:
+        return _app_page("No se pudo iniciar sesión", str(e), e.status)
+    if row.status != client_sso_service.AUTHENTICATED:
+        return _app_page("No se pudo iniciar sesión", row.message or client_sso_service.NO_ACCESS, 403)
+    return _app_page("Listo", "Ya iniciaste sesión: volvé a la app NetLoom.")
+
+
 @router.get("/oidc/callback", name="oidc_callback")
 def oidc_callback(request: Request, code: str = "", state: str = "", error: str = "", db: Session = Depends(get_db)):
-    from app.services import oidc_service
+    from app.services import client_sso_service, oidc_service
     from app.services.auth_service import read_state
+
+    if client_sso_service.is_client_state(state):  # a sign-in from the app, brokered by the hub
+        return _client_callback(db, state, code, error)
 
     def fail(msg: str) -> RedirectResponse:
         r = RedirectResponse(f"/login?sso_error={_q(msg)}", status_code=303)

@@ -22,6 +22,8 @@ OPEN = {
     ("GET", "/api/auth/oidc/info"),
     ("GET", "/api/auth/oidc/start"),
     ("GET", "/api/auth/oidc/callback"),
+    # The app's SSO sign-in opens this in the system browser (no dashboard session there).
+    ("GET", "/api/auth/oidc/client/{login_id}"),
     ("GET", "/api/version"),
     ("GET", "/api/system/health"),
     # Own password only; checked inside the handler (see test below).

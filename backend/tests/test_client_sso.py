@@ -88,3 +88,195 @@ def test_autoprovision_setting_round_trip(client, db, idp):
     assert client.get("/api/system/sso").json()["oidc_client_autoprovision"] is True
     r = client.put("/api/system/sso", json={"oidc_client_autoprovision": False})
     assert r.status_code == 200 and r.json()["oidc_client_autoprovision"] is False
+
+
+# --- Task 3: the brokered flow ----------------------------------------------------------------
+
+def _start(client, **body):
+    r = client.post("/api/v1/client/sso/start", json=body)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _browser(client, seen, started):
+    """What the person's browser does: the panel link, the provider, back to the callback."""
+    url = urllib.parse.urlsplit(started["browser_url"])
+    go = client.get(url.path, follow_redirects=False)
+    assert go.status_code == 303, go.text
+    q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(go.headers["location"]).query))
+    assert q["redirect_uri"].endswith("/api/auth/oidc/callback") and q["state"] == f"c.{started['login_id']}"
+    seen["nonce"] = q["nonce"]
+    return client.get(f"/api/auth/oidc/callback?code=c&state={q['state']}", follow_redirects=False)
+
+
+def _poll(client, started, secret=None):
+    return client.post("/api/v1/client/sso/poll",
+                       json={"login_id": started["login_id"], "secret": secret or started["secret"]})
+
+
+def _vpn_user(db, name="ana", email="ana@corp.com", **kw):
+    u = User(username=name, email=email, password_hash=hash_password("secreta123"), must_change_password=False, **kw)
+    db.add(u)
+    db.commit()
+    return u
+
+
+def _own_domain(client, db, root, domain="corp.com"):
+    from app.models.organization import DEFAULT_ORG_ID, Organization
+    org = db.get(Organization, DEFAULT_ORG_ID)
+    org.email_domains = domain
+    db.commit()
+
+
+def test_sso_login_end_to_end(client, db, idp):
+    seen, _ = idp
+    _configure(client, db)
+    ana = _vpn_user(db)
+    started = _start(client, public_key=_pub(), os="windows")
+    assert started["browser_url"].startswith("http://testserver/api/auth/oidc/client/")
+    assert started["secret"] not in started["browser_url"]
+    assert _poll(client, started).status_code == 202
+    done = _browser(client, seen, started)
+    assert done.status_code == 200 and "volvé a la app" in done.text
+    r = _poll(client, started)
+    assert r.status_code == 200, r.text
+    db.refresh(ana)
+    assert ana.oidc_subject == f"{ISSUER}|abc"
+    cfg = client.get("/api/v1/client/config", headers={"Authorization": f"Bearer {r.json()['access_token']}"})
+    assert cfg.status_code == 200 and cfg.json()["metadata"]["peer_id"] == r.json()["device_id"]
+
+
+def test_sso_provisions_vpn_user_for_owned_domain(client, db, idp):
+    seen, claims = idp
+    root = _configure(client, db)
+    _own_domain(client, db, root)
+    claims["email"] = "nuevo@corp.com"
+    started = _start(client, public_key=_pub())
+    _browser(client, seen, started)
+    r = _poll(client, started)
+    assert r.status_code == 200, r.text
+    user = db.query(User).filter(User.email == "nuevo@corp.com").one()
+    assert (user.is_admin, user.auth_source, user.oidc_subject) == (False, "oidc", f"{ISSUER}|abc")
+    from app.models.user_group import UserGroup
+    assert db.query(UserGroup).filter(UserGroup.user_id == user.id).count() == 1  # the organization's default
+    # Still no dashboard access.
+    from tests.test_roles_mfa_oidc import _round_trip
+    assert "sso_error" in _round_trip(client, seen).headers["location"]
+
+
+def test_sso_refuses_unknown_domain(client, db, idp):
+    seen, claims = idp
+    _configure(client, db)
+    claims["email"] = "nadie@otra.com"
+    started = _start(client)
+    done = _browser(client, seen, started)
+    assert "no tiene acceso a la VPN" in done.text
+    r = _poll(client, started)
+    assert r.status_code == 401 and "no tiene acceso a la VPN" in r.json()["detail"]
+
+
+def test_autoprovision_off_refuses(client, db, idp):
+    seen, claims = idp
+    root = _configure(client, db, oidc_client_autoprovision=False)
+    _own_domain(client, db, root)
+    claims["email"] = "nuevo@corp.com"
+    started = _start(client)
+    _browser(client, seen, started)
+    assert _poll(client, started).status_code == 401
+    assert db.query(User).filter(User.email == "nuevo@corp.com").count() == 0
+
+
+def test_inactive_user_refused(client, db, idp):
+    seen, _ = idp
+    _configure(client, db)
+    _vpn_user(db, is_active=False)
+    started = _start(client)
+    _browser(client, seen, started)
+    assert _poll(client, started).status_code == 401
+
+
+def test_poll_needs_the_secret(client, db, idp):
+    seen, _ = idp
+    _configure(client, db)
+    _vpn_user(db)
+    started = _start(client)
+    _browser(client, seen, started)
+    assert _poll(client, started, secret="adivinado").status_code == 404
+    r = client.post("/api/v1/client/sso/poll", json={"login_id": "nope", "secret": started["secret"]})
+    assert r.status_code == 404
+    assert _poll(client, started).status_code == 200  # the real app still gets it
+
+
+def test_login_is_collected_once(client, db, idp):
+    seen, _ = idp
+    _configure(client, db)
+    _vpn_user(db)
+    started = _start(client)
+    _browser(client, seen, started)
+    assert _poll(client, started).status_code == 200
+    assert _poll(client, started).status_code == 410
+
+
+def test_expired_login(client, db, idp):
+    from datetime import datetime, timedelta
+    from app.models.client_sso_login import ClientSsoLogin
+    seen, _ = idp
+    _configure(client, db)
+    _vpn_user(db)
+    started = _start(client)
+    row = db.get(ClientSsoLogin, started["login_id"])
+    row.expires_at = datetime.utcnow() - timedelta(seconds=1)
+    db.commit()
+    url = urllib.parse.urlsplit(started["browser_url"])
+    assert client.get(url.path, follow_redirects=False).status_code == 410
+    assert _poll(client, started).status_code == 410
+
+
+def test_callback_replay_refused(client, db, idp):
+    seen, _ = idp
+    _configure(client, db)
+    ana = _vpn_user(db)
+    started = _start(client)
+    _browser(client, seen, started)
+    assert _poll(client, started).status_code == 200
+    again = client.get(f"/api/auth/oidc/callback?code=c&state=c.{started['login_id']}", follow_redirects=False)
+    assert again.status_code == 400
+    assert _poll(client, started).status_code == 410
+
+
+def test_start_requires_key_with_approval(client, db, idp):
+    _configure(client, db)
+    cfg = db.query(ServerConfig).one()
+    cfg.device_approval_required = True
+    db.commit()
+    r = client.post("/api/v1/client/sso/start", json={})
+    assert r.status_code == 400 and "public_key" in r.json()["detail"]
+    assert client.post("/api/v1/client/sso/start", json={"public_key": "nope"}).status_code == 400
+
+
+def test_sso_with_approval_leaves_device_pending(client, db, idp):
+    seen, _ = idp
+    _configure(client, db)
+    ana = _vpn_user(db)
+    cfg = db.query(ServerConfig).one()
+    cfg.device_approval_required = True
+    db.commit()
+    started = _start(client, public_key=_pub())
+    _browser(client, seen, started)
+    r = _poll(client, started)
+    assert r.status_code == 200 and r.json()["approval_status"] == "pending"
+    peer = db.query(Peer).filter(Peer.user_id == ana.id).one()
+    assert peer.approval_status == "pending"
+
+
+def test_sso_unavailable_without_configuration(client, db, server):
+    assert client.post("/api/v1/client/sso/start", json={}).status_code == 404
+
+
+def test_provider_refusal_fails_the_login(client, db, idp):
+    _configure(client, db)
+    started = _start(client)
+    r = client.get(f"/api/auth/oidc/callback?error=access_denied&state=c.{started['login_id']}", follow_redirects=False)
+    assert "access_denied" in r.text
+    poll = _poll(client, started)
+    assert poll.status_code == 401 and "access_denied" in poll.json()["detail"]
