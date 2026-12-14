@@ -98,7 +98,7 @@ def _start(client, **body):
     return r.json()
 
 
-def _browser(client, seen, started):
+def _browser(client, seen, started, confirm=True):
     """What the person's browser does: the panel link, the provider, back to the callback."""
     url = urllib.parse.urlsplit(started["browser_url"])
     go = client.get(url.path, follow_redirects=False)
@@ -106,7 +106,16 @@ def _browser(client, seen, started):
     q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(go.headers["location"]).query))
     assert q["redirect_uri"].endswith("/api/auth/oidc/callback") and q["state"] == f"c.{started['login_id']}"
     seen["nonce"] = q["nonce"]
-    return client.get(f"/api/auth/oidc/callback?code=c&state={q['state']}", follow_redirects=False)
+    back = client.get(f"/api/auth/oidc/callback?code=c&state={q['state']}", follow_redirects=False)
+    if not confirm or 'name="code"' not in back.text:
+        return back
+    return _confirm(client, started)
+
+
+def _confirm(client, started, code=None):
+    """The person types the code their app shows, in the browser that signed in."""
+    return client.post(f"/api/auth/oidc/client/{started['login_id']}/confirm",
+                       data={"code": code or started["user_code"]}, follow_redirects=False)
 
 
 def _poll(client, started, secret=None):
@@ -218,14 +227,14 @@ def test_login_is_collected_once(client, db, idp):
 
 
 def test_expired_login(client, db, idp):
-    from datetime import datetime, timedelta
+    from datetime import datetime, timedelta, timezone
     from app.models.client_sso_login import ClientSsoLogin
     seen, _ = idp
     _configure(client, db)
     _vpn_user(db)
     started = _start(client)
     row = db.get(ClientSsoLogin, started["login_id"])
-    row.expires_at = datetime.utcnow() - timedelta(seconds=1)
+    row.expires_at = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=1)
     db.commit()
     url = urllib.parse.urlsplit(started["browser_url"])
     assert client.get(url.path, follow_redirects=False).status_code == 410
@@ -280,3 +289,122 @@ def test_provider_refusal_fails_the_login(client, db, idp):
     assert "access_denied" in r.text
     poll = _poll(client, started)
     assert poll.status_code == 401 and "access_denied" in poll.json()["detail"]
+
+
+# --- Final review fixes -----------------------------------------------------------------------
+
+def test_signing_in_alone_does_not_hand_over_the_session(client, db, idp):
+    """A link someone else started: signing in at the provider is not enough, the person has to
+    type the code shown by the app that started it."""
+    seen, _ = idp
+    _configure(client, db)
+    _vpn_user(db)
+    started = _start(client, public_key=_pub(), os="windows")
+    assert len(started["user_code"]) == 7 and started["user_code"][3] == "-"
+    page = _browser(client, seen, started, confirm=False)
+    assert page.status_code == 200 and 'name="code"' in page.text
+    assert started["user_code"] not in page.text  # the page never shows the code
+    assert "windows" in page.text and "testclient" in page.text  # what started it, and from where
+    assert _poll(client, started).status_code == 202
+
+
+def test_confirm_needs_the_right_code(client, db, idp):
+    seen, _ = idp
+    _configure(client, db)
+    _vpn_user(db)
+    started = _start(client)
+    _browser(client, seen, started, confirm=False)
+    assert _confirm(client, started, "AAA-AAA").status_code == 400
+    assert _poll(client, started).status_code == 202
+    assert _confirm(client, started, started["user_code"].lower().replace("-", "")).status_code == 200
+    assert _poll(client, started).status_code == 200
+
+
+def test_too_many_wrong_codes_fail_the_login(client, db, idp):
+    seen, _ = idp
+    _configure(client, db)
+    _vpn_user(db)
+    started = _start(client)
+    _browser(client, seen, started, confirm=False)
+    for _ in range(5):
+        _confirm(client, started, "AAA-AAA")
+    assert _confirm(client, started).status_code == 400
+    assert _poll(client, started).status_code == 401
+
+
+def test_confirm_needs_the_browser_that_signed_in(client, db, idp):
+    seen, _ = idp
+    _configure(client, db)
+    _vpn_user(db)
+    started = _start(client)
+    _browser(client, seen, started, confirm=False)
+    client.cookies.clear()  # another browser (or a cross-site form) knows id and code, not the cookie
+    assert _confirm(client, started).status_code == 403
+    assert _poll(client, started).status_code == 202
+
+
+def test_unverified_email_is_not_linked(client, db, idp):
+    seen, claims = idp
+    _configure(client, db)
+    ana = _vpn_user(db)
+    del claims["email_verified"]
+    started = _start(client)
+    _browser(client, seen, started)
+    assert _poll(client, started).status_code == 401
+    db.refresh(ana)
+    assert ana.oidc_subject is None
+
+
+def test_email_match_does_not_replace_another_link(client, db, idp):
+    seen, _ = idp
+    _configure(client, db)
+    ana = _vpn_user(db, oidc_subject=f"{ISSUER}|otra-cuenta")
+    started = _start(client)
+    _browser(client, seen, started)
+    assert _poll(client, started).status_code == 401
+    db.refresh(ana)
+    assert ana.oidc_subject == f"{ISSUER}|otra-cuenta"
+
+
+def test_other_sso_settings_keep_the_saved_panel_address(client, db, idp):
+    root = _configure(client, db)
+    cfg = db.query(ServerConfig).one()
+    cfg.oidc_redirect_uri = "https://panel.corp.com/api/auth/oidc/callback"
+    db.commit()
+    _as(client, root)
+    assert client.put("/api/system/sso", json={"oidc_client_autoprovision": False}).status_code == 200
+    db.refresh(cfg)
+    assert cfg.oidc_redirect_uri == "https://panel.corp.com/api/auth/oidc/callback"
+
+
+def test_a_session_that_cannot_be_issued_fails_the_login(client, db, idp):
+    """Approval turned on after the start, and the app sent no key: 400 once, then failed."""
+    seen, _ = idp
+    _configure(client, db)
+    _vpn_user(db)
+    started = _start(client)
+    _browser(client, seen, started)
+    cfg = db.query(ServerConfig).one()
+    cfg.device_approval_required = True
+    db.commit()
+    r = _poll(client, started)
+    assert r.status_code == 400 and "public_key" in r.json()["detail"]
+    assert _poll(client, started).status_code == 401
+
+
+def test_start_is_rate_limited(client, db, idp):
+    _configure(client, db)
+    codes = [client.post("/api/v1/client/sso/start", json={}).status_code for _ in range(11)]
+    assert codes[:10] == [200] * 10 and codes[10] == 429
+
+
+def test_confirm_refuses_another_site(client, db, idp):
+    seen, _ = idp
+    _configure(client, db)
+    _vpn_user(db)
+    started = _start(client)
+    _browser(client, seen, started, confirm=False)
+    r = client.post(f"/api/auth/oidc/client/{started['login_id']}/confirm", data={"code": started["user_code"]},
+                    headers={"Origin": "https://evil.example"})
+    assert r.status_code == 403
+    assert _poll(client, started).status_code == 202

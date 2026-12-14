@@ -12,8 +12,8 @@ Newest first.
 
 ### Added
 - **SSO in the apps**: "Sign in with SSO" opens the browser on the panel, which sends the person
-  to the same OpenID Connect provider (and registered redirect URI) as the panel; the app
-  collects its session with a one-time secret. Matches by linked SSO account or verified email;
+  to the same OpenID Connect provider (and registered redirect URI) as the panel; the person
+  then types the code the app shows, and the app collects its session with a one-time secret. Matches by linked SSO account or verified email;
   unknown people of an organization's email domain become VPN users with the default access
   (Settings → Sign-in, on by default). Device approval and one session per user still apply.
   Client API: `POST /sso/start`, `POST /sso/poll`, `sso` in `/settings`

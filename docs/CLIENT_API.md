@@ -197,24 +197,32 @@ hub brokers it, so nothing new is registered at the provider:
    `public_key` required when the hub requires device approval, as in `/login`):
 
    ```json
-   {"login_id": "…", "secret": "…", "browser_url": "https://panel/api/auth/oidc/client/…",
-    "poll_interval": 2, "expires_in": 600}
+   {"login_id": "…", "secret": "…", "user_code": "K7P-3QX",
+    "browser_url": "https://panel/api/auth/oidc/client/…", "poll_interval": 2, "expires_in": 600}
    ```
 
-2. Open `browser_url` in the system browser. The person signs in at the provider and lands on a
-   panel page that says to go back to the app. **Never put `secret` in a URL.**
+2. Show `user_code` prominently and open `browser_url` in the system browser. The person signs
+   in at the provider, then types the code on the panel page (it shows the account, the OS, the
+   IP that started the login and when, never the code). Without the code, signing in hands
+   nothing over: whoever starts a login cannot send someone the link and collect their session.
+   Five wrong codes fail the login. **Never put `secret` in a URL.**
 3. Every `poll_interval` seconds, `POST /sso/poll` with `{"login_id", "secret"}`:
 
    | Status | Meaning |
    | --- | --- |
    | 202 `{"status": "pending"}` | Still in the browser: poll again. |
    | 200 | Same body as `POST /login`; keep the tokens as usual. Collected once. |
-   | 401 | Refused: no VPN access for that account, or the provider refused. Show `detail`. |
+   | 400 | The session cannot be issued (e.g. the hub now requires device approval and no `public_key` was sent, or the key belongs to another device). Show `detail`; the login is over. |
+   | 401 | Refused: no VPN access for that account, the provider refused, or too many wrong codes. Show `detail`. |
    | 404 | Unknown `login_id` or wrong `secret`. |
    | 409 | The user already has an active connection (as `/login`); polling again may succeed later. |
    | 410 | Expired (10 minutes) or already collected: start again. |
 
-People are matched by the SSO account linked to them or by verified email. Someone unknown whose
+`/sso/start` shares the per-IP limit of `/login` (429).
+
+People are matched by the SSO account linked to them or by email when the provider says it is
+verified (`email_verified: true`; an account already linked to another SSO identity is not
+relinked). Someone unknown whose
 email domain an organization owns becomes a VPN user of that organization (default access, no
 panel access) unless the admin turned that off. Device approval, one session per user and the
 key-bound session work as with `/login`.

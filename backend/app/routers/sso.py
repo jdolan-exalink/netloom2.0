@@ -77,8 +77,10 @@ def put_sso(body: SsoUpdate, request: Request, db: Session = Depends(get_db), ad
         cfg.oidc_client_secret = secret_box.encrypt(secret, secret_box.OIDC) if secret else None
     for k, v in data.items():
         setattr(cfg, k, v)
-    # The app's SSO goes through the panel's callback (the one registered at the provider).
-    cfg.oidc_redirect_uri = str(request.url_for("oidc_callback"))
+    # The app's SSO goes through the panel's callback (the one registered at the provider). Saved
+    # with the provider fields only: flipping MFA from another address must not move it.
+    if body.model_fields_set & {"oidc_enabled", "oidc_issuer", "oidc_client_id", "oidc_client_secret", "oidc_button_label"}:
+        cfg.oidc_redirect_uri = str(request.url_for("oidc_callback"))
     if cfg.oidc_enabled and not (cfg.oidc_issuer and cfg.oidc_client_id):
         raise HTTPException(422, "Para activar SSO hacen falta el issuer y el client ID")
     db.commit()

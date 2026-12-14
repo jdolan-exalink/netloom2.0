@@ -346,6 +346,7 @@ def client_login(
 
     return _complete_client_login(db, user, request, response, body.public_key, auth_source)
 
+
 def _complete_client_login(
     db: Session,
     user: User,
@@ -464,9 +465,9 @@ class ClientSsoPoll(BaseModel):
 
 
 @router.post("/sso/start")
-def client_sso_start(body: ClientSsoStart, db: Session = Depends(get_db)):
-    """Start an SSO sign-in: open ``browser_url`` in the system browser, then poll /sso/poll with
-    ``login_id`` and ``secret`` (never put the secret in the browser)."""
+def client_sso_start(body: ClientSsoStart, request: Request, db: Session = Depends(get_db)):
+    """Start an SSO sign-in: show ``user_code``, open ``browser_url`` in the system browser, then
+    poll /sso/poll with ``login_id`` and ``secret`` (never put the secret in the browser)."""
     from app.services import client_sso_service
 
     cfg = db.query(ServerConfig).first()
@@ -481,10 +482,14 @@ def client_sso_start(body: ClientSsoStart, db: Session = Depends(get_db)):
         from app.utils.wg_keygen import is_valid_public_key
         if not is_valid_public_key(body.public_key.strip()):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Clave pública de WireGuard inválida")
-    row, secret = client_sso_service.start(db, cfg, body.public_key.strip() if body.public_key else None, body.os)
+    row, secret, user_code = client_sso_service.start(
+        db, cfg, body.public_key.strip() if body.public_key else None, body.os,
+        request.client.host if request.client else None,
+    )
     return {
         "login_id": row.id,
         "secret": secret,
+        "user_code": user_code,
         "browser_url": client_sso_service.browser_url(cfg, row.id),
         "poll_interval": client_sso_service.POLL_INTERVAL,
         "expires_in": int(client_sso_service.TTL.total_seconds()),
@@ -509,13 +514,17 @@ def client_sso_poll(body: ClientSsoPoll, request: Request, response: Response, d
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=client_sso_service.NO_ACCESS)
     try:
         result = _complete_client_login(db, user, request, response, row.public_key, "oidc")
-    except HTTPException:
-        client_sso_service.release(db, row)  # e.g. 409 another device connected: the app may retry
+    except HTTPException as e:
+        if e.status_code == status.HTTP_409_CONFLICT:
+            client_sso_service.release(db, row)  # another device is connected: the app may retry
+        else:
+            client_sso_service.fail(db, row, str(e.detail))
         raise
     user.last_login_at = datetime.now(timezone.utc)
     db.commit()
     audit_log(db, "client.sso_login", user_id=user.id, target_type="user", target_id=user.id)
     return result
+
 
 def _adopt_or_400(db: Session, peer: Peer, public_key: str) -> None:
     from app.services.peer_service import adopt_client_key

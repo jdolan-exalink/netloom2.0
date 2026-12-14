@@ -11,7 +11,10 @@ aparte para la VPN.
 ## Cómo lo ve la persona
 
 1. En la app, "Entrar con SSO" junto a usuario y contraseña.
-2. Se abre el navegador, entra con su proveedor, ve "Listo, volvé a la app NetLoom".
+2. La app muestra un código corto y abre el navegador; la persona entra con su proveedor,
+   escribe el código en la página del panel y ve "Listo, volvé a la app NetLoom". (Agregado en
+   la revisión final: sin el código, quien inicia un login podría mandarle el enlace a otro y
+   quedarse con su sesión.)
 3. La app queda conectada sola (sesión de cliente normal: access + refresh).
 
 ## Reglas
