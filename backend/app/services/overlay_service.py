@@ -112,7 +112,9 @@ class OverlayServerView:
     """server_config as seen by a peer of an extra overlay.
 
     Everything not overridden comes from server_config (firewall switch, mesh, domain...).
-    The hub DNS and the exit gateway only exist on the default overlay.
+    The hub DNS also listens on the overlay's hub address (app.dns): with internal DNS on,
+    peers get that address unless the overlay sets its own DNS. The exit gateway only exists
+    on the default overlay.
     """
 
     def __init__(self, cfg: ServerConfig, overlay: Overlay):
@@ -126,7 +128,8 @@ class OverlayServerView:
         self.mtu = overlay.mtu
         self.endpoint = overlay.endpoint or cfg.endpoint
         self.dns = overlay.dns or cfg.dns
-        self.dns_enabled = False
+        # An explicit overlay DNS is the admin's choice for that network and wins.
+        self.dns_enabled = bool(cfg.dns_enabled) and not overlay.dns
         self.exit_peer_id = None
 
     def __getattr__(self, name):

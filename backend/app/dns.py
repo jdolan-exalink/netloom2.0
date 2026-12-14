@@ -1,8 +1,11 @@
 """A small DNS server for the VPN: authoritative for <vpn_domain>, forwarding the rest.
 
-Listens on UDP 53 at the hub's tunnel address only (never on public interfaces, so it is
-not an open resolver). Answers A/AAAA from the zone, NXDOMAIN for unknown names inside the
-domain, and relays every other question to the upstream resolvers.
+Listens on UDP 53 at the hub's tunnel addresses only (never on public interfaces, so it is
+not an open resolver): the default overlay's (wg0) and, with multi-network, every enabled
+extra overlay's (wg1, ...). Each listener answers from its own zone: wg0 serves the Default
+organization's names, an overlay serves only its own peers and its organization's records.
+Answers A/AAAA from the zone, NXDOMAIN for unknown names inside the domain, and relays every
+other question to the upstream resolvers.
 """
 from __future__ import annotations
 
@@ -112,6 +115,7 @@ class DnsServer:
             pass
         self.sock.bind((bind_ip, port))
         self.port = self.sock.getsockname()[1]
+        self.running = True
 
     def handle(self, msg: bytes, addr) -> None:
         try:
@@ -123,32 +127,117 @@ class DnsServer:
             logger.warning("dns: %s", e)
 
     def serve_forever(self) -> None:
-        while True:
+        while self.running:
             try:
                 msg, addr = self.sock.recvfrom(4096)
             except OSError:
                 return
+            if not self.running:
+                return
             self.pool.submit(self.handle, msg, addr)
 
     def start(self) -> "DnsServer":
-        threading.Thread(target=self.serve_forever, daemon=True, name="dns").start()
+        self.thread = threading.Thread(target=self.serve_forever, daemon=True, name=f"dns-{self.bind_ip}")
+        self.thread.start()
         return self
+
+    def stop(self) -> None:
+        """Close the socket; shutdown() wakes the thread blocked in recvfrom on Linux."""
+        self.running = False
+        try:
+            self.sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        self.sock.close()
+        self.pool.shutdown(wait=False)
 
 
 # Set by app.serve: only the real server process listens (never tests or one-off scripts).
 AUTOSTART = False
-_running: "DnsServer | None" = None
+PORT = 53
+_running: "DnsServer | None" = None  # the default overlay's (wg0) listener
+_overlays: "dict[int, DnsServer]" = {}  # extra overlays' listeners, by overlay id
 _lock = threading.Lock()
 
 
 def start_from_db() -> None:
-    """Started by app.serve, and again when an admin turns DNS on; a no-op once listening."""
+    """Started by app.serve, and again whenever DNS settings or overlays change.
+
+    Idempotent. The wg0 listener behaves as it always did: it starts when DNS is on and,
+    once listening, is left alone. Overlay listeners follow the database: one per enabled
+    overlay while internal DNS is on; disabled, deleted or re-addressed overlays lose theirs.
+    """
     global _running
     if not AUTOSTART:
         return
     with _lock:
         if _running is None:
             _running = _start()
+        try:
+            _sync_overlays()
+        except Exception as e:  # noqa: BLE001 — never let an overlay break the caller
+            logger.warning("dns: overlay listeners: %s", e)
+
+
+def wanted_overlay_listeners(db) -> dict[int, str]:
+    """overlay id → hub address to listen on. Empty while internal DNS is off."""
+    from app.models.overlay import Overlay
+    from app.models.server_config import ServerConfig
+
+    cfg = db.query(ServerConfig).first()
+    if not cfg or not cfg.dns_enabled:
+        return {}
+    return {o.id: str(ipaddress.ip_interface(o.address).ip)
+            for o in db.query(Overlay).filter(Overlay.enabled == True).order_by(Overlay.id).all()}  # noqa: E712
+
+
+def _listen_ips() -> set[str]:
+    ips = {s.bind_ip for s in _overlays.values()}
+    if _running is not None:
+        ips.add(_running.bind_ip)
+    return ips
+
+
+def _upstreams() -> list[str]:
+    from app.database import SessionLocal
+    from app.models.server_config import ServerConfig
+
+    db = SessionLocal()
+    try:
+        cfg = db.query(ServerConfig).first()
+        configured = [s.strip() for s in ((cfg.dns_upstream if cfg else "") or "").split(",") if s.strip()]
+    finally:
+        db.close()
+    mine = _listen_ips()  # never forward to ourselves
+    return [s for s in configured or system_upstreams() if s not in mine] or ["1.1.1.1"]
+
+
+def _sync_overlays() -> None:
+    from app.database import SessionLocal
+    from app.services.dns_service import ZoneCache, build_overlay_zone
+
+    global _overlays
+    db = SessionLocal()
+    try:
+        wanted = wanted_overlay_listeners(db)
+    finally:
+        db.close()
+    current = dict(_overlays)  # copy-on-write: DNS threads read _overlays without the lock
+    for oid, server in list(current.items()):
+        if wanted.get(oid) != server.bind_ip:
+            server.stop()
+            del current[oid]
+            print(f"==> Internal DNS stopped on udp://{server.bind_ip}:{server.port} (overlay {oid})")
+    for oid, bind in wanted.items():
+        if oid in current:
+            continue
+        cache = ZoneCache(SessionLocal, build=lambda db, oid=oid: build_overlay_zone(db, oid))
+        try:
+            current[oid] = DnsServer(bind, cache.get, _upstreams, port=PORT).start()
+            print(f"==> Internal DNS on udp://{bind}:{PORT} (overlay {oid})")
+        except OSError as e:
+            print(f"==> Internal DNS unavailable on {bind}:{PORT} (overlay {oid}): {e}")
+    _overlays = current
 
 
 def _start() -> "DnsServer | None":
@@ -167,21 +256,10 @@ def _start() -> "DnsServer | None":
         db.close()
 
     cache = ZoneCache(SessionLocal)
-
-    def upstreams() -> list[str]:
-        db = SessionLocal()
-        try:
-            cfg = db.query(ServerConfig).first()
-            configured = [s.strip() for s in ((cfg.dns_upstream if cfg else "") or "").split(",") if s.strip()]
-        finally:
-            db.close()
-        mine = {bind}
-        return [s for s in configured or system_upstreams() if s not in mine] or ["1.1.1.1"]
-
     try:
-        server = DnsServer(bind, cache.get, upstreams).start()
-        print(f"==> Internal DNS on udp://{bind}:53")
+        server = DnsServer(bind, cache.get, _upstreams, port=PORT).start()
+        print(f"==> Internal DNS on udp://{bind}:{PORT}")
         return server
     except OSError as e:
-        print(f"==> Internal DNS unavailable on {bind}:53: {e}")
+        print(f"==> Internal DNS unavailable on {bind}:{PORT}: {e}")
         return None

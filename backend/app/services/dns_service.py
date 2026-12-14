@@ -75,11 +75,51 @@ def build_zone(db: Session, org_id: int | None = None) -> Zone:
     return Zone(domain, names)
 
 
-class ZoneCache:
-    """Rebuilt at most every `ttl` seconds; the DNS thread never holds a DB session for long."""
+def build_overlay_zone(db: Session, overlay_id: int) -> Zone:
+    """The names the hub answers on an extra overlay's address (wg1, wg2, ...).
 
-    def __init__(self, session_factory, ttl: float = 10.0) -> None:
+    Only the overlay's own peers and its organization's custom records: the listener sits on
+    the overlay's hub address, so every client asking there is in that overlay. Names of wg0,
+    of other overlays and of other organizations never show up here.
+    """
+    from app.models.overlay import Overlay
+
+    cfg = db.query(ServerConfig).first()
+    domain = domain_of(cfg)
+    overlay = db.get(Overlay, overlay_id)
+    if overlay is None:
+        return Zone(domain, {})
+    names: dict[str, list[str]] = {f"hub.{domain}": [str(ipaddress.ip_interface(overlay.address).ip)]}
+    peers = db.query(Peer).filter(Peer.is_enabled == True, Peer.revoked_at.is_(None), Peer.peer_type != "server",  # noqa: E712
+                                  Peer.overlay_id == overlay.id, Peer.org_id == overlay.org_id).all()
+    for p in sorted(peers, key=lambda p: p.id):
+        fqdn = f"{slug(p.name)}.{domain}"
+        names.setdefault(fqdn, [str(ipaddress.ip_interface(p.assigned_ip).ip)])
+    for r in db.query(DnsRecord).filter(DnsRecord.org_id == overlay.org_id).order_by(DnsRecord.id).all():
+        names.setdefault(f"{r.name}.{domain}", []).append(r.address)
+    return Zone(domain, names)
+
+
+def org_zones(db: Session, org_id: int) -> list[Zone]:
+    """Every zone that publishes names of this organization: wg0 for Default, plus its overlays."""
+    from app.models.organization import DEFAULT_ORG_ID
+    from app.models.overlay import Overlay
+
+    zones = [build_zone(db)] if org_id == DEFAULT_ORG_ID else []
+    for ov in db.query(Overlay).filter(Overlay.org_id == org_id).order_by(Overlay.id).all():
+        zones.append(build_overlay_zone(db, ov.id))
+    return zones
+
+
+class ZoneCache:
+    """Rebuilt at most every `ttl` seconds; the DNS thread never holds a DB session for long.
+
+    `build` defaults to the wg0 zone; overlay listeners pass their own builder.
+    """
+
+    def __init__(self, session_factory, ttl: float = 10.0, build=None) -> None:
         self.session_factory, self.ttl = session_factory, ttl
+        self.build = build or build_zone
         self._zone: Zone | None = None
         self._at = 0.0
 
@@ -88,7 +128,7 @@ class ZoneCache:
         if self._zone is None or now - self._at > self.ttl:
             db = self.session_factory()
             try:
-                self._zone = build_zone(db)
+                self._zone = self.build(db)
             finally:
                 db.close()
             self._at = now

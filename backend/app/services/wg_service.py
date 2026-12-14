@@ -269,3 +269,23 @@ def bring_down() -> None:
 def is_interface_up() -> bool:
     result = _run(["wg", "show", settings.wg_interface])
     return result.returncode == 0
+
+
+def interface_state(iface: str | None = None) -> bool | None:
+    """Live state of a WireGuard interface for monitoring: True up, False absent/down,
+    None unknown — no `wg` binary on this host, or not allowed to query it (not root)."""
+    import shutil
+
+    iface = iface or settings.wg_interface
+    if shutil.which("wg") is None:
+        return None
+    try:
+        result = _run(["wg", "show", iface])
+    except OSError:
+        return None
+    if result.returncode == 0:
+        return True
+    err = (result.stderr or "").lower()
+    if "not permitted" in err or "permission denied" in err:
+        return None
+    return False
