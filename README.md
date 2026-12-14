@@ -87,6 +87,18 @@ Since NetLoom 2.0 the client API is served **only over HTTPS on 7772** by defaul
 
 > Existing installs: a certificate already present in `./certs` is reused. Delete `certs/server.crt` and `certs/server.key` to regenerate it with the new SANs.
 
+### Versions and compatibility
+
+Server and clients share one product version: **MAJOR.MINOR** match (a 2.1.x client goes with a 2.1.x server) and the patch number is free in each repo. The desktop and Android clients live in [netloom2.0-client](https://github.com/jdolan-exalink/netloom2.0-client); each release carries the same tag in both repos.
+
+| Server | Clients | Notes |
+| --- | --- | --- |
+| 2.1.x | 2.0.x, 2.1.x | 2.0 clients work; STUN, TCP relay and enrollment keys need 2.1 |
+| 2.0.x | 2.0.x | HTTPS 7772, AD login, revisions, DNS, mesh |
+| 1.x | 1.x | Legacy HTTP 7771 |
+
+`GET /api/v1/client/settings` returns `server_version` and `min_client_version` (default in `backend/app/version.py`, override with `NETLOOM_MIN_CLIENT_VERSION`); clients below the minimum ask the user to update. Each heartbeat records the client version from its User-Agent (`NETLoom/x.y.z (...)`), shown in the device detail.
+
 ---
 
 ## Configuration
@@ -104,6 +116,7 @@ Key environment variables (see `.env` for the full list):
 | `NETLOOM_SUBNET` | `100.169.0.0/16` | VPN subnet (server takes first host IP) |
 | `NETLOOM_HTTP_PORT` | `7777` | Dashboard HTTP port |
 | `NETLOOM_CLIENT_API_TLS_PORT` | `7772` | Client sync API port (HTTPS) |
+| `NETLOOM_MIN_CLIENT_VERSION` | `2.0.0` | Clients below this version are asked to update |
 | `NETLOOM_CLIENT_API_HTTP_ENABLED` | `false` | Also serve the legacy HTTP client API |
 | `NETLOOM_CLIENT_API_PORT` | `7771` | Legacy client API port (HTTP), if enabled |
 | `NETLOOM_WG_POST_UP` / `NETLOOM_WG_POST_DOWN` | _(empty)_ | wg-quick hooks for `wg0`, run as root. Host-only: the API refuses them since 2.0 and values stored by older versions are ignored (logged at startup) |

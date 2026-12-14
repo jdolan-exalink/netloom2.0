@@ -360,6 +360,7 @@
       "meta": {
         "owner": "Dueño",
         "os": "Sistema operativo",
+        "clientVersion": "Versión del cliente",
         "ip": "IP VPN",
         "dns": "DNS",
         "noDns": "El del sistema",

@@ -94,6 +94,7 @@ class PeerResponse(BaseModel):
     peer_type: str
     device_type: str | None
     os: str | None = None
+    client_version: str | None = None
     description: str | None = None
     public_key: str
     key_source: str = "server"
@@ -150,6 +151,7 @@ class PeerResponse(BaseModel):
             peer_type=peer.peer_type,
             device_type=peer.device_type,
             os=getattr(peer, 'os', None),
+            client_version=getattr(peer, 'client_version', None),
             description=getattr(peer, 'description', None),
             public_key=peer.public_key,
             key_source=getattr(peer, "key_source", "server") or "server",

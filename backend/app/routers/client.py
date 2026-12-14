@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import datetime, timezone
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, Security, status
@@ -74,6 +75,20 @@ def _detect_os(user_agent: str | None) -> tuple[str, str]:
     if "linux" in ua:
         return "linux", "linux"
     return "unknown", "unknown"
+
+
+_CLIENT_VERSION_RE = re.compile(r"netloom/(\d+\.\d+\.\d+[\w.+-]*)", re.IGNORECASE)
+
+
+def _client_version(user_agent: str | None) -> str | None:
+    """Version of a NetLoom client from its User-Agent (``NETLoom/2.1.0 (Windows NT 10.0)``)."""
+    m = _CLIENT_VERSION_RE.search(user_agent or "")
+    return m.group(1)[:32] if m else None
+
+
+def min_client_version() -> str:
+    from app.version import MIN_CLIENT_VERSION
+    return (settings.min_client_version or "").strip() or MIN_CLIENT_VERSION
 
 
 def _get_current_client_user(
@@ -624,6 +639,9 @@ def report_client_status(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
     
     peer.last_seen_at = datetime.now(timezone.utc)
+    version = _client_version(request.headers.get("user-agent"))
+    if version and peer.client_version != version:
+        peer.client_version = version
     if body.applied_revision is not None:
         if body.applied_revision < 0 or body.applied_revision > peer.config_revision:
             raise HTTPException(409, "Revisión aplicada inválida")
@@ -667,9 +685,11 @@ def get_client_settings(
         # interface (wg0 or its overlay). Older hubs lack the key: agents then send the token only.
         "relay_peer": bool(settings.relay_enabled and settings.tls_enabled),
     }
+    from app.version import VERSION
+    versions = {"server_version": VERSION, "min_client_version": min_client_version()}
     if not cfg:
-        return {"client_retry_enabled": False, **nat}
-    return {"client_retry_enabled": cfg.client_retry_enabled, **nat}
+        return {"client_retry_enabled": False, **nat, **versions}
+    return {"client_retry_enabled": cfg.client_retry_enabled, **nat, **versions}
 
 
 def _agent_dir():
