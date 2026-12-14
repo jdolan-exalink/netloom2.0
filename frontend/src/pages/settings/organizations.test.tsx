@@ -51,7 +51,7 @@ describe("OrganizationsPage", () => {
     const dialog = await screen.findByRole("dialog");
     await userEvent.type(within(dialog).getByLabelText("Nombre"), "Beta");
     await userEvent.click(within(dialog).getByRole("button", { name: "Crear" }));
-    expect(organizationsApi.create).toHaveBeenCalledWith({ name: "Beta", slug: undefined, description: null });
+    expect(organizationsApi.create).toHaveBeenCalledWith({ name: "Beta", slug: undefined, description: null, email_domains: null });
   });
 
   it("shows the server's reason when a delete is refused (409)", async () => {

@@ -232,6 +232,8 @@ class ADGroupMappingResponse(BaseModel):
     netloom_group_name: str | None = None
     enabled: bool
     priority: int
+    org_id: int | None = None  # organization people of this mapping land in (None: Default)
+    org_name: str | None = None
 
     model_config = {"from_attributes": True}
 
@@ -242,12 +244,14 @@ class ADGroupMappingCreate(BaseModel):
     netloom_group_id: int
     enabled: bool = True
     priority: int = 0
+    org_id: int | None = None
 
 
 class ADGroupMappingUpdate(BaseModel):
     netloom_group_id: int | None = None
     enabled: bool | None = None
     priority: int | None = None
+    org_id: int | None = None  # explicit null: back to Default
 
 
 class ADGroupMappingBulkCreate(BaseModel):

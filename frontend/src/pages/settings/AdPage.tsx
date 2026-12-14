@@ -11,6 +11,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { FolderSync, Link, Plus, RefreshCw, Search, Trash2, Users } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ConfirmDialog } from "./shared";
+import { DEFAULT_ORG_ID } from "@/api/organizations";
+import { errorDetail } from "@/lib/roles";
+import { useOrganizations } from "@/lib/useOrganizations";
 
 // ─── AD Configuration Tab ───────────────────────────────────────────────────────
 
@@ -32,6 +35,9 @@ function ADConfiguration() {
     queryKey: ["ad-group-mappings"],
     queryFn: () => systemApi.getADGroupMappings().then((r) => r.data),
   });
+
+  // Several organizations: each mapping says which one its people land in (none: Default).
+  const { orgs, multi: multiOrg } = useOrganizations();
 
   const { data: netloomGroups = [] } = useQuery({
     queryKey: ["netloom-groups"],
@@ -116,13 +122,18 @@ function ADConfiguration() {
   const [showNewGroupDialog, setShowNewGroupDialog] = useState(false);
   const [newGroupName, setNewGroupName] = useState("");
   const [mappingToDelete, setMappingToDelete] = useState<ADGroupMapping | null>(null);
+  const [mappingOrgId, setMappingOrgId] = useState<number | null>(null);
+  const mappingGroups = multiOrg
+    ? netloomGroups.filter((g) => (g.org_id ?? DEFAULT_ORG_ID) === (mappingOrgId ?? DEFAULT_ORG_ID))
+    : netloomGroups;
 
   const handleCreateMapping = () => {
     if (newMapping) {
-      createMapping.mutate(newMapping, {
+      createMapping.mutate({ ...newMapping, org_id: multiOrg ? mappingOrgId : null }, {
         onSuccess: () => {
           setShowMappingForm(false);
           setNewMapping(null);
+          setMappingOrgId(null);
           setMappingSuccess(true);
           setTimeout(() => setMappingSuccess(false), 3000);
         },
@@ -400,6 +411,11 @@ function ADConfiguration() {
                         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary">
                           {m.netloom_group_name ?? t("settings.ad.mapping.groupFallback", { id: m.netloom_group_id })}
                         </span>
+                        {multiOrg && (
+                          <div className="mt-1 text-xs text-on-surface-variant">
+                            {t("settings.ad.mapping.orgLabel", { name: m.org_name ?? t("settings.ad.mapping.orgDefault") })}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4 text-center">
                         <button
@@ -489,6 +505,27 @@ function ADConfiguration() {
               )}
             </div>
 
+            {multiOrg && (
+              <div className="space-y-2">
+                <label htmlFor="ad-mapping-org" className="text-sm font-medium">{t("settings.ad.mapping.colOrg")}</label>
+                <p className="text-xs text-on-surface-variant">{t("settings.ad.mapping.orgHint")}</p>
+                <select
+                  id="ad-mapping-org"
+                  className="w-full h-10 px-3 rounded-lg border border-outline-variant bg-surface-dim focus-visible:ring-2 focus-visible:ring-primary text-sm"
+                  value={mappingOrgId ?? ""}
+                  onChange={(e) => {
+                    setMappingOrgId(e.target.value ? Number(e.target.value) : null);
+                    setNewMapping((prev) => (prev ? { ...prev, netloom_group_id: 0 } : prev));
+                  }}
+                >
+                  <option value="">{t("settings.ad.mapping.orgDefault")}</option>
+                  {orgs.filter((o) => o.id !== DEFAULT_ORG_ID).map((o) => (
+                    <option key={o.id} value={o.id}>{o.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div className="space-y-2">
               <label className="text-sm font-medium">{t("settings.ad.mapping.colNetloom")}</label>
               <div className="flex gap-2">
@@ -508,7 +545,7 @@ function ADConfiguration() {
                     <SelectValue placeholder={t("settings.ad.mapping.selectPlaceholder")} />
                   </SelectTrigger>
                   <SelectContent>
-                    {netloomGroups.map((g) => (
+                    {mappingGroups.map((g) => (
                       <SelectItem key={g.id} value={g.id.toString()}>{g.name}</SelectItem>
                     ))}
                     <SelectItem value="__new__">{t("settings.ad.mapping.createGroupOption")}</SelectItem>
@@ -517,6 +554,12 @@ function ADConfiguration() {
               </div>
             </div>
           </div>
+
+          {createMapping.isError && (
+            <p role="alert" className="text-sm text-danger">
+              {errorDetail(createMapping.error) ?? t("settings.ad.mapping.saveError")}
+            </p>
+          )}
 
           <DialogFooter>
             <Button variant="outline" onClick={() => { setShowMappingForm(false); setNewMapping(null); setAdGroupSearch(""); }}>{t("common.cancel")}</Button>

@@ -12,6 +12,7 @@ class EnrollmentKeyCreate(BaseModel):
     group_ids: list[int] = []
     tunnel_mode: Literal["split", "full"] = "split"
     device_type: Literal["server", "laptop", "router"] = "server"
+    overlay_id: int | None = Field(None, ge=1)  # VPN network to join (None: default network, wg0)
 
     @field_validator("name")
     @classmethod
@@ -39,6 +40,8 @@ class EnrollmentKeyResponse(BaseModel):
     group_ids: list[int]
     tunnel_mode: str
     device_type: str
+    overlay_id: int | None = None
+    overlay_name: str | None = None
     expires_at: datetime | None
     revoked_at: datetime | None
     last_used_at: datetime | None

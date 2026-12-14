@@ -91,8 +91,9 @@ Direct peer-to-peer links are only offered between devices **of the same network
   network leave through the hub's own NAT.
 * The **WireGuard-over-TLS relay** (port 7773) and STUN-assisted fallback reach `wg0` only;
   agents in extra networks need direct UDP to their network's port.
-* **Enrollment keys** and client-app auto-provisioning create devices in the default network;
-  move them afterwards if needed.
+* **Client-app auto-provisioning** (username/password or AD sign-in) creates devices in the
+  default network; move them afterwards if needed. Enrollment keys can name a network
+  (`overlay_id`, see `docs/MULTITENANT.md`).
 * The *wg_down* alert watches `wg0` only.
 * The dashboard / metrics add per-network peer counts (`netloom_overlay_peers`) only when
   extra networks exist.

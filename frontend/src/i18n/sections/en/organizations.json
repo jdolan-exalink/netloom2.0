@@ -13,7 +13,10 @@
     "name": "Name",
     "slug": "Slug",
     "slugHint": "Generated from the name when left empty",
-    "description": "Description"
+    "description": "Description",
+    "emailDomains": "Email domains (SSO)",
+    "emailDomainsPlaceholder": "company.com, company.co.uk",
+    "emailDomainsHint": "Comma separated. Anyone who signs in through SSO with a verified email of these domains and has no account yet gets a read-only account in this organization. Each domain can belong to one organization only."
   },
   "create": {
     "button": "New organization",
@@ -39,5 +42,16 @@
   "switcher": {
     "label": "Active organization",
     "all": "All organizations"
+  },
+  "domainsLabel": "SSO domains: {{domains}}",
+  "move": {
+    "button": "Move to organization",
+    "title": "Move {{name}} to another organization?",
+    "bodyUser": "The person and all their devices move to the chosen organization. They lose the groups and access of the current organization and get the new one's All group.",
+    "bodyPeer": "The device moves to the chosen organization. It loses the groups and access of the current organization and joins the new one's All group.",
+    "target": "Target organization",
+    "confirm": "Move to {{org}}",
+    "overlayNote": "Devices in an extra VPN network of the current organization are not moved: switch them to the default network first.",
+    "error": "The move failed."
   }
 }
