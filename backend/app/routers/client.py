@@ -1,6 +1,6 @@
 import json
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, Security, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -76,6 +76,9 @@ def _detect_os(user_agent: str | None) -> tuple[str, str]:
         return "linux", "linux"
     return "unknown", "unknown"
 
+
+# Heartbeats closer than this to the previous one are not audited (see report_client_status).
+HEARTBEAT_AUDIT_GAP = timedelta(minutes=5)
 
 _CLIENT_VERSION_RE = re.compile(r"netloom/(\d+\.\d+\.\d+[\w.+-]*)", re.IGNORECASE)
 
@@ -529,6 +532,8 @@ def get_full_config(
             # Internet gateway: this device forwards and masquerades full-tunnel traffic.
             "exit_node": server_cfg.exit_peer_id == peer.id,
             "dns_domain": domain_of(server_cfg) if server_cfg.dns_enabled else None,
+            # Same value under the name some clients read.
+            "vpn_domain": domain_of(server_cfg) if server_cfg.dns_enabled else None,
             "generated_at": datetime.now(timezone.utc).isoformat(),
         },
     )
@@ -638,7 +643,12 @@ def report_client_status(
     if not peer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
     
-    peer.last_seen_at = datetime.now(timezone.utc)
+    now = datetime.now(timezone.utc)
+    previous_seen = peer.last_seen_at
+    if previous_seen is not None and previous_seen.tzinfo is None:
+        previous_seen = previous_seen.replace(tzinfo=timezone.utc)
+    previous_applied = peer.applied_config_revision
+    peer.last_seen_at = now
     version = _client_version(request.headers.get("user-agent"))
     if version and peer.client_version != version:
         peer.client_version = version
@@ -653,7 +663,18 @@ def report_client_status(
         peer.applied_config_revision = body.applied_revision
         peer.last_config_applied_at = datetime.now(timezone.utc)
     db.commit()
-    
+
+    # A heartbeat every ~10 s must not write an audit row each time (~8,600 per device a
+    # day): only state changes are audited — a status other than "connected", a newly
+    # applied revision, or the first report after a silence (a new connection).
+    if (
+        body.tunnel_status == "connected"
+        and peer.applied_config_revision == previous_applied
+        and previous_seen is not None
+        and now - previous_seen < HEARTBEAT_AUDIT_GAP
+    ):
+        return {"status": "ok", "timestamp": now.isoformat()}
+
     audit_log(
         db,
         "client.status_report",
