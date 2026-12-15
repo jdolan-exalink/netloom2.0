@@ -245,6 +245,19 @@
     "confirmDesc": "This is dangerous: usernames, passwords, tokens and clients' WireGuard private keys travel in plain text, and anyone on the network can read them. Only enable it while migrating 1.x clients, and turn it off afterwards.",
     "enableAnyway": "Enable anyway"
   },
+  "directorySync": {
+    "title": "Directory sync",
+    "desc": "Creates the people of the mapped groups, updates their groups and disables whoever is disabled or leaves the groups in AD, without waiting for them to sign in.",
+    "enable": "Sync with Active Directory",
+    "every": "Every how many minutes",
+    "saveEvery": "Save interval",
+    "runNow": "Sync now",
+    "saveError": "Could not save",
+    "runError": "Could not sync",
+    "last": "Last sync: {{when}}.",
+    "summary": "{{created}} created · {{updated}} with updated groups · {{disabled}} disabled · {{enabled}} re-enabled",
+    "rules": "Never touches local accounts or superadmins. If the directory returns nobody or more than half would be disabled, nothing is applied and an alert opens."
+  },
   "approval": {
     "label": "Require device approval",
     "desc": "A new device, or a sign-in from another computer with a new key, waits until an admin approves it in Devices. Key rotation of an approved device needs no approval."

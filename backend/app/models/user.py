@@ -46,6 +46,9 @@ class User(Base):
     is_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # Sees and manages every organization and the global system settings (docs/MULTITENANT.md).
     is_superadmin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
+    # Directory sync switched the account off (AD disabled it or it left the mapped groups); only
+    # these are switched back on by the sync, never the ones an admin disabled by hand.
+    disabled_by_sync: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
     must_change_password: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     onboarding_completed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

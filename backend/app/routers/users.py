@@ -262,6 +262,8 @@ def update_user(
     for field, value in update_data.items():
         setattr(user, field, value)
     
+    if "is_active" in update_data:
+        user.disabled_by_sync = False  # an admin decided: the directory sync no longer re-enables it
     db.commit()
     db.refresh(user)
     
@@ -302,9 +304,15 @@ def disable_user(
         )
     
     if not user.is_active:
+        if user.disabled_by_sync:  # the directory sync switched it off: now it stays off by hand
+            user.disabled_by_sync = False
+            db.commit()
+            db.refresh(user)
+            return user
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="User is already inactive")
     
     user.is_active = False
+    user.disabled_by_sync = False  # by hand: the directory sync never re-enables it
     db.commit()
     
     # Invalidate all sessions
@@ -339,6 +347,7 @@ def enable_user(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="User is already active")
     
     user.is_active = True
+    user.disabled_by_sync = False
     db.commit()
     db.refresh(user)
     # Bring back the devices that were switched off with the account.

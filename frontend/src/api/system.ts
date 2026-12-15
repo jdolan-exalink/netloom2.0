@@ -186,7 +186,21 @@ export interface ADGroupFromAD {
   sam_name: string;
 }
 
+export interface DirectorySyncResult {
+  at: string; created: number; updated: number; disabled: number; enabled: number; error: string | null;
+}
+export interface DirectorySyncSettings {
+  enabled: boolean;
+  interval_minutes: number;
+  last_at: string | null;
+  last_result: DirectorySyncResult | null;
+}
+
 export const systemApi = {
+  getDirectorySync: () => client.get<DirectorySyncSettings>("/system/directory-sync"),
+  updateDirectorySync: (data: Partial<Pick<DirectorySyncSettings, "enabled" | "interval_minutes">>) =>
+    client.put<DirectorySyncSettings>("/system/directory-sync", data),
+  runDirectorySync: () => client.post<DirectorySyncResult>("/system/directory-sync/run"),
   health: () => client.get<HealthResponse>("/system/health"),
   getServerConfig: () => client.get<ServerConfig>("/system/server-config"),
   updateServerConfig: (data: ServerConfigUpdate) =>

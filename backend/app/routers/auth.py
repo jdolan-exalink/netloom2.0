@@ -152,10 +152,15 @@ def login(
                         detail="User not member of any mapped AD group",
                     )
                 
-                user = db.query(User).filter(User.username == body.username).first()
+                # The canonical account name (sAMAccountName, lowercase), like the client login:
+                # the directory sync matches people by it.
+                canonical = str(ad_result.get("username") or body.username).split("\\")[-1].lower()
+                user = db.query(User).filter(User.username == canonical).first()
+                if not user:
+                    user = db.query(User).filter(User.username == body.username).first()
                 if not user:
                     user = User(
-                        username=body.username,
+                        username=canonical,
                         password_hash=NO_LOCAL_PASSWORD,
                         is_active=True,
                         # New people land in their mapping's organization (docs/MULTITENANT.md).
