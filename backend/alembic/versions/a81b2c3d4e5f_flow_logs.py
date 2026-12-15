@@ -35,10 +35,12 @@ def upgrade() -> None:
         sa.Column("bytes_in", sa.BigInteger(), nullable=True),
         sa.Column("packets_out", sa.BigInteger(), nullable=True),
         sa.Column("packets_in", sa.BigInteger(), nullable=True),
+        sa.Column("sort_at", sa.DateTime(), nullable=False),
         sa.Column("ct_id", sa.BigInteger(), nullable=True),
     )
     op.create_index("ix_flow_logs_org_id", "flow_logs", ["org_id"])
-    op.create_index("ix_flow_logs_org_started", "flow_logs", ["org_id", "started_at"])
+    op.create_index("ix_flow_logs_org_sort", "flow_logs", ["org_id", "sort_at", "id"])
+    op.create_index("ix_flow_logs_sort", "flow_logs", ["sort_at", "id"])
     op.create_index("ix_flow_logs_peer_id", "flow_logs", ["peer_id"])
     op.create_index("ix_flow_logs_dst_ip", "flow_logs", ["dst_ip"])
     op.create_index("ix_flow_logs_ct_id", "flow_logs", ["ct_id"])

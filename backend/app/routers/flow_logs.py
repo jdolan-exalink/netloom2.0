@@ -3,7 +3,7 @@ import csv
 import io
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Query as SAQuery, Session
@@ -77,10 +77,11 @@ def query_flows(db: Session, scope: OrgScope, *, peer_id: int | None = None, dst
     if protocol:
         q = q.filter(FlowLog.protocol == protocol.strip().lower())
     if since is not None:
-        q = q.filter(FlowLog.started_at >= _naive_utc(since))
+        q = q.filter(FlowLog.sort_at >= _naive_utc(since))
     if until is not None:
-        q = q.filter(FlowLog.started_at < _naive_utc(until))
-    return q.order_by(FlowLog.started_at.desc().nullslast(), FlowLog.id.desc())
+        q = q.filter(FlowLog.sort_at < _naive_utc(until))
+    # sort_at is the start (or the end for flows with no start): newest first, served by an index.
+    return q.order_by(FlowLog.sort_at.desc(), FlowLog.id.desc())
 
 
 def _filters(
@@ -111,7 +112,10 @@ def _cell(value) -> str:
         return ""
     if isinstance(value, datetime):
         return value.isoformat() + "Z"
-    return str(value)
+    text = str(value)
+    if isinstance(value, str) and text.startswith(("=", "+", "-", "@", "\t", "\r")):
+        return "'" + text  # a device name must never run as a spreadsheet formula
+    return text
 
 
 @router.get("/export.csv")
@@ -150,7 +154,6 @@ def update_flow_log_settings(body: FlowLogSettings, request: Request, db: Sessio
                              admin: User = Depends(require_superadmin)):
     cfg = db.query(ServerConfig).first()
     if cfg is None:
-        from fastapi import HTTPException
         raise HTTPException(status_code=409, detail="El servidor todavía no está configurado")
     before = {"enabled": cfg.flow_logs_enabled, "retention_days": cfg.flow_logs_retention_days}
     cfg.flow_logs_enabled = body.enabled

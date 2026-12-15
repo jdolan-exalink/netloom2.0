@@ -27,7 +27,10 @@ nodo líder corre `conntrack -E -e NEW,DESTROY -o timestamp,id`:
 - **NEW** abre la fila.
 - **DESTROY** la cierra con los contadores.
 
-Una conexión que ya estaba abierta cuando arrancó el recolector aparece sin hora de inicio ("antes del registro").
+Una conexión que ya estaba abierta cuando arrancó el recolector, y que el registro no tenía, aparece
+sin hora de inicio ("antes del registro") y se ordena por su hora de cierre. Si el recolector se
+reinicia (por un cambio de líder, una actualización o un corte de `conntrack`), las conexiones que
+quedaron abiertas en la base se cierran igual cuando terminan.
 
 Para tener bytes, el kernel necesita `net.netfilter.nf_conntrack_acct=1`. NetLoom intenta
 activarlo al arrancar el recolector. Si el contenedor no puede escribir esa sysctl, los flujos
@@ -38,7 +41,9 @@ sysctl -w net.netfilter.nf_conntrack_acct=1
 echo net.netfilter.nf_conntrack_acct=1 > /etc/sysctl.d/90-netloom.conf
 ```
 
-Si `conntrack` se cae, el error se ve en Sistema → Servidor y se reintenta cada 30 s. La VPN
+Si `conntrack` se cae, el error se ve en Sistema → Servidor y se reintenta cada 30 s. Si el
+kernel avisa que se están perdiendo eventos (ENOBUFS, con mucho tráfico), ese aviso también
+aparece ahí. La VPN
 no se ve afectada: el recolector no toca WireGuard ni iptables.
 
 ## Límites
@@ -46,6 +51,9 @@ no se ve afectada: el recolector no toca WireGuard ni iptables.
 - **Mesh**: el tráfico directo entre equipos (P2P) no pasa por el hub y no aparece.
 - **Muchas conexiones**: el recolector recuerda hasta 50 000 conexiones abiertas a la vez. Una
   conexión que pasa ese tope queda registrada como abierta y su cierre aparece como una fila aparte.
+- **Alta disponibilidad**: el recolector corre en el nodo líder. Si el líder no es el que tiene
+  la IP virtual por la que entra el tráfico, no registra nada; el estado que muestra cada nodo es
+  el suyo.
 - **Exportación**: el CSV trae hasta 50 000 filas por descarga. Si necesitás más, acotá por fecha.
 
 ## Activar y retención

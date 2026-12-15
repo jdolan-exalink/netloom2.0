@@ -1,10 +1,15 @@
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
 from app.models.organization import org_id_column
+
+
+def _sort_default(context) -> datetime:
+    params = context.get_current_parameters()
+    return params.get("started_at") or params.get("ended_at") or datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class FlowLog(Base):
@@ -32,4 +37,5 @@ class FlowLog(Base):
     bytes_in: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     packets_out: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     packets_in: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    sort_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_sort_default)
     ct_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
