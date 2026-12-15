@@ -1,0 +1,18 @@
+{
+  "title": "QR enrollment",
+  "intro": "Creates a single-use key that the NetLoom phone app scans to add this server without typing.",
+  "name": "Name (optional)",
+  "defaultName": "QR enrollment",
+  "expiry": "Expires",
+  "singleUseHint": "The key works once and expires on its own. If nobody uses it, revoke it from Server or unattended device.",
+  "create": "Create QR",
+  "qrAlt": "NetLoom enrollment QR code",
+  "onceWarning": "Scan it with the NetLoom app. It works once and expires on {{date}}. It is not shown again.",
+  "server": "Server",
+  "network": "Network",
+  "defaultNetwork": "Default network",
+  "fingerprint": "SHA-256 fingerprint",
+  "linkLabel": "Enrollment link",
+  "another": "Create another",
+  "done": "Done"
+}

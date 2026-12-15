@@ -1,5 +1,6 @@
 from datetime import datetime
-from sqlalchemy import DateTime, Integer, String, func
+from sqlalchemy import DateTime, Integer, String, Text, func
+from sqlalchemy.sql.expression import false as sa_false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -30,6 +31,15 @@ class ServerConfig(Base):
     api_https_port: Mapped[int] = mapped_column(Integer, nullable=False, default=7772)
     api_http_enabled: Mapped[bool] = mapped_column(nullable=False, default=False)  # legacy 7771, insecure
     mesh_enabled: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")  # P2P between devices
+    # New devices and new keys at login wait for an admin (docs/CLIENT_API.md, approval_status).
+    device_approval_required: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
+    # Device posture (docs/CLIENT_API.md, "Device posture"): "warn" marks and alerts, "enforce"
+    # quarantines people's devices that fail (only remediation networks).
+    posture_mode: Mapped[str] = mapped_column(String, nullable=False, default="warn", server_default="warn")
+    posture_disk_encryption: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
+    posture_antivirus: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
+    posture_firewall: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
+    posture_min_os: Mapped[str | None] = mapped_column(String, nullable=True)  # JSON {"windows": "10.0.19045"}
     vpn_domain: Mapped[str | None] = mapped_column(String, nullable=True)
     # Internal DNS on the hub's tunnel address: <device>.<vpn_domain> plus dns_records; the rest is forwarded.
     dns_enabled: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
@@ -42,6 +52,12 @@ class ServerConfig(Base):
     oidc_client_id: Mapped[str | None] = mapped_column(String, nullable=True)
     oidc_client_secret: Mapped[str | None] = mapped_column(String, nullable=True)  # encrypted
     oidc_button_label: Mapped[str | None] = mapped_column(String, nullable=True)
+    # The panel's callback URL registered at the provider, saved with the SSO settings: the client
+    # API (7772) does not know the panel's address and the app's SSO goes through it.
+    oidc_redirect_uri: Mapped[str | None] = mapped_column(String, nullable=True)
+    # People unknown to NetLoom whose email domain an organization owns become VPN users at their
+    # first SSO sign-in from the app.
+    oidc_client_autoprovision: Mapped[bool] = mapped_column(nullable=False, default=True, server_default="1")
     mfa_required: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
     # Flow logs (docs/FLOW-LOGS.md): connections opened by devices, from conntrack on the hub. Off by default.
     flow_logs_enabled: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
@@ -57,3 +73,8 @@ class ServerConfig(Base):
     ad_group_filter: Mapped[str | None] = mapped_column(String, nullable=True)
     ad_use_ssl: Mapped[bool] = mapped_column(nullable=False, default=True)
     ad_require_membership: Mapped[bool] = mapped_column(nullable=False, default=True)
+    # Directory sync with AD (docs/superpowers/specs/2026-12-15-sync-directorio-design.md)
+    ad_sync_enabled: Mapped[bool] = mapped_column(nullable=False, default=False, server_default=sa_false())
+    ad_sync_interval_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=60, server_default="60")
+    ad_sync_last_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    ad_sync_last_result: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON SyncResult

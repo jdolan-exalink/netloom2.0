@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import Response
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 import hashlib
 import json
@@ -231,7 +232,83 @@ def toggle_peer(
     if not peer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
     _protect_system_peer(peer)
-    peer = peer_service.toggle_peer(db, peer)
+    try:
+        peer = peer_service.toggle_peer(db, peer)
+    except peer_service.PendingApproval as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+    return PeerResponse.from_orm_peer(peer, db=db)
+
+
+def _pending_action(peer_id: int, db: Session, user: User, org: OrgScope, action) -> PeerResponse | dict:
+    from app.services import approval_service
+
+    peer = peer_service.get_peer(db, peer_id, org)
+    if not peer:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
+    _protect_system_peer(peer)
+    try:
+        peer = action(db, peer, user.id)
+    except approval_service.ApprovalConflict as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    if peer is None:  # a rejected new device is deleted
+        return {"deleted": True}
+    return PeerResponse.from_orm_peer(peer, db=db)
+
+
+@router.post("/{peer_id}/approve", response_model=PeerResponse)
+def approve_peer(
+    peer_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
+):
+    """A new device, or a device's new key from another computer, gets access (device approval)."""
+    from app.services import approval_service
+    return _pending_action(peer_id, db, user, org, approval_service.approve)
+
+
+@router.post("/{peer_id}/reject", response_model=None)
+def reject_peer(
+    peer_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
+):
+    """Drop the pending request: a new key is discarded (returns the device), a new device is
+    deleted (returns ``{"deleted": true}``)."""
+    from app.services import approval_service
+    return _pending_action(peer_id, db, user, org, approval_service.reject)
+
+
+class PostureExempt(BaseModel):
+    exempt: bool
+
+
+@router.put("/{peer_id}/posture-exempt", response_model=PeerResponse)
+def set_posture_exempt(
+    peer_id: int,
+    body: PostureExempt,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
+):
+    """Leave this device out of the posture requirements (or put it back)."""
+    from app.services import posture_service
+    from app.services.audit_service import log as audit_log
+
+    peer = peer_service.get_peer(db, peer_id, org)
+    if not peer:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
+    _protect_system_peer(peer)
+    if peer.posture_exempt != body.exempt:
+        peer.posture_exempt = body.exempt
+        db.commit()
+        audit_log(db, "device.posture_exempt", user_id=user.id, target_type="peer", target_id=peer.id,
+                  details={"exempt": body.exempt})
+        posture_service.apply_changes(db)
+    db.refresh(peer)
     return PeerResponse.from_orm_peer(peer, db=db)
 
 

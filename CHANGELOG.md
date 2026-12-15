@@ -16,6 +16,78 @@ Newest first.
   A superadmin turns them on and sets the retention (1–90 days) in System → Server. They show
   up in Activity → Flows, with filters and CSV export, scoped by organization.
   See [docs/FLOW-LOGS.md](docs/FLOW-LOGS.md).
+- **SCIM 2.0 provisioning** (Settings → SSO → SCIM provisioning, `docs/SCIM.md`): Entra ID,
+  Okta, JumpCloud, OneLogin and Authentik create, update and deprovision people and groups at
+  `/api/scim/v2` with an `nls_` token per organization. `active=false` or DELETE disables the
+  person, revokes sessions and switches devices off; only people SCIM disabled are re-enabled.
+  Pushed groups are linked to NetLoom groups (automatically by name). Local, AD and superadmin
+  accounts are never touched. Migration `7c8d9e0f1a23`.
+- **Directory sync with Active Directory** (Settings → Active Directory → Directory sync): every
+  N minutes (15–1440, default 60) the leader reads the members (nested too) of the mapped AD
+  groups and creates the missing people with their groups, updates groups, and disables people
+  who are disabled in AD or left every mapped group (with "require membership"): sessions revoked
+  and devices off, like "Disable" in Users. Only people it disabled are re-enabled; local
+  accounts, superadmins and `admin` are never touched. Brake: if AD returns nobody or more than
+  half of the AD people would be disabled, nothing is applied and a `directory_sync_failed` alert
+  opens. "Sync now" in the panel; API `GET/PUT /api/system/directory-sync`,
+  `POST /api/system/directory-sync/run`. Migration `e61f0a1b2c3d`.
+- **Split DNS** (Gateways → Internal DNS → Per-domain forwarding): the hub's internal DNS sends
+  questions for a domain and its subdomains (`corp.local`) to other servers (1–3 IPs), for the
+  devices of some groups (own or owner's groups) or the whole organization; the longest domain
+  wins, and if those servers fail the answer is SERVFAIL (the rule's names are not sent to the
+  public resolvers). Per organization and VPN network: the Default organization on wg0, each
+  organization on its own VPN network; organization admins can only point at their own networks. `GET /api/v1/client/config` carries `dns_routes`
+  for apps that want native split DNS ([docs/CLIENT_API.md](docs/CLIENT_API.md#split-dns)).
+  Migration `6b7c8d9e0f12`.
+- **Route failover between sites**: a network (Networks → its detail → Gateway) can have a
+  **backup site**. When the primary site has no WireGuard handshake for 3 minutes and the backup
+  does, the hub moves the network to the backup (hub AllowedIPs, routes, firewall and the apps'
+  configs follow); it comes back once the primary is stable for 5 minutes, or at once if the
+  backup drops. Both sites must reach the same LAN with the same addresses. Audited
+  (`network.failover` / `network.failback`) with a `route_failover` alert while on the backup;
+  the leader evaluates it every `alert_interval`. The backup must be a site of the same
+  organization and VPN network, and only applies while the gateway is a site; deleting either
+  site hands the network to the other instead of deleting it. Migration `5a6b7c8d9e01`.
+- **Device posture** (Settings → Server → Device security): apps report OS version, disk
+  encryption, antivirus and system firewall in the heartbeat; the hub checks them against the
+  requirements (minimum OS per platform, encrypted disk, antivirus on and up to date, firewall
+  on). "Warn only" (default) marks the device in Devices and opens a `device_posture` alert;
+  "Enforce" quarantines it: only networks marked "Remediation" on the hub firewall (also with
+  the firewall switch off), only those routes in the app (never the default route) and no mesh
+  links. Devices can be exempted; reports older than 24 h count as unknown. Client API: `posture`
+  in `POST /status` and `GET /config` ([docs/CLIENT_API.md](docs/CLIENT_API.md#device-posture)).
+  Self-reported: it guards against carelessness, not a modified client. Migration `f71a2b3c4d5e`.
+- **SSO in the apps**: "Sign in with SSO" opens the browser on the panel, which sends the person
+  to the same OpenID Connect provider (and registered redirect URI) as the panel; the person
+  then types the code the app shows, and the app collects its session with a one-time secret. Matches by linked SSO account or verified email;
+  unknown people of an organization's email domain become VPN users with the default access
+  (Settings → Sign-in, on by default). Device approval and one session per user still apply.
+  Client API: `POST /sso/start`, `POST /sso/poll`, `sso` in `/settings`
+  ([docs/CLIENT_API.md](docs/CLIENT_API.md#single-sign-on)). Admins save the SSO settings once
+  so the hub learns the panel address. Migration `e61f2a3b4c5d`.
+- **Device approval** (Settings → Server → "Require device approval", off by default): a new
+  device, or a login from another computer with a new key, waits until an admin approves it in
+  Devices (filter "To approve", Approve/Reject, alert `device_pending` with webhook). The old key
+  keeps working meanwhile; key rotation never asks; enrollment keys are preapproved unless
+  unchecked. With approval on, clients must send their own `public_key` and the session is
+  bound to it: only the approved key's session gets routes or rotates the key. Client API:
+  `approval_status` in login, enroll, refresh, `/config` and `/config/version`; `rotate-key`
+  returns a new `access_token` ([docs/CLIENT_API.md](docs/CLIENT_API.md#device-approval-approval_status)).
+  Migration `d51e2f3a4b5c`.
+- **Real-time events for clients**: WebSocket `GET /api/v1/client/events` (bearer token or
+  `?token=`, redacted from the logs) with `config_changed`, `mesh_changed`, `session_revoked`
+  and a `ping` every 25 s, scoped to the caller's devices. Fan-out in-process and, with
+  PostgreSQL, across nodes with `LISTEN/NOTIFY`. `GET /settings` advertises it in `events`;
+  polling stays the fallback. See [docs/CLIENT_API.md](docs/CLIENT_API.md#real-time-events-get-events).
+  At most 8 sockets per user and server (a new one closes the oldest with `4408`).
+- Revoking a user's sessions (password change or reset) now also refuses client access tokens
+  issued before it, not only refresh tokens (`users.sessions_revoked_at`, migration `c41d2e3f4a5b`).
+- **QR enrollment** for the mobile app: Devices → Add → *Phone with the NetLoom app (QR)* creates a
+  single-use enrollment key that expires (24 h by default, configurable) and shows it as a QR code
+  drawn in the browser plus a copyable `netloom://enroll?v=1&server=…&fp=…&key=…&net=…` link.
+  New `POST /api/enrollment-keys/qr` (organization admins and operators); the URI format is in
+  [docs/CLIENT_API.md](docs/CLIENT_API.md#qr-enrollment). `install-info` now also honours the
+  client API HTTPS port set in Settings.
 - One product version: `GET /api/v1/client/settings` returns `server_version` and
   `min_client_version` (default `2.0.0` in `backend/app/version.py`, override with
   `NETLOOM_MIN_CLIENT_VERSION`); clients below the minimum ask the user to update (#41).

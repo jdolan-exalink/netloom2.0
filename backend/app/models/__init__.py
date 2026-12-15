@@ -17,13 +17,18 @@ from app.models.ip_group import IpGroup, IpGroupEntry
 from app.models.router_target import RouterTarget
 from app.models.enrollment_key import EnrollmentKey
 from app.models.dns_record import DnsRecord
+from app.models.dns_forward import DnsForward
 from app.models.alert import Alert
 from app.models.api_token import ApiToken
+from app.models.scim import ScimGroup, ScimGroupMember, ScimToken
+from app.models.client_sso_login import ClientSsoLogin
 
 __all__ = [
+    "ClientSsoLogin",
     "Organization",
     "User",
     "ServerConfig",
+    "DnsForward",
     "Overlay",
     "Network",
     "PeerGroup",
@@ -47,5 +52,5 @@ __all__ = [
     "EnrollmentKey",
     "DnsRecord",
     "Alert",
-    "ApiToken",
+    "ApiToken", "ScimToken", "ScimGroup", "ScimGroupMember",
 ]

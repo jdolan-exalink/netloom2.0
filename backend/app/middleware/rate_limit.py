@@ -15,7 +15,8 @@ MAX_ATTEMPTS = 10
 WINDOW_SECONDS = 60
 BLOCK_DURATION_SECONDS = 600  # 10 minutes
 
-_RATE_LIMITED_PATHS = {"/api/auth/login", "/api/v1/client/login", "/api/v1/client/enroll"}
+# /sso/start: anyone may call it and each call stores a row for 10 minutes.
+_RATE_LIMITED_PATHS = {"/api/auth/login", "/api/v1/client/login", "/api/v1/client/enroll", "/api/v1/client/sso/start"}
 
 
 def _is_api_token_request(request: Request) -> bool:

@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { QueryState } from "@/components/ui/page-state";
 import { useToast } from "@/components/ui/toast";
 import { errorDetail } from "@/lib/roles";
+import { ScimProvisioning } from "./ScimProvisioning";
 
 // ─── Settings → Sign-in: OpenID Connect and the MFA requirement ───────────────
 
@@ -26,6 +27,7 @@ function OidcForm({ settings }: { settings: SsoSettings }) {
   const [secret, setSecret] = useState("");
   const [clearSecret, setClearSecret] = useState(false);
   const [label, setLabel] = useState(settings.oidc_button_label ?? "");
+  const [autoprovision, setAutoprovision] = useState(settings.oidc_client_autoprovision ?? true);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -34,8 +36,10 @@ function OidcForm({ settings }: { settings: SsoSettings }) {
     setIssuer(settings.oidc_issuer ?? "");
     setClientId(settings.oidc_client_id ?? "");
     setLabel(settings.oidc_button_label ?? "");
+    setAutoprovision(settings.oidc_client_autoprovision ?? true);
     // Only the OIDC fields: toggling the MFA requirement must not wipe unsaved edits here.
-  }, [settings.oidc_enabled, settings.oidc_issuer, settings.oidc_client_id, settings.oidc_button_label]);
+  }, [settings.oidc_enabled, settings.oidc_issuer, settings.oidc_client_id, settings.oidc_button_label,
+      settings.oidc_client_autoprovision]);
 
   const save = useMutation({
     mutationFn: () => {
@@ -44,6 +48,7 @@ function OidcForm({ settings }: { settings: SsoSettings }) {
         oidc_issuer: issuer.trim() || null,
         oidc_client_id: clientId.trim() || null,
         oidc_button_label: label.trim() || null,
+        oidc_client_autoprovision: autoprovision,
       };
       // Write-only secret: send it only when typed (new value) or explicitly cleared.
       if (clearSecret) body.oidc_client_secret = "";
@@ -173,6 +178,17 @@ function OidcForm({ settings }: { settings: SsoSettings }) {
           <p className="text-xs text-on-surface-variant">{t("security.sso.redirectUriHint")}</p>
         </div>
 
+        <div className="space-y-2 rounded-m3-md border border-outline-variant p-3">
+          <p className="text-sm text-on-surface-variant">{t("security.sso.clientHint")}</p>
+          <div className="flex min-h-11 items-center gap-3">
+            <Switch id="sso-autoprovision" checked={autoprovision} onCheckedChange={setAutoprovision} />
+            <Label htmlFor="sso-autoprovision" className="text-sm font-semibold text-on-surface">
+              {t("security.sso.autoprovision")}
+            </Label>
+          </div>
+          <p className="text-xs text-on-surface-variant">{t("security.sso.autoprovisionHint")}</p>
+        </div>
+
         {error && <p role="alert" className="rounded-m3-md bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
 
         <div className="flex flex-wrap items-center gap-2">
@@ -263,6 +279,7 @@ export function SsoPage() {
           <>
             <OidcForm settings={query.data} />
             <MfaRequirement settings={query.data} />
+            <ScimProvisioning />
           </>
         )}
       </QueryState>

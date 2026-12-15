@@ -32,6 +32,7 @@ class ClientLoginResponse(BaseModel):
     expires_in: int
     device_id: Optional[int] = None
     requires_registration: bool = True
+    approval_status: str = "approved"  # "pending": an admin must approve this device or its new key
 
 
 # ── Client Config ─────────────────────────────────────────────
@@ -61,6 +62,12 @@ class FullConfigResponse(BaseModel):
     interface: WireGuardInterfaceConfig
     peer: WireGuardPeerConfig
     metadata: dict = {}
+    # Split DNS: domains this device resolves with other servers ([{domain, servers}]). The hub's
+    # DNS already applies them; an app may also set them natively (NRPT, resolved).
+    dns_routes: list[dict] = []
+    approval_status: str = "approved"
+    # Device posture: {"status": ok|failing|unknown|None, "quarantined": bool, "failures": [...]}
+    posture: dict | None = None
 
 
 # ── Delta Sync ────────────────────────────────────────────────
@@ -83,9 +90,21 @@ class DeltaConfigResponse(BaseModel):
 class ConfigVersionResponse(BaseModel):
     current_revision: int
     last_updated_at: Optional[datetime] = None
+    approval_status: str = "approved"
 
 
 # ── Client Status ─────────────────────────────────────────────
+
+class ClientPosture(BaseModel):
+    """The device's own security report (docs/CLIENT_API.md, "Device posture"). A missing or null
+    value means "unknown", which fails a requirement that is on."""
+    os: Optional[str] = Field(None, pattern="^(windows|macos|linux|android|ios)$")
+    os_version: Optional[str] = Field(None, max_length=64)
+    disk_encrypted: Optional[bool] = None
+    antivirus_enabled: Optional[bool] = None
+    antivirus_up_to_date: Optional[bool] = None
+    firewall_enabled: Optional[bool] = None
+
 
 class ClientStatusRequest(BaseModel):
     peer_id: int
@@ -94,3 +113,4 @@ class ClientStatusRequest(BaseModel):
     last_handshake: Optional[datetime] = None
     bytes_sent: Optional[int] = None
     bytes_received: Optional[int] = None
+    posture: Optional[ClientPosture] = None

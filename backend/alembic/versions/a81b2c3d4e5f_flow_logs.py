@@ -4,14 +4,14 @@
 * server_config.flow_logs_enabled (off) and flow_logs_retention_days (7).
 
 Revision ID: a81b2c3d4e5f
-Revises: b31c2d3e4f5a
+Revises: 7c8d9e0f1a23
 Create Date: 2026-12-15
 """
 import sqlalchemy as sa
 from alembic import op
 
 revision = "a81b2c3d4e5f"
-down_revision = "b31c2d3e4f5a"
+down_revision = "7c8d9e0f1a23"
 branch_labels = None
 depends_on = None
 

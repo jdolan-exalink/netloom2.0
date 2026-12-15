@@ -86,19 +86,37 @@ def system_upstreams(path: str = "/etc/resolv.conf") -> list[str]:
         return []
 
 
-def forward(msg: bytes, upstreams: list[str], timeout: float = 2.0) -> bytes:
+def forward(msg: bytes, upstreams: list[str], timeout: float = 2.0, port: int = 53) -> bytes:
     for server in upstreams:
         try:
             family = socket.AF_INET6 if ":" in server else socket.AF_INET
             with socket.socket(family, socket.SOCK_DGRAM) as s:
                 s.settimeout(timeout)
-                s.sendto(msg, (server, 53))
+                s.sendto(msg, (server, port))
                 reply, _ = s.recvfrom(4096)
                 if reply[:2] == msg[:2]:
                     return reply
         except OSError:
             continue
     return servfail(msg)
+
+
+def resolve(msg: bytes, zone: Zone, src_ip: str, upstreams_fn, timeout: float = 2.0, port: int = 53) -> bytes:
+    """The zone's own names first; then split DNS (a rule for the name that applies to the
+    asking device: only its servers, SERVFAIL if they fail); else the upstreams."""
+    from app.services.dns_service import forward_for
+
+    reply = answer(msg, zone)
+    if reply is not None:
+        return reply
+    q = parse_question(msg)
+    servers = forward_for(zone, q[0], src_ip) if q and zone.forwards else None
+    if servers is not None:
+        servers = [s for s in servers if s not in _listen_ips()]  # never forward to ourselves (loop)
+        if not servers:
+            return servfail(msg)
+    extra = {"port": port} if port != 53 else {}
+    return forward(msg, servers if servers else upstreams_fn(), timeout=timeout, **extra)
 
 
 class DnsServer:
@@ -119,9 +137,7 @@ class DnsServer:
 
     def handle(self, msg: bytes, addr) -> None:
         try:
-            reply = answer(msg, self.zone_fn())
-            if reply is None:
-                reply = forward(msg, self.upstreams_fn())
+            reply = resolve(msg, self.zone_fn(), addr[0], self.upstreams_fn)
             self.sock.sendto(reply, addr)
         except Exception as e:  # noqa: BLE001 — one bad query never stops the server
             logger.warning("dns: %s", e)

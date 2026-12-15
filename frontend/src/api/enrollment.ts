@@ -20,6 +20,7 @@ export interface EnrollmentKey {
   /** VPN network the machines join (null: the default network). */
   overlay_id?: number | null;
   overlay_name?: string | null;
+  preapproved?: boolean;
 }
 
 export interface EnrollmentKeyCreate {
@@ -30,6 +31,24 @@ export interface EnrollmentKeyCreate {
   group_ids: number[];
   tunnel_mode: "split" | "full";
   overlay_id?: number | null;
+  /** Machines joining with the key skip device approval (default true). */
+  preapproved?: boolean;
+}
+
+/** Single-use key for the mobile app's QR scan (POST /api/enrollment-keys/qr). */
+export interface EnrollmentQrCreate {
+  name?: string;
+  expires_in_hours: number;
+  overlay_id?: number | null;
+}
+
+export interface EnrollmentQrCreated extends EnrollmentKey {
+  key: string;
+  /** netloom://enroll?v=1&server=…&fp=…&key=…&net=… (docs/CLIENT_API.md, "QR enrollment"). */
+  uri: string;
+  server: string;
+  fingerprint: string;
+  net: string;
 }
 
 export interface InstallInfo {
@@ -46,6 +65,7 @@ export const enrollmentApi = {
   list: () => client.get<EnrollmentKey[]>(BASE),
   create: (data: EnrollmentKeyCreate) => client.post<EnrollmentKey & { key: string }>(BASE, data),
   revoke: (id: number) => client.delete(`${BASE}/${id}`),
+  createQr: (data: EnrollmentQrCreate) => client.post<EnrollmentQrCreated>(`${BASE}/qr`, data),
   installInfo: () => client.get<InstallInfo>(`${BASE}/install-info`),
 };
 
