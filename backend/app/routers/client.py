@@ -676,8 +676,15 @@ def get_full_config(
     from app.services.overlay_service import server_view
     server_cfg = server_view(db, peer, server_cfg)
 
+    from app.services import posture_service
+    # The real settings, not the overlay view built above.
+    posture = {"status": peer.posture_status,
+               "quarantined": posture_service.quarantined(db.query(ServerConfig).first(), peer),
+               "failures": posture_service.failures_of(peer)}
+
     return FullConfigResponse(
         approval_status=approval_status,
+        posture=posture,
         revision=revision,
         server=WireGuardServerConfig(
             public_key=server_cfg.public_key,
@@ -834,7 +841,11 @@ def report_client_status(
             raise HTTPException(409, "La confirmación no puede retroceder")
         peer.applied_config_revision = body.applied_revision
         peer.last_config_applied_at = datetime.now(timezone.utc)
+    from app.services import posture_service
+    evaluate_posture = body.posture is not None and posture_service.stage(peer, body.posture.model_dump())
     db.commit()
+    if evaluate_posture:
+        posture_service.refresh(db, [peer])
 
     # A heartbeat every ~10 s must not write an audit row each time (~8,600 per device a
     # day): only state changes are audited — a status other than "connected", a newly

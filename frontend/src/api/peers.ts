@@ -37,6 +37,7 @@ export const peersApi = {
   approve: (id: number) => client.post<Peer>(`/peers/${id}/approve`),
 
   /** Device approval: discard the new key (returns the device), or delete the new device. */
+  setPostureExempt: (id: number, exempt: boolean) => client.put<Peer>(`/peers/${id}/posture-exempt`, { exempt }),
   reject: (id: number) => client.post<Peer | { deleted: true }>(`/peers/${id}/reject`),
 
   regenerateKeys: (id: number) => client.post<Peer>(`/peers/${id}/regenerate-keys`),

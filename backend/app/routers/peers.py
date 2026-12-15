@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import Response
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 import hashlib
 import json
@@ -279,6 +280,36 @@ def reject_peer(
     deleted (returns ``{"deleted": true}``)."""
     from app.services import approval_service
     return _pending_action(peer_id, db, user, org, approval_service.reject)
+
+
+class PostureExempt(BaseModel):
+    exempt: bool
+
+
+@router.put("/{peer_id}/posture-exempt", response_model=PeerResponse)
+def set_posture_exempt(
+    peer_id: int,
+    body: PostureExempt,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
+):
+    """Leave this device out of the posture requirements (or put it back)."""
+    from app.services import posture_service
+    from app.services.audit_service import log as audit_log
+
+    peer = peer_service.get_peer(db, peer_id, org)
+    if not peer:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
+    _protect_system_peer(peer)
+    if peer.posture_exempt != body.exempt:
+        peer.posture_exempt = body.exempt
+        db.commit()
+        audit_log(db, "device.posture_exempt", user_id=user.id, target_type="peer", target_id=peer.id,
+                  details={"exempt": body.exempt})
+        posture_service.apply_changes(db)
+    db.refresh(peer)
+    return PeerResponse.from_orm_peer(peer, db=db)
 
 
 @router.post("/{peer_id}/regenerate-keys", response_model=PeerResponse)

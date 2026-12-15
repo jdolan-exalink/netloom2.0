@@ -11,6 +11,15 @@ Newest first.
 - `/api/v1/client/config` metadata also carries `vpn_domain` (same value as `dns_domain`).
 
 ### Added
+- **Device posture** (Settings → Server → Device security): apps report OS version, disk
+  encryption, antivirus and system firewall in the heartbeat; the hub checks them against the
+  requirements (minimum OS per platform, encrypted disk, antivirus on and up to date, firewall
+  on). "Warn only" (default) marks the device in Devices and opens a `device_posture` alert;
+  "Enforce" quarantines it: only networks marked "Remediation" on the hub firewall (also with
+  the firewall switch off), only those routes in the app (never the default route) and no mesh
+  links. Devices can be exempted; reports older than 24 h count as unknown. Client API: `posture`
+  in `POST /status` and `GET /config` ([docs/CLIENT_API.md](docs/CLIENT_API.md#device-posture)).
+  Self-reported: it guards against carelessness, not a modified client. Migration `f71a2b3c4d5e`.
 - **SSO in the apps**: "Sign in with SSO" opens the browser on the panel, which sends the person
   to the same OpenID Connect provider (and registered redirect URI) as the panel; the person
   then types the code the app shows, and the app collects its session with a one-time secret. Matches by linked SSO account or verified email;

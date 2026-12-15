@@ -22,6 +22,7 @@ from app.routers.enrollment import router as enrollment_router
 from app.routers.gateways import router as gateways_router
 from app.routers.api_tokens import router as api_tokens_router
 from app.routers.sso import router as sso_router
+from app.routers.posture import router as posture_router
 from app.routers import audit, auth, connection_logs, dashboard, groups, networks, onboarding, peers, policies, speedtest, system, users, version
 from app.routers.devices import router as devices_router
 from app.routers.client import router as client_router
@@ -78,7 +79,13 @@ async def watch_alerts():
     from app.services import alert_service
 
     def tick():
+        from app.services import posture_service
+
         with SessionLocal() as db:
+            try:
+                posture_service.sweep(db)  # stale reports become "unknown" before alerts look
+            except Exception:
+                logging.getLogger(__name__).exception("Posture sweep failed")
             try:
                 alert_service.run_once(db)
             except Exception:
@@ -227,6 +234,7 @@ app.include_router(setup_router)
 app.include_router(metrics_router)
 app.include_router(api_tokens_router)
 app.include_router(sso_router)
+app.include_router(posture_router)
 app.include_router(organizations_router)
 
 # Serve built React SPA (production)

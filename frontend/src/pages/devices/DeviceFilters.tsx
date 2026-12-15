@@ -4,18 +4,24 @@ import { deviceState } from "@/lib/deviceState";
 import { cn } from "@/lib/utils";
 import type { Peer } from "@/types/peer";
 
-export type DeviceFilter = "all" | "connected" | "disconnected" | "pending" | "approval" | "sites";
-export const DEVICE_FILTERS: DeviceFilter[] = ["all", "connected", "disconnected", "pending", "approval", "sites"];
+export type DeviceFilter = "all" | "connected" | "disconnected" | "pending" | "approval" | "posture" | "sites";
+export const DEVICE_FILTERS: DeviceFilter[] = ["all", "connected", "disconnected", "pending", "approval", "posture", "sites"];
 
 /** Device approval: a new device or a new key waits for an admin. */
 export function awaitsApproval(peer: Peer): boolean {
   return !peer.revoked_at && (peer.approval_status === "pending" || !!peer.pending_public_key);
 }
 
+/** Device posture: fails the security requirements (or is in quarantine), unless exempt. */
+export function failsPosture(peer: Peer): boolean {
+  return !peer.revoked_at && !peer.posture_exempt && (peer.posture_status === "failing" || !!peer.posture_quarantined);
+}
+
 function matchesFilter(peer: Peer, filter: DeviceFilter, now: number): boolean {
   if (filter === "all") return true;
   if (filter === "sites") return peer.peer_type === "branch_office";
   if (filter === "approval") return awaitsApproval(peer);
+  if (filter === "posture") return failsPosture(peer);
   const s = deviceState(peer, now);
   if (filter === "connected") return s.tunnel === "yes";
   if (filter === "disconnected") return s.tunnel !== "yes";

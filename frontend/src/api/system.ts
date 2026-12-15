@@ -120,6 +120,20 @@ export interface ADConfigUpdate {
   ad_require_membership?: boolean;
 }
 
+export interface PostureSettings {
+  mode: "warn" | "enforce";
+  disk_encryption: boolean;
+  antivirus: boolean;
+  firewall: boolean;
+  /** Platform → minimum version ("10.0.19045"); a missing platform has no minimum. */
+  min_os: Record<string, string>;
+  counts: { ok: number; failing: number; unknown: number };
+  /** People's devices that would be in quarantine with "enforce" now. */
+  would_quarantine: number;
+}
+
+export type PostureUpdate = Partial<Pick<PostureSettings, "mode" | "disk_encryption" | "antivirus" | "firewall" | "min_os">>;
+
 export interface SsoSettings {
   oidc_enabled: boolean;
   oidc_issuer: string | null;
@@ -215,6 +229,8 @@ export const systemApi = {
   updateADGroupMapping: (id: number, data: Partial<ADGroupMapping>) => 
     client.patch<ADGroupMapping>(`/system/ad/group-mappings/${id}`, data),
   deleteADGroupMapping: (id: number) => client.delete(`/system/ad/group-mappings/${id}`),
+  getPosture: () => client.get<PostureSettings>("/system/posture"),
+  updatePosture: (data: PostureUpdate) => client.put<PostureSettings>("/system/posture", data),
   getSso: () => client.get<SsoSettings>("/system/sso"),
   updateSso: (data: SsoUpdate) => client.put<SsoSettings>("/system/sso", data),
   testSso: () =>

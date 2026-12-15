@@ -114,6 +114,15 @@ describe("Redes", () => {
     expect(networksApi.update).toHaveBeenCalledWith(2, { nat_enabled: true });
   });
 
+  it("marks a network for devices in quarantine", async () => {
+    renderPage();
+    await screen.findByText("Planta");
+    await userEvent.click(screen.getByRole("button", { name: "Ver ficha de Planta" }));
+    const dialog = screen.getByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("switch", { name: "Red de remediación: Planta" }));
+    expect(networksApi.update).toHaveBeenCalledWith(2, { remediation: true });
+  });
+
   it("asks before deleting a network", async () => {
     renderPage();
     await screen.findByText("Túnel");

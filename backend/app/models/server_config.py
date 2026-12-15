@@ -32,6 +32,13 @@ class ServerConfig(Base):
     mesh_enabled: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")  # P2P between devices
     # New devices and new keys at login wait for an admin (docs/CLIENT_API.md, approval_status).
     device_approval_required: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
+    # Device posture (docs/CLIENT_API.md, "Device posture"): "warn" marks and alerts, "enforce"
+    # quarantines people's devices that fail (only remediation networks).
+    posture_mode: Mapped[str] = mapped_column(String, nullable=False, default="warn", server_default="warn")
+    posture_disk_encryption: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
+    posture_antivirus: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
+    posture_firewall: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
+    posture_min_os: Mapped[str | None] = mapped_column(String, nullable=True)  # JSON {"windows": "10.0.19045"}
     vpn_domain: Mapped[str | None] = mapped_column(String, nullable=True)
     # Internal DNS on the hub's tunnel address: <device>.<vpn_domain> plus dns_records; the rest is forwarded.
     dns_enabled: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")

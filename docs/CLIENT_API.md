@@ -126,7 +126,7 @@ curl -fsS -k -A "$UA" -H "Authorization: Bearer $TOKEN" "$URL/config"
 | `GET /config` | bearer | Full WireGuard configuration |
 | `GET /config/version` | bearer | Current revision |
 | `GET /config/delta` | bearer | Changes since a revision |
-| `POST /status` | bearer | Heartbeat and applied revision |
+| `POST /status` | bearer | Heartbeat, applied revision and device posture |
 | `POST /disconnect` | bearer | Mark the device disconnected |
 | `GET /settings` | none | Server version, minimum client version, NAT ports |
 | `GET /events` (WebSocket) | bearer or `?token=` | Real-time hints: config, mesh, session (see [Events](#real-time-events-get-events)) |
@@ -455,6 +455,49 @@ logs a `disconnect` event. Response: `{"status": "ok", "timestamp": "…"}`.
 
 Server and clients share **MAJOR.MINOR**; the patch number is free in each repo. See
 [Versions and compatibility](../README.md#versions-and-compatibility).
+
+## Device posture
+
+People's devices report their security state; the hub compares it with the server's
+requirements (Settings → Server → Device security). In **enforce** mode a device that fails, or
+never reported, is in **quarantine**: it reaches only the networks marked "remediation" (update
+or antivirus servers), on the hub's firewall and in its routes; it gets no mesh links. In
+**warn** mode (the default) it is only marked and alerted. Sites, routers and devices an admin
+exempts are not evaluated.
+
+Send `posture` in every `POST /status` (heartbeat). Each value may be missing or `null`
+("unknown"), which fails a requirement that is on:
+
+```json
+"posture": {"os": "windows", "os_version": "10.0.22631", "disk_encrypted": true,
+            "antivirus_enabled": true, "antivirus_up_to_date": true, "firewall_enabled": true}
+```
+
+| Field | How to read it |
+| --- | --- |
+| `os` | `windows`, `macos`, `linux`, `android` or `ios` |
+| `os_version` | Numbers and dots only: Windows `10.0.<build>`, macOS `14.4`, Android `14`, iOS `17.2`, Linux kernel `6.8.0` |
+| `disk_encrypted` | The system disk: BitLocker on (Windows), FileVault (macOS), device encryption (Android/iOS), LUKS on `/` (Linux) |
+| `antivirus_enabled`, `antivirus_up_to_date` | Windows Security Center (`root/SecurityCenter2`, `AntiVirusProduct`); `null` where the platform has none to ask |
+| `firewall_enabled` | Windows Firewall profile in use, macOS application firewall, an active nftables/ufw ruleset on Linux |
+
+A report older than 24 hours counts as unknown. The report is the device's own word: it guards
+against carelessness, not against a modified client.
+
+`GET /config` carries the result, to show the person what to fix:
+
+```json
+"posture": {"status": "failing", "quarantined": true,
+            "failures": [{"check": "disk_encrypted", "message": "El disco no está cifrado"}]}
+```
+
+`status`: `ok`, `failing`, `unknown` or `null` (never evaluated). In quarantine `allowed_ips`
+holds only the remediation networks, the device's DNS servers and the VPN subnet, never
+`0.0.0.0/0`, so the device keeps its own internet and name resolution to fix itself. Entering or
+leaving quarantine always gives the device a new configuration revision; other changes (a new
+failure in warn mode) show at the next `GET /config`. With minimum OS versions set, a report
+without `os` fails them. An unchanged report is evaluated once; send it with every heartbeat
+anyway.
 
 ## Real-time events (`GET /events`)
 

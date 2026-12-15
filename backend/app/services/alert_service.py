@@ -51,6 +51,8 @@ class PeerState:
     downloaded: bool = False  # the device fetched its config at least once
     revision_changed_at: datetime | None = None  # when its current revision was created
     approval_pending: bool = False  # a new device or a new key waits for an admin
+    posture_alert: bool = False  # fails the device posture requirements (posture_service.alerting)
+    posture_quarantined: bool = False
 
 
 @dataclass
@@ -106,6 +108,13 @@ def evaluate(state: SystemState) -> list[DesiredAlert]:
                 key=f"device_pending:{p.id}", kind="device_pending", severity="warning",
                 subject=p.name, subject_id=p.id,
                 message=f"«{p.name}» espera aprobación",
+            ))
+        if p.posture_alert:
+            out.append(DesiredAlert(
+                key=f"device_posture:{p.id}", kind="device_posture", severity="warning",
+                subject=p.name, subject_id=p.id,
+                message=(f"«{p.name}» está en cuarentena: no cumple los requisitos de seguridad" if p.posture_quarantined
+                         else f"«{p.name}» no cumple los requisitos de seguridad"),
             ))
         if not p.enabled or p.peer_type == "server":
             continue
@@ -269,6 +278,8 @@ def collect_state(db: Session, now: datetime | None = None) -> SystemState:
         db.query(ConfigRevision.revision_number, func.max(ConfigRevision.created_at))
         .group_by(ConfigRevision.revision_number).all()
     )
+    from app.services import posture_service
+    cfg_now = db.query(ServerConfig).first()
     peers = []
     for p in db.query(Peer).filter(Peer.peer_type != "server").all():
         st = statuses.get(p.public_key)
@@ -282,6 +293,8 @@ def collect_state(db: Session, now: datetime | None = None) -> SystemState:
             downloaded=p.last_config_downloaded_at is not None,
             revision_changed_at=revision_times.get(p.config_revision),
             approval_pending=p.revoked_at is None and (p.approval_status == "pending" or bool(p.pending_public_key)),
+            posture_alert=p.revoked_at is None and posture_service.alerting(cfg_now, p),
+            posture_quarantined=posture_service.quarantined(cfg_now, p),
         ))
 
     data_dir = str(Path(settings.db_path).resolve().parent)

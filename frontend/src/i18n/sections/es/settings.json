@@ -248,5 +248,27 @@
   "approval": {
     "label": "Exigir aprobación de equipos",
     "desc": "Un equipo nuevo, o un login desde otra computadora con una clave nueva, espera a que un administrador lo apruebe en Equipos. La rotación de clave de un equipo ya aprobado no pide aprobación."
+  },
+  "posture": {
+    "title": "Seguridad del equipo",
+    "desc": "Requisitos que tienen que cumplir los equipos de las personas. Las apps informan su estado en cada latido.",
+    "selfReport": "El equipo informa sobre sí mismo: sirve contra descuidos (disco sin cifrar, antivirus apagado), no contra un cliente modificado.",
+    "mode": "Qué pasa si un equipo no cumple",
+    "warn": "Solo avisar",
+    "warnDesc": "Se marca en Equipos y abre una alerta.",
+    "enforce": "Exigir",
+    "enforceDesc": "Queda en cuarentena: solo llega a las redes de remediación. Un cliente que no informa cuenta como que no cumple.",
+    "requirements": "Requisitos",
+    "disk": "Disco cifrado",
+    "antivirus": "Antivirus prendido y actualizado",
+    "firewall": "Firewall del sistema prendido",
+    "minOs": "Versión mínima del sistema (vacío: sin mínimo)",
+    "minOsLabel": "Versión mínima de {{platform}}",
+    "counts": "Hoy: {{ok}} cumplen, {{failing}} no cumplen, {{unknown}} sin datos.",
+    "wouldQuarantine_one": "{{count}} equipo quedaría en cuarentena con «Exigir».",
+    "wouldQuarantine_other": "{{count}} equipos quedarían en cuarentena con «Exigir».",
+    "save": "Guardar requisitos",
+    "saved": "Requisitos guardados",
+    "saveError": "No se pudieron guardar los requisitos"
   }
 }
