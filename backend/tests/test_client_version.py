@@ -53,3 +53,38 @@ def test_heartbeat_records_the_client_version(client, db):
     client.post("/api/v1/client/status", headers={**h, "User-Agent": "curl/8"}, json={"peer_id": p.id, "tunnel_status": "connected"})
     db.refresh(p)
     assert p.client_version == "2.1.0"
+
+
+def test_heartbeats_are_audited_only_on_changes(client, db):
+    from datetime import datetime, timedelta, timezone
+
+    from app.models.audit import AuditLog
+
+    u = User(username="beto", password_hash="x")
+    db.add(u)
+    db.commit()
+    p = Peer(name="beto@local", peer_type="roadwarrior", private_key="k", public_key="kb",
+             assigned_ip="100.169.0.12/32", user_id=u.id)
+    db.add(p)
+    db.commit()
+    h = {"Authorization": f"Bearer {create_access_token(u.id, 'netloom-client')}"}
+
+    def beat(status="connected"):
+        assert client.post("/api/v1/client/status", headers=h, json={"peer_id": p.id, "tunnel_status": status}).status_code == 200
+
+    def audited():
+        return db.query(AuditLog).filter(AuditLog.action == "client.status_report", AuditLog.target_id == p.id).count()
+
+    beat()  # first report: a new connection
+    assert audited() == 1
+    for _ in range(5):
+        beat()  # steady heartbeats
+    assert audited() == 1
+    beat("disconnected")
+    assert audited() == 2
+
+    # After a silence the next report is a new connection again.
+    p.last_seen_at = datetime.now(timezone.utc) - timedelta(minutes=10)
+    db.commit()
+    beat()
+    assert audited() == 3

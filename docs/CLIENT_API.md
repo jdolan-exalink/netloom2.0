@@ -186,6 +186,53 @@ tunnel mode, device type and target VPN network.
 - Rejected key (invalid, expired, used up, revoked, or its VPN network is not available): `401`
   with the reason in `detail`, logged as `enroll_failed`. Bad `public_key`: `400`.
 
+### QR enrollment
+
+The dashboard (Devices → Add → *Phone with the NetLoom app (QR)*) creates a **single-use,
+expiring** enrollment key and shows it as a QR code plus a copyable link. The mobile app scans
+it, adds the server and calls `POST /enroll` with the key — nothing is typed.
+
+Dashboard API (admin of the organization; roles `admin` and `operator`):
+`POST /api/enrollment-keys/qr` with `{"name"?: str, "expires_in_hours": 1–720 (default 24),
+"overlay_id"?: int, "group_ids"?: [int], "device_type"?: "laptop" (default) | "server" | "router"}`.
+Returns the key (`201`, same fields as `POST /api/enrollment-keys` plus `uri`, `server`,
+`fingerprint`, `net`). The key always has `reusable=false`, `max_uses=1` and an expiry; the use is
+spent atomically in `/enroll`, so a second scan gets `401 La clave de alta ya se usó`.
+`409` if the server has no public endpoint configured or the TLS certificate cannot be read
+(no key is created then); `422` for a VPN network of another organization or a disabled one.
+
+**URI format, version 1** (one line, no spaces):
+
+```
+netloom://enroll?v=1&server=<host:port>&fp=<sha256>&key=<key>&net=<network>
+```
+
+| Param | Always present | Value |
+| --- | --- | --- |
+| `v` | yes | Format version, `1`. A client must refuse a `v` it does not know. |
+| `server` | yes | `host:port` of the client API over **HTTPS** (no scheme). `host` is a DNS name, an IPv4 address or a bracketed IPv6 address (`[2001:db8::1]`); `port` is the client API TLS port (default `7772`, or the one set in Settings). The base URL is `https://<server>/api/v1/client/`. |
+| `fp` | yes | SHA-256 of the client API certificate (DER encoding), 64 lowercase hex characters, no colons — the same value as `cert_sha256` in `install-info` and `openssl x509 -in certs/server.crt -noout -fingerprint -sha256` (without colons, lowercased). |
+| `key` | yes | The one-time enrollment key, `nlek_` followed by URL-safe base64 (`[A-Za-z0-9_-]`). |
+| `net` | yes (may be empty) | Name of the VPN network the device joins, for display only; empty for the default network. The server decides the network from the key, not from this value. |
+
+- Scheme `netloom`, host `enroll`, empty path. Parameters appear in the order above.
+- Every value is **percent-encoded** (RFC 3986: only `A–Z a–z 0–9 - . _ ~` stay as they are), so
+  `server` looks like `vpn.example.com%3A7772` and an IPv6 server like `%5B2001%3Adb8%3A%3A1%5D%3A7772`;
+  `net` is UTF-8 then percent-encoded (`Planta Sur` → `Planta%20Sur`). Parse with a standard
+  query parser and percent-decode every value; ignore unknown parameters (future additions).
+- Example:
+  `netloom://enroll?v=1&server=vpn.example.com%3A7772&fp=3f1c…9a0b&key=nlek_Xy3…&net=Planta%20Sur`
+
+What the client does with it:
+
+1. Validate: `v == 1`, `server` non-empty, `fp` is 64 hex chars, `key` starts with `nlek_`.
+2. Connect to `https://<server>` and **pin** the certificate: compare the SHA-256 of the
+   certificate the server presents (DER) with `fp` before sending anything; abort on mismatch.
+   Store `fp` as that server's pin for later connections.
+3. `POST /api/v1/client/enroll` with `{"key": <key>, "hostname": <device name>, "os": "android"|"ios",
+   "public_key": <device-generated WireGuard public key>}` and keep the returned refresh token.
+4. Forget the key: it is spent and will not work again. An expired key gets `401 La clave de alta venció`.
+
 ### `POST /rotate-key`
 
 ```json

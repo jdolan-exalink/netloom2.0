@@ -409,6 +409,8 @@
     },
     "addMachine": "Server or unattended device",
     "addMachineHint": "Creates an enrollment key and the command to install the Linux agent.",
+    "addQr": "Phone with the NetLoom app (QR)",
+    "addQrHint": "Shows a single-use QR to add this server from the mobile app.",
     "enroll": {
       "title": "Enroll with a key",
       "intro": "For servers and devices that don't belong to a person: the device joins on its own with the key and gets the access of the groups you pick.",
