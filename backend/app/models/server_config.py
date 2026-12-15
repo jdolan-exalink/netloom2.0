@@ -1,5 +1,6 @@
 from datetime import datetime
-from sqlalchemy import DateTime, Integer, String, func
+from sqlalchemy import DateTime, Integer, String, Text, func
+from sqlalchemy.sql.expression import false as sa_false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -54,3 +55,8 @@ class ServerConfig(Base):
     ad_group_filter: Mapped[str | None] = mapped_column(String, nullable=True)
     ad_use_ssl: Mapped[bool] = mapped_column(nullable=False, default=True)
     ad_require_membership: Mapped[bool] = mapped_column(nullable=False, default=True)
+    # Directory sync with AD (docs/superpowers/specs/2026-12-15-sync-directorio-design.md)
+    ad_sync_enabled: Mapped[bool] = mapped_column(nullable=False, default=False, server_default=sa_false())
+    ad_sync_interval_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=60, server_default="60")
+    ad_sync_last_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    ad_sync_last_result: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON SyncResult
