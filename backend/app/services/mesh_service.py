@@ -183,8 +183,9 @@ def pair_psk(key_a: str, key_b: str) -> str:
     import hmac
 
     from app.config import settings
-    msg = "netloom-mesh-psk|" + "|".join(sorted((key_a, key_b)))
-    return base64.b64encode(hmac.new(settings.secret_key.encode(), msg.encode(), hashlib.sha256).digest()).decode()
+    subkey = hmac.new(settings.secret_key.encode(), b"netloom/mesh-psk/v1", hashlib.sha256).digest()
+    msg = "|".join(sorted((key_a, key_b)))
+    return base64.b64encode(hmac.new(subkey, msg.encode(), hashlib.sha256).digest()).decode()
 
 
 def peers_for(db: Session, me: Peer, statuses: dict[str, PeerStatus], now: datetime | None = None) -> list[MeshPeer]:

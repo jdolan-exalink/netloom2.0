@@ -15,7 +15,9 @@ from tests.test_mesh import NOW, lab  # noqa: F401  (fixture)
 @pytest.fixture
 def hub(db, monkeypatch):
     applied = []
-    monkeypatch.setattr(wg_service, "apply_config", lambda db: applied.append(True))
+    monkeypatch.setattr(wg_service, "apply_config", lambda db: applied.append("full"))
+    monkeypatch.setattr(wg_service, "set_peer_psk", lambda iface, pub, psk: applied.append((iface, pub, psk)),
+                        raising=False)
     monkeypatch.setattr(wg_service, "get_peer_statuses", lambda *a, **k: {})
     db.add(ServerConfig(private_key="s", public_key="spub", listen_port=51820, address="100.169.0.1/16",
                         endpoint="vpn.test"))
@@ -115,7 +117,6 @@ def test_mesh_api_carries_the_pair_psk(client, db, lab, monkeypatch):  # noqa: F
         p.psk_capable = True
     db.commit()
     monkeypatch.setattr(wg_service, "get_peer_statuses", lambda *a, **k: lab["statuses"])
-    monkeypatch.setattr(mesh_service, "_now", lambda: NOW, raising=False)
     h = {"Authorization": f"Bearer {create_access_token(u.id, 'netloom-client')}"}
     for p, port in ((lab["a"], 51821), (lab["b"], 51822)):
         client.post("/api/v1/client/mesh/candidates", headers=h,
@@ -132,10 +133,110 @@ def test_device_list_shows_post_quantum_protection(client, db, hub):
     assert row["pq_protected"] is True
 
 
-def test_heartbeat_answers_even_if_the_hub_cannot_apply(client, db, hub, monkeypatch):
-    def boom(db):
-        raise RuntimeError("wg syncconf failed")
-    monkeypatch.setattr(wg_service, "apply_config", boom)
+def test_failed_hub_apply_is_undone_and_retried(client, db, hub, monkeypatch):
+    """Review I2: the app must never get a key the hub does not use; the next heartbeat retries."""
+    def boom(iface, pub, psk):
+        raise RuntimeError("wg set failed")
+    monkeypatch.setattr(wg_service, "set_peer_psk", boom)
+    before = hub["peer"].config_revision
     _beat(client, hub, capabilities=["psk"])
     db.refresh(hub["peer"])
-    assert hub["peer"].psk_capable and hub["peer"].preshared_key
+    assert not hub["peer"].psk_capable and hub["peer"].preshared_key is None
+    assert client.get("/api/v1/client/config", headers=hub["headers"]).json()["server"].get("preshared_key") is None
+    monkeypatch.setattr(wg_service, "set_peer_psk", lambda iface, pub, psk: hub["applied"].append(psk))
+    _beat(client, hub, capabilities=["psk"])
+    db.refresh(hub["peer"])
+    assert hub["peer"].preshared_key and hub["peer"].config_revision > before
+
+
+def test_only_the_new_peer_is_set_on_the_hub(client, db, hub):
+    """Review I7: no full apply per device at rollout; one `wg set` for that peer."""
+    _beat(client, hub, capabilities=["psk"])
+    db.refresh(hub["peer"])
+    assert hub["applied"] == [("wg0", "ka", hub["peer"].preshared_key)]
+
+
+def test_hub_config_text_carries_the_psk(db, hub):
+    from app.services.config_service import generate_server_peer_block
+    hub["peer"].preshared_key = "A" * 43 + "="
+    db.commit()
+    assert "PresharedKey = " + "A" * 43 + "=" in generate_server_peer_block(hub["peer"], ["100.169.0.11/32"])
+
+
+def test_pending_device_gets_no_key(client, db, hub):
+    """Review I1: a device waiting for approval gets neither the private key nor the PSK."""
+    _beat(client, hub, capabilities=["psk"])
+    hub["peer"].approval_status = "pending"
+    db.commit()
+    assert client.get("/api/v1/client/config", headers=hub["headers"]).json()["server"].get("preshared_key") is None
+
+
+def test_pending_device_cannot_turn_the_key_on(client, db, hub):
+    hub["peer"].approval_status = "pending"
+    db.commit()
+    _beat(client, hub, capabilities=["psk"])
+    db.refresh(hub["peer"])
+    assert hub["peer"].preshared_key is None and not hub["applied"]
+
+
+def test_pending_device_gets_no_mesh_pair_key(client, db, lab, monkeypatch):  # noqa: F811
+    u = User(username="ana", password_hash="x")
+    db.add(u)
+    db.commit()
+    for p in (lab["a"], lab["b"]):
+        p.user_id = u.id
+        p.psk_capable = True
+    lab["a"].approval_status = "pending"
+    db.commit()
+    monkeypatch.setattr(wg_service, "get_peer_statuses", lambda *a, **k: lab["statuses"])
+    h = {"Authorization": f"Bearer {create_access_token(u.id, 'netloom-client')}"}
+    for p, port in ((lab["a"], 51821), (lab["b"], 51822)):
+        client.post("/api/v1/client/mesh/candidates", headers=h,
+                    json={"peer_id": p.id, "listen_port": port, "local_endpoints": []})
+    body = client.get(f"/api/v1/client/mesh?peer_id={lab['a'].id}", headers=h).json()
+    assert all(p.get("preshared_key") is None for p in body["peers"])
+
+
+def test_new_device_key_drops_the_psk(db, hub):
+    """Review I3: rotate-key, regenerate-keys or an approved new key: the old PSK goes away."""
+    hub["peer"].preshared_key = "A" * 43 + "="
+    hub["peer"].psk_capable = True
+    db.commit()
+    hub["peer"].public_key = "ka-new"
+    db.commit()
+    db.refresh(hub["peer"])
+    assert hub["peer"].preshared_key is None and not hub["peer"].psk_capable
+
+
+def test_turning_capable_tells_mesh_partners(client, db, hub, monkeypatch):
+    """Review I4: partners re-read /mesh so both ends apply the pair key together."""
+    from app.services import client_events
+    hub["cfg_mesh"] = db.query(ServerConfig).first()
+    hub["cfg_mesh"].mesh_enabled = True
+    db.commit()
+    sent = []
+    real = client_events.emit
+    monkeypatch.setattr(client_events, "emit", lambda db, kind, *a, **k: (sent.append(kind), real(db, kind, *a, **k)))
+    _beat(client, hub, capabilities=["psk"])
+    assert client_events.MESH_CHANGED in sent
+    sent.clear()
+    _beat(client, hub)  # the app stopped declaring it (downgrade): partners must stop using the pair key
+    assert client_events.MESH_CHANGED in sent
+
+
+def test_heartbeat_without_psk_keeps_hub_key_but_stops_mesh_key(client, db, hub):
+    """Review I5: 2.1 apps apply the hub key but not mesh keys."""
+    _beat(client, hub, capabilities=["psk"])
+    _beat(client, hub)
+    db.refresh(hub["peer"])
+    assert hub["peer"].psk_capable is False and hub["peer"].preshared_key
+    assert client.get("/api/v1/client/config", headers=hub["headers"]).json()["server"]["preshared_key"] == hub["peer"].preshared_key
+
+
+def test_site_peer_never_gets_a_key(client, db, hub):
+    """Review I6: a site owned by a user must not get a PSK through a heartbeat."""
+    hub["peer"].peer_type = "branch_office"
+    db.commit()
+    _beat(client, hub, capabilities=["psk"])
+    db.refresh(hub["peer"])
+    assert hub["peer"].preshared_key is None and not hub["applied"]

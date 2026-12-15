@@ -17,7 +17,9 @@ decrypt a recording, an attacker needs that key as well as to break Curve25519. 
    `X25519MLKEM768`: classical X25519 plus ML-KEM-768 (FIPS 203). The hub negotiates it by default
    (OpenSSL 3.5 in the image); the 2.2 apps prefer it.
 3. **Uses it on the hub tunnel** (`PresharedKey` on both ends).
-4. **Uses it on direct links (mesh)** between two devices that both support it. The key is the
+4. **Uses it on direct links (mesh)** between two devices whose app declares it in its latest
+   heartbeat (an older app on the same device stops using it; the hub key stays, because 2.1
+   apps apply it too). The key is the
    same on both ends, is derived from the server secret and both public keys, and changes if
    either device rotates its key.
 
@@ -32,7 +34,13 @@ same: the hub already hands out the keys and routes, so it is already trusted.
   someone from that moment on.
 - **Devices without app 2.2**: routers, sites, agents and older apps keep working without a PSK.
   The device detail shows **Post-quantum protection: Yes/No**.
-- **Rotation**: the PSK changes when the device's key is rotated or it is enrolled again.
+- **Rotation**: when the device's key changes (rotation, admin regenerate, a new computer
+  approved), the PSK is dropped and the next heartbeat of an app 2.2 gets a new one.
+- **Server secret**: mesh keys derive from `NETLOOM_SECRET_KEY`. Anyone who gets it can derive
+  the mesh keys of every pair, so guard it like the database. Changing it changes every mesh key;
+  both ends pick up the new one at their next `/mesh` read.
+- **Pending devices**: a device awaiting approval, or a session from a computer whose key is not
+  approved, gets no key (neither for the hub nor for the mesh).
 
 ## Turning it on
 

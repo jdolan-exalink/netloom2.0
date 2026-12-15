@@ -534,7 +534,12 @@ recording of the tunnel stays protected. See [POST-QUANTUM.md](POST-QUANTUM.md).
    `config_changed` event). From then on `GET /config` carries it in `server.preshared_key`: write
    it as `PresharedKey` of the hub peer. The hub starts using it at once, so the tunnel may pause
    for a few seconds until the app applies the new revision.
-3. Direct links: `GET /mesh` carries `preshared_key` for each peer that also declared `psk`.
+3. Direct links: `GET /mesh` carries `preshared_key` for each peer whose app also declared `psk`
+   in its latest heartbeat. When a device starts or stops declaring it, every device gets
+   `mesh_changed`, so both ends switch together.
+4. A device waiting for approval, or a session whose key is not the approved one, gets no key.
+   A new device key (rotation, regenerate, approved new computer) drops the key; the next
+   heartbeat with `psk` issues a fresh one.
 
 Devices that never declare `psk` (routers, agents, older apps) keep working without a key.
 
