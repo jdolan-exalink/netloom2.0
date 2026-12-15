@@ -523,6 +523,43 @@ def assign_user_groups(
     ]
 
 
+@router.put("/{user_id}/groups/{group_id}", response_model=list[GroupSummary])
+def add_user_group(
+    user_id: int,
+    group_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
+):
+    """Add one group to a user, keeping the others (idempotent). Used by the Terraform provider."""
+    user = _target(db, user_id, org, current_user)
+    group = db.query(PeerGroup).filter(PeerGroup.id == group_id, PeerGroup.org_id == user.org_id).first()
+    if not group:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Group not found")
+    added = not db.query(UserGroup).filter(UserGroup.user_id == user_id, UserGroup.group_id == group_id).first()
+    if added:
+        db.add(UserGroup(user_id=user_id, group_id=group_id))
+        from app.services.sync_service import clear_default_user_peer_groups
+        clear_default_user_peer_groups(db, user_id)
+        db.commit()
+        audit_log(
+            db,
+            "user.group_added",
+            user_id=current_user.id,
+            target_type="user",
+            target_id=user_id,
+            details={"group_id": group_id, "group_name": group.name},
+            ip_address=request.client.host if request.client else None,
+        )
+        _apply_user_network_changes(db, user_id)
+    groups = (
+        db.query(PeerGroup).join(UserGroup, UserGroup.group_id == PeerGroup.id)
+        .filter(UserGroup.user_id == user_id).order_by(PeerGroup.name).all()
+    )
+    return [GroupSummary(id=g.id, name=g.name, description=g.description) for g in groups]
+
+
 @router.delete("/{user_id}/groups/{group_id}", status_code=status.HTTP_204_NO_CONTENT)
 def remove_user_group(
     user_id: int,

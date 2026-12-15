@@ -80,6 +80,48 @@ jobs:
       - run: npx vitest run
       - run: npx vite build
 
+  terraform:
+    name: Terraform provider
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: terraform/go.mod
+          cache-dependency-path: terraform/go.sum
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - name: Format, vet and unit tests
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+          go vet ./...
+          go test ./...
+      - name: Start a throwaway NetLoom with real WireGuard
+        working-directory: .
+        run: |
+          sudo apt-get -qq update && sudo apt-get -qq install -y wireguard-tools
+          pip install -q -r backend/requirements.txt
+          sudo -E env "PATH=$PATH" TOKEN_FILE="$RUNNER_TEMP/token" ./terraform/acc/run-server.sh > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 60); do curl -fs http://127.0.0.1:7799/api/version >/dev/null && break; sleep 2; done
+          curl -fs http://127.0.0.1:7799/api/version
+      - name: Acceptance tests
+        run: |
+          export NETLOOM_TOKEN="$(sudo cat "$RUNNER_TEMP/token")"
+          TF_ACC=1 NETLOOM_URL=http://127.0.0.1:7799 NETLOOM_ACC_SERVER_LOG="$RUNNER_TEMP/server.log" \
+            go test ./internal/provider -run TestAcc -count=1 -v
+      - name: Server log
+        if: failure()
+        run: sudo tail -100 "$RUNNER_TEMP/server.log"
+
   image:
     name: Docker image
     runs-on: ubuntu-latest

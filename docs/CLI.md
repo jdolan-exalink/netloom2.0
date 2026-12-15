@@ -64,3 +64,6 @@ netloomctl tokens list | tokens create --name NOMBRE [--days N] | tokens revoke 
 ```
 
 Códigos de salida: `0` ok, `1` error de la API o de conexión (se imprime el detalle), `2` uso incorrecto.
+
+Para administrar redes, grupos, políticas y claves de alta como código, ver el provider de
+Terraform: [docs/TERRAFORM.md](TERRAFORM.md).
