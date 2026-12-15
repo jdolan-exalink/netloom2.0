@@ -257,5 +257,30 @@
     "last": "Última sincronización: {{when}}.",
     "summary": "{{created}} creadas · {{updated}} con grupos actualizados · {{disabled}} desactivadas · {{enabled}} reactivadas",
     "rules": "Nunca toca cuentas locales ni superadministradores. Si el directorio no devuelve a nadie o se desactivaría a más de la mitad, no aplica nada y avisa."
+  },
+  "scim": {
+    "title": "Aprovisionamiento SCIM",
+    "desc": "Entra ID, Okta, JumpCloud, OneLogin o Authentik crean, actualizan y dan de baja personas y grupos en NetLoom. Las personas entran con el SSO.",
+    "url": "URL base para el proveedor:",
+    "tokenName": "Nombre",
+    "tokenNameAria": "Nombre del token SCIM",
+    "org": "Organización",
+    "create": "Crear token SCIM",
+    "createError": "No se pudo crear el token",
+    "onlyOnce": "Copiá el token ahora: no se vuelve a mostrar.",
+    "tokens": "Tokens SCIM",
+    "colName": "Nombre",
+    "colPrefix": "Prefijo",
+    "colLastUsed": "Último uso",
+    "revoke": "Revocar",
+    "revokeAria": "Revocar el token {{name}}",
+    "groups": "Grupos recibidos",
+    "groupsDesc": "Las personas de un grupo vinculado reciben ese grupo de NetLoom. Un grupo se vincula solo si en NetLoom hay uno con el mismo nombre.",
+    "noGroups": "Todavía no llegó ningún grupo.",
+    "members_one": "{{count}} persona",
+    "members_other": "{{count}} personas",
+    "linkAria": "Grupo de NetLoom para {{name}}",
+    "unlinked": "Sin vincular",
+    "linkError": "No se pudo vincular el grupo"
   }
 }
