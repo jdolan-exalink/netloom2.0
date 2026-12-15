@@ -11,6 +11,15 @@ Newest first.
 - `/api/v1/client/config` metadata also carries `vpn_domain` (same value as `dns_domain`).
 
 ### Added
+- **Route failover between sites**: a network (Networks → its detail → Gateway) can have a
+  **backup site**. When the primary site has no WireGuard handshake for 3 minutes and the backup
+  does, the hub moves the network to the backup (hub AllowedIPs, routes, firewall and the apps'
+  configs follow); it comes back once the primary is stable for 5 minutes, or at once if the
+  backup drops. Both sites must reach the same LAN with the same addresses. Audited
+  (`network.failover` / `network.failback`) with a `route_failover` alert while on the backup;
+  the leader evaluates it every `alert_interval`. The backup must be a site of the same
+  organization and VPN network, and only applies while the gateway is a site; deleting either
+  site hands the network to the other instead of deleting it. Migration `5a6b7c8d9e01`.
 - **Device posture** (Settings → Server → Device security): apps report OS version, disk
   encryption, antivirus and system firewall in the heartbeat; the hub checks them against the
   requirements (minimum OS per platform, encrypted disk, antivirus on and up to date, firewall

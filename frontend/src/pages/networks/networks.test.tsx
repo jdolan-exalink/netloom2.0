@@ -38,6 +38,7 @@ const NETWORKS: Network[] = [
 const PEERS = [
   { id: 4, name: "sucursal-rosario", peer_type: "branch_office", device_type: "router", assigned_ip: "100.169.0.30/32", is_system: false },
   { id: 5, name: "lucia-laptop", peer_type: "roadwarrior", device_type: "laptop", assigned_ip: "100.169.0.14/32", is_system: false },
+  { id: 6, name: "sucursal-rosario-2", peer_type: "branch_office", device_type: "router", assigned_ip: "100.169.0.31/32", is_system: false },
 ];
 
 function renderPage() {
@@ -133,5 +134,35 @@ describe("Redes", () => {
 
     await userEvent.click(within(dialog).getByRole("button", { name: "Eliminar red" }));
     expect(networksApi.delete).toHaveBeenCalledWith(3);
+  });
+});
+
+describe("Failover de rutas", () => {
+  it("picks a backup site for a network", async () => {
+    renderPage();
+    await screen.findByText("Planta");
+    await userEvent.click(screen.getByRole("button", { name: "Ver ficha de Planta" }));
+    const dialog = within(screen.getByRole("dialog"));
+    await userEvent.click(dialog.getByRole("tab", { name: "Gateway" }));
+    const backup = dialog.getByRole("combobox", { name: "Sitio de respaldo de Planta" });
+    expect(within(backup).queryByRole("option", { name: /^sucursal-rosario$/ })).toBeNull(); // not the primary
+    expect(within(backup).queryByRole("option", { name: /lucia-laptop/ })).toBeNull(); // only sites
+    await userEvent.selectOptions(backup, "6");
+    expect(networksApi.update).toHaveBeenCalledWith(2, { backup_peer_id: 6 });
+  });
+
+  it("shows when a network is on its backup site", async () => {
+    networksApi.list.mockResolvedValue({
+      data: NETWORKS.map((n) => (n.id === 2
+        ? { ...n, peer_id: 6, backup_peer_id: 6, failover_from_peer_id: 4, failover_at: "2026-12-15T12:00:00" }
+        : n)),
+    });
+    renderPage();
+    await screen.findByText("Planta");
+    expect(screen.getByText("En respaldo")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Ver ficha de Planta" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText(/Usando el sitio de respaldo «sucursal-rosario-2»/)).toBeInTheDocument();
+    expect(dialog.getByText(/«sucursal-rosario» no tiene conexión/)).toBeInTheDocument();
   });
 });
