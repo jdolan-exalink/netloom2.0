@@ -77,6 +77,8 @@ class Peer(Base):
     last_config_downloaded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # When config was last downloaded
     os: Mapped[str | None] = mapped_column(String, nullable=True)  # Detected client OS: windows, macos, linux, android, ios
     client_version: Mapped[str | None] = mapped_column(String, nullable=True)  # From the client's User-Agent (NETLoom/x.y.z)
+    # The app declared it applies WireGuard preshared keys (docs/POST-QUANTUM.md): only then it gets one.
+    psk_capable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
     description: Mapped[str | None] = mapped_column(String, nullable=True)  # User notes/description
 
     user: Mapped["User | None"] = relationship("User", back_populates="peers", foreign_keys=[user_id])

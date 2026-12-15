@@ -14,6 +14,8 @@ export interface Peer {
   os: string | null;
   /** NetLoom client version from its User-Agent (null for routers and agents). */
   client_version?: string | null;
+  /** The hub tunnel mixes a preshared key delivered over post-quantum TLS (docs/POST-QUANTUM.md). */
+  pq_protected?: boolean;
   public_key: string;
   /** "client": the device generated its key pair; the server has no private key. */
   key_source?: "server" | "client";

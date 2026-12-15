@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -699,6 +700,7 @@ def get_full_config(
             public_key=server_cfg.public_key,
             endpoint=server_cfg.endpoint,
             listen_port=server_cfg.listen_port,
+            preshared_key=peer.preshared_key if peer.psk_capable else None,
         ),
         interface=WireGuardInterfaceConfig(
             tunnel_address=peer.assigned_ip,
@@ -819,6 +821,31 @@ def report_client_disconnect(
     return {"status": "ok", "timestamp": datetime.now(timezone.utc).isoformat()}
 
 
+def _enable_psk(peer: Peer) -> bool:
+    """The app applies preshared keys (docs/POST-QUANTUM.md): give the device one, once."""
+    if peer.psk_capable and peer.preshared_key:
+        return False
+    import base64
+    import secrets
+    peer.psk_capable = True
+    if not peer.preshared_key:
+        peer.preshared_key = base64.b64encode(secrets.token_bytes(32)).decode()
+    return True
+
+
+def _apply_new_psk(db: Session, peer: Peer) -> None:
+    """New revision for the app (its config now carries the key) and the hub's WireGuard learns it."""
+    from app.services import wg_service
+    from app.services.sync_service import refresh_revisions
+    try:
+        refresh_revisions(db)
+        wg_service.apply_config(db)
+    except Exception:  # noqa: BLE001  the heartbeat must answer; the next apply picks the key up
+        logging.getLogger(__name__).exception("Could not apply the preshared key of peer %s", peer.id)
+    audit_log(db, "peer.psk_enabled", target_type="peer", target_id=peer.id,
+              details={"reason": "app declared post-quantum (psk) support"})
+
+
 @router.post("/status", status_code=status.HTTP_200_OK)
 def report_client_status(
     body: ClientStatusRequest,
@@ -852,9 +879,12 @@ def report_client_status(
         peer.last_config_applied_at = datetime.now(timezone.utc)
     from app.services import posture_service
     evaluate_posture = body.posture is not None and posture_service.stage(peer, body.posture.model_dump())
+    new_psk = "psk" in body.capabilities and _enable_psk(peer)
     db.commit()
     if evaluate_posture:
         posture_service.refresh(db, [peer])
+    if new_psk:
+        _apply_new_psk(db, peer)
 
     # A heartbeat every ~10 s must not write an audit row each time (~8,600 per device a
     # day): only state changes are audited — a status other than "connected", a newly

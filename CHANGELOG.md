@@ -11,6 +11,12 @@ Newest first.
 - `/api/v1/client/config` metadata also carries `vpn_domain` (same value as `dns_domain`).
 
 ### Added
+- **Post-quantum protection**: devices whose app declares `"capabilities": ["psk"]` in the
+  heartbeat get a WireGuard preshared key. It is delivered only over the client API's HTTPS,
+  which negotiates hybrid `X25519MLKEM768`, and used on the hub tunnel
+  (`server.preshared_key` in `/config`) and on direct links between two such devices
+  (`preshared_key` in `/mesh`, derived per pair). The device detail shows it. Routers and older
+  apps are untouched. See [docs/POST-QUANTUM.md](docs/POST-QUANTUM.md). Migration `b9c0d1e2f3a4`.
 - Flow logs: the hub records every connection a VPN device opens (protocol, destination and
   port, start/end, bytes each way) from conntrack events, on the leader only. Off by default.
   A superadmin turns them on and sets the retention (1–90 days) in System → Server. They show

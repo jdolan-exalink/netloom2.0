@@ -38,6 +38,7 @@ class MeshPeer:
     endpoints: list[str] = field(default_factory=list)
     persistent_keepalive: int = KEEPALIVE
     inbound: dict = field(default_factory=lambda: {"all": True, "rules": []})
+    preshared_key: str | None = None  # both ends declared "psk" (docs/POST-QUANTUM.md)
 
 
 def _utc(dt: datetime | None) -> datetime | None:
@@ -172,6 +173,20 @@ def _pair_inbound(db: Session, me: Peer, other: Peer, firewall: bool, cache: dic
     return allowed_in
 
 
+def pair_psk(key_a: str, key_b: str) -> str:
+    """The WireGuard preshared key of a direct link: the same for both ends, nothing stored.
+
+    Derived from the server secret and both public keys, so it changes when either key rotates.
+    """
+    import base64
+    import hashlib
+    import hmac
+
+    from app.config import settings
+    msg = "netloom-mesh-psk|" + "|".join(sorted((key_a, key_b)))
+    return base64.b64encode(hmac.new(settings.secret_key.encode(), msg.encode(), hashlib.sha256).digest()).decode()
+
+
 def peers_for(db: Session, me: Peer, statuses: dict[str, PeerStatus], now: datetime | None = None) -> list[MeshPeer]:
     now = now or datetime.now(timezone.utc)
     if not mesh_enabled(db) or not me.is_enabled:
@@ -214,8 +229,9 @@ def peers_for(db: Session, me: Peer, statuses: dict[str, PeerStatus], now: datet
                 endpoints.append(ep)
         if not endpoints:
             continue
+        psk = pair_psk(me.public_key, other.public_key) if me.psk_capable and other.psk_capable else None
         out.append(MeshPeer(peer_id=other.id, name=other.name, public_key=other.public_key,
-                            tunnel_ip=str(_ip(other)), endpoints=endpoints, inbound=allowed_in))
+                            tunnel_ip=str(_ip(other)), endpoints=endpoints, inbound=allowed_in, preshared_key=psk))
     return sorted(out, key=lambda p: p.name)
 
 
