@@ -25,6 +25,8 @@ from app.routers.sso import router as sso_router
 from app.routers import audit, auth, connection_logs, dashboard, groups, networks, onboarding, peers, policies, speedtest, system, users, version
 from app.routers.devices import router as devices_router
 from app.routers.client import router as client_router
+from app.routers.client_events import router as client_events_router
+from app.utils import log_redact
 from app.routers.ip_groups import router as ip_groups_router
 from app.routers.routes import router as routes_router
 from app.routers.router_targets import router as router_targets_router, sync_router
@@ -164,6 +166,8 @@ async def lifespan(app: FastAPI):
         await asyncio.to_thread(leader.release)
 
 
+log_redact.install()  # hide ?token= in uvicorn logs, whatever started the server
+
 app = FastAPI(
     title="NetLoom",
     description="Open-source WireGuard control plane",
@@ -211,6 +215,7 @@ app.include_router(audit.router)
 app.include_router(users.router)
 app.include_router(devices_router)
 app.include_router(client_router)
+app.include_router(client_events_router)
 app.include_router(connection_logs.router)
 app.include_router(version.router)
 app.include_router(topology_router)

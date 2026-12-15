@@ -211,6 +211,22 @@ def consume(db: Session, raw: str, hostname: str, os_type: str | None = None) ->
     return user, peer
 
 
+ENROLL_URI_VERSION = 1
+
+
+def enroll_uri(server: str, fingerprint: str, raw_key: str, net: str = "") -> str:
+    """netloom://enroll?v=1&server=<host:port>&fp=<sha256 hex>&key=<nlek_…>&net=<network name>
+
+    Every value is percent-encoded (RFC 3986 unreserved characters stay as they are); the format
+    is documented in docs/CLIENT_API.md ("QR enrollment") because the mobile app parses it.
+    """
+    from urllib.parse import quote
+
+    parts = [("v", str(ENROLL_URI_VERSION)), ("server", server), ("fp", fingerprint.lower()),
+             ("key", raw_key), ("net", net or "")]
+    return "netloom://enroll?" + "&".join(f"{k}={quote(v, safe='')}" for k, v in parts)
+
+
 def certificate_pins(cert_path: str) -> tuple[str | None, str | None]:
     """(SHA-256 of the certificate DER for the agent, curl --pinnedpubkey value). None if unreadable."""
     import base64

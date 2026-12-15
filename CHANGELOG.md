@@ -28,6 +28,20 @@ Newest first.
   `approval_status` in login, enroll, refresh, `/config` and `/config/version`; `rotate-key`
   returns a new `access_token` ([docs/CLIENT_API.md](docs/CLIENT_API.md#device-approval-approval_status)).
   Migration `d51e2f3a4b5c`.
+- **Real-time events for clients**: WebSocket `GET /api/v1/client/events` (bearer token or
+  `?token=`, redacted from the logs) with `config_changed`, `mesh_changed`, `session_revoked`
+  and a `ping` every 25 s, scoped to the caller's devices. Fan-out in-process and, with
+  PostgreSQL, across nodes with `LISTEN/NOTIFY`. `GET /settings` advertises it in `events`;
+  polling stays the fallback. See [docs/CLIENT_API.md](docs/CLIENT_API.md#real-time-events-get-events).
+  At most 8 sockets per user and server (a new one closes the oldest with `4408`).
+- Revoking a user's sessions (password change or reset) now also refuses client access tokens
+  issued before it, not only refresh tokens (`users.sessions_revoked_at`, migration `c41d2e3f4a5b`).
+- **QR enrollment** for the mobile app: Devices → Add → *Phone with the NetLoom app (QR)* creates a
+  single-use enrollment key that expires (24 h by default, configurable) and shows it as a QR code
+  drawn in the browser plus a copyable `netloom://enroll?v=1&server=…&fp=…&key=…&net=…` link.
+  New `POST /api/enrollment-keys/qr` (organization admins and operators); the URI format is in
+  [docs/CLIENT_API.md](docs/CLIENT_API.md#qr-enrollment). `install-info` now also honours the
+  client API HTTPS port set in Settings.
 - One product version: `GET /api/v1/client/settings` returns `server_version` and
   `min_client_version` (default `2.0.0` in `backend/app/version.py`, override with
   `NETLOOM_MIN_CLIENT_VERSION`); clients below the minimum ask the user to update (#41).
