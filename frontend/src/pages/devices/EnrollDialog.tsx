@@ -13,7 +13,7 @@ import { errorText } from "@/pages/sync/errors";
 
 const EXPIRY = [1, 24, 24 * 7, 24 * 30, null] as const;
 
-function CopyBlock({ label, value, multiline = false }: { label: string; value: string; multiline?: boolean }) {
+export function CopyBlock({ label, value, multiline = false }: { label: string; value: string; multiline?: boolean }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   return (
