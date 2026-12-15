@@ -33,12 +33,13 @@ OPEN = {
 }
 CLIENT_API = "/api/v1/client"
 SCIM_API = "/api/scim/"  # identity providers, by nls_ token only (tests/test_scim.py)
+MDM_PUSH = "/api/v1/device-compliance"  # MDM/EDR tools, by nlc_ token only (tests/test_mdm.py)
 
 
 def _dashboard_routes():
     # The OpenAPI schema lists every route, including lazily included routers.
     for path, ops in sorted(app.openapi()["paths"].items()):
-        if not path.startswith("/api/") or path.startswith((CLIENT_API, SCIM_API)):
+        if not path.startswith("/api/") or path.startswith((CLIENT_API, SCIM_API, MDM_PUSH)):
             continue
         for method in sorted(ops):
             method = method.upper()
@@ -93,3 +94,9 @@ def test_a_dashboard_session_cannot_use_the_scim_api(client, db):
     from tests.test_overlays import _as, _user
     _as(client, _user(db, "root"))
     assert client.get("/api/scim/v2/Users").status_code == 401
+
+
+def test_a_dashboard_session_cannot_push_device_compliance(client, db):
+    from tests.test_overlays import _as, _user
+    _as(client, _user(db, "root"))
+    assert client.post("/api/v1/device-compliance", json={"devices": []}).status_code == 401

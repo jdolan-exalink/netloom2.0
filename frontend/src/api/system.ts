@@ -125,6 +125,8 @@ export interface PostureSettings {
   disk_encryption: boolean;
   antivirus: boolean;
   firewall: boolean;
+  /** At least one MDM/EDR integration says the device is compliant (docs/MDM-EDR.md). */
+  managed: boolean;
   /** Platform → minimum version ("10.0.19045"); a missing platform has no minimum. */
   min_os: Record<string, string>;
   counts: { ok: number; failing: number; unknown: number };
@@ -132,7 +134,31 @@ export interface PostureSettings {
   would_quarantine: number;
 }
 
-export type PostureUpdate = Partial<Pick<PostureSettings, "mode" | "disk_encryption" | "antivirus" | "firewall" | "min_os">>;
+export type PostureUpdate = Partial<Pick<PostureSettings, "mode" | "disk_encryption" | "antivirus" | "firewall" | "managed" | "min_os">>;
+
+export type DeviceIntegrationProvider = "intune" | "crowdstrike" | "sentinelone" | "webhook";
+
+/** An MDM/EDR integration (docs/MDM-EDR.md). Secrets are never returned. */
+export interface DeviceIntegration {
+  id: number;
+  provider: DeviceIntegrationProvider;
+  name: string;
+  enabled: boolean;
+  config: Record<string, string>;
+  has_secret: boolean;
+  last_sync_at: string | null;
+  last_error: string | null;
+  device_count: number;
+  /** Webhook: its token, only in the create/rotate answer. */
+  token?: string | null;
+}
+
+export interface DeviceIntegrationCreate {
+  provider: DeviceIntegrationProvider;
+  name: string;
+  config: Record<string, string>;
+  secret?: string;
+}
 
 export interface SsoSettings {
   oidc_enabled: boolean;
@@ -245,6 +271,13 @@ export const systemApi = {
   deleteADGroupMapping: (id: number) => client.delete(`/system/ad/group-mappings/${id}`),
   getPosture: () => client.get<PostureSettings>("/system/posture"),
   updatePosture: (data: PostureUpdate) => client.put<PostureSettings>("/system/posture", data),
+  listDeviceIntegrations: () => client.get<DeviceIntegration[]>("/system/device-integrations"),
+  createDeviceIntegration: (data: DeviceIntegrationCreate) => client.post<DeviceIntegration>("/system/device-integrations", data),
+  updateDeviceIntegration: (id: number, data: Partial<DeviceIntegrationCreate> & { enabled?: boolean }) =>
+    client.put<DeviceIntegration>(`/system/device-integrations/${id}`, data),
+  deleteDeviceIntegration: (id: number) => client.delete(`/system/device-integrations/${id}`),
+  syncDeviceIntegration: (id: number) => client.post<DeviceIntegration>(`/system/device-integrations/${id}/sync`),
+  rotateDeviceIntegrationToken: (id: number) => client.post<{ token: string }>(`/system/device-integrations/${id}/token`),
   getSso: () => client.get<SsoSettings>("/system/sso"),
   updateSso: (data: SsoUpdate) => client.put<SsoSettings>("/system/sso", data),
   testSso: () =>

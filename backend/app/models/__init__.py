@@ -21,6 +21,7 @@ from app.models.dns_forward import DnsForward
 from app.models.alert import Alert
 from app.models.api_token import ApiToken
 from app.models.scim import ScimGroup, ScimGroupMember, ScimToken
+from app.models.device_integration import DeviceComplianceRecord, DeviceIntegration
 from app.models.client_sso_login import ClientSsoLogin
 
 __all__ = [
@@ -53,4 +54,5 @@ __all__ = [
     "DnsRecord",
     "Alert",
     "ApiToken", "ScimToken", "ScimGroup", "ScimGroupMember",
+    "DeviceIntegration", "DeviceComplianceRecord",
 ]

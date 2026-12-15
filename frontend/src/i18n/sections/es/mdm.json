@@ -1,0 +1,65 @@
+{
+  "title": "MDM / EDR",
+  "desc": "Con el requisito «Equipo gestionado», un equipo cumple si alguna de estas herramientas lo tiene como sano. Se buscan por número de serie y, si no, por nombre. Se sincronizan cada 15 minutos.",
+  "providers": {
+    "intune": "Microsoft Intune",
+    "crowdstrike": "CrowdStrike Falcon",
+    "sentinelone": "SentinelOne",
+    "webhook": "Webhook (otra herramienta)"
+  },
+  "devices_one": "{{count}} equipo",
+  "devices_other": "{{count}} equipos",
+  "lastSync": "última sincronización {{when}}",
+  "never": "todavía sin sincronizar",
+  "disabled": "pausada",
+  "sync": "Sincronizar ahora",
+  "syncAria": "Sincronizar {{name}} ahora",
+  "rotate": "Nuevo token",
+  "rotateAria": "Nuevo token para {{name}}",
+  "enable": "Activar",
+  "disable": "Pausar",
+  "delete": "Quitar",
+  "deleteAria": "Quitar {{name}}",
+  "deleteConfirm": "¿Quitar {{name}}? Sus equipos dejan de contar como gestionados (si no queda ninguna integración activa, el requisito no se aplica).",
+  "tokenOnce": "Copiá el token ahora: no se vuelve a mostrar.",
+  "pushHow": "La herramienta envía hasta 1000 equipos por vez con «Authorization: Bearer <token>» a",
+  "provider": "Tipo",
+  "name": "Nombre",
+  "fields": {
+    "tenant_id": "Tenant ID",
+    "client_id": "Client ID",
+    "base_url": "URL de la API"
+  },
+  "placeholders": {
+    "crowdstrike": "https://api.us-2.crowdstrike.com",
+    "sentinelone": "https://empresa.sentinelone.net"
+  },
+  "secret": {
+    "intune": "Client secret",
+    "crowdstrike": "Client secret",
+    "sentinelone": "API token"
+  },
+  "help": {
+    "intune": "Registrá una app en Entra ID con el permiso de aplicación DeviceManagementManagedDevices.Read.All. Cumple si Intune la marca «compliant».",
+    "crowdstrike": "Cliente de API con el alcance «Hosts: Read». Cumple si tiene el sensor y no está contenido.",
+    "sentinelone": "Token de un usuario de servicio con lectura. Cumple si el agente está activo, sin amenazas y sin aislamiento de red.",
+    "webhook": "Para Jamf, Kandji, Wazuh o un script: NetLoom te da un token y la herramienta envía el estado de sus equipos."
+  },
+  "add": "Agregar integración",
+  "addError": "No se pudo agregar: revisá los datos",
+  "device": {
+    "title": "MDM / EDR",
+    "compliant": "{{name}}: cumple",
+    "failing": "{{name}}: no cumple ({{detail}})",
+    "bySerial": "por número de serie",
+    "byHostname": "por nombre"
+  },
+  "edit": "Editar",
+  "editAria": "Editar {{name}}",
+  "saveEdit": "Guardar cambios",
+  "cancelEdit": "Cancelar",
+  "keepSecret": "Vacío: se mantiene el actual",
+  "rotateConfirm": "¿Nuevo token para {{name}}? El actual deja de funcionar enseguida.",
+  "pauseConfirm": "¿Pausar {{name}}? Sus equipos dejan de contar como gestionados (si no queda ninguna integración activa, el requisito no se aplica).",
+  "actionError": "No se pudo completar la acción"
+}

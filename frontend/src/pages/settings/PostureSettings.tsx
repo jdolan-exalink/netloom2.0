@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { ShieldAlert } from "lucide-react";
 import { systemApi, type PostureSettings as Settings, type PostureUpdate } from "@/api/system";
 import { Input } from "@/components/ui/input";
+import { DeviceIntegrations } from "./DeviceIntegrations";
 
 const PLATFORMS: { key: string; label: string }[] = [
   { key: "windows", label: "Windows" },
@@ -25,7 +26,7 @@ export function PostureSettings() {
     if (!d) return;
     setForm({
       mode: d.mode, disk_encryption: d.disk_encryption, antivirus: d.antivirus, firewall: d.firewall,
-      min_os: Object.fromEntries(PLATFORMS.map((p) => [p.key, d.min_os[p.key] ?? ""])),
+      managed: !!d.managed, min_os: Object.fromEntries(PLATFORMS.map((p) => [p.key, d.min_os[p.key] ?? ""])),
     });
   }, [query.data]);
 
@@ -78,7 +79,7 @@ export function PostureSettings() {
 
       <fieldset className="space-y-2">
         <legend className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">{t("settings.posture.requirements")}</legend>
-        {(["disk_encryption", "antivirus", "firewall"] as const).map((key) => (
+        {(["disk_encryption", "antivirus", "firewall", "managed"] as const).map((key) => (
           <label key={key} className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-on-surface">
             <input type="checkbox" checked={form[key]} onChange={(e) => set({ [key]: e.target.checked })} />
             {t(`settings.posture.${key === "disk_encryption" ? "disk" : key}`)}
@@ -119,6 +120,8 @@ export function PostureSettings() {
         {save.isSuccess && <span className="text-sm text-on-surface-variant">{t("settings.posture.saved")}</span>}
         {save.isError && <span role="alert" className="text-sm text-danger">{t("settings.posture.saveError")}</span>}
       </div>
+
+      <DeviceIntegrations />
     </section>
   );
 }

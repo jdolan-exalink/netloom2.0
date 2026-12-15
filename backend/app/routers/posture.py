@@ -21,6 +21,7 @@ class PostureSettings(BaseModel):
     disk_encryption: bool
     antivirus: bool
     firewall: bool
+    managed: bool = False  # at least one MDM/EDR integration says the device is compliant
     min_os: dict[str, str]
     counts: dict[str, int]
     would_quarantine: int  # people's devices in quarantine if the mode were "enforce" now
@@ -31,6 +32,7 @@ class PostureUpdate(BaseModel):
     disk_encryption: bool | None = None
     antivirus: bool | None = None
     firewall: bool | None = None
+    managed: bool | None = None
     min_os: dict[str, str] | None = None  # "" or a missing platform: no minimum
 
     @field_validator("mode")
@@ -77,7 +79,7 @@ def _out(db: Session, cfg: ServerConfig) -> PostureSettings:
         would += status != posture_service.OK
     return PostureSettings(
         mode=cfg.posture_mode, disk_encryption=cfg.posture_disk_encryption, antivirus=cfg.posture_antivirus,
-        firewall=cfg.posture_firewall, min_os=posture_service.min_os(cfg), counts=counts, would_quarantine=would,
+        firewall=cfg.posture_firewall, managed=cfg.posture_managed, min_os=posture_service.min_os(cfg), counts=counts, would_quarantine=would,
     )
 
 
@@ -91,7 +93,7 @@ def put_posture(body: PostureUpdate, db: Session = Depends(get_db), admin: User 
     cfg = _cfg(db)
     data = body.model_dump(exclude_unset=True)
     fields = {"mode": "posture_mode", "disk_encryption": "posture_disk_encryption",
-              "antivirus": "posture_antivirus", "firewall": "posture_firewall"}
+              "antivirus": "posture_antivirus", "firewall": "posture_firewall", "managed": "posture_managed"}
     for key, column in fields.items():
         if data.get(key) is not None:
             setattr(cfg, column, data[key])

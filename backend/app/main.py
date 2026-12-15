@@ -23,6 +23,8 @@ from app.routers.gateways import router as gateways_router
 from app.routers.api_tokens import router as api_tokens_router
 from app.routers.sso import router as sso_router
 from app.routers.posture import router as posture_router
+from app.routers.device_integrations import push_router as device_compliance_router
+from app.routers.device_integrations import router as device_integrations_router
 from app.routers import audit, auth, connection_logs, flow_logs, dashboard, groups, networks, onboarding, peers, policies, speedtest, system, users, version
 from app.routers.devices import router as devices_router
 from app.routers.client import router as client_router
@@ -108,6 +110,23 @@ async def watch_alerts():
             await asyncio.to_thread(tick)
 
 
+async def watch_mdm():
+    """MDM/EDR syncs (docs/MDM-EDR.md) in their own loop: a slow tenant never delays failover or alerts."""
+    from app.services import mdm_service
+
+    def tick():
+        with SessionLocal() as db:
+            try:
+                mdm_service.run_if_due(db)
+            except Exception:
+                db.rollback()
+                logging.getLogger(__name__).exception("MDM/EDR sync failed")
+    while True:
+        await asyncio.sleep(60)
+        if await is_leader():
+            await asyncio.to_thread(tick)
+
+
 async def watch_flows():
     """Flow logs (docs/FLOW-LOGS.md): conntrack events → flow_logs, on the leader while enabled."""
     from app.services import flow_log_service
@@ -178,7 +197,7 @@ async def lifespan(app: FastAPI):
         db.close()
     await asyncio.to_thread(_ensure_overlays_up)
 
-    watchers = [asyncio.create_task(w()) for w in (watch_leader, watch_routes, watch_routers, watch_alerts, watch_backups, watch_flows)]
+    watchers = [asyncio.create_task(w()) for w in (watch_leader, watch_routes, watch_routers, watch_alerts, watch_backups, watch_flows, watch_mdm)]
     try:
         yield
     finally:
@@ -258,6 +277,8 @@ app.include_router(metrics_router)
 app.include_router(api_tokens_router)
 app.include_router(sso_router)
 app.include_router(posture_router)
+app.include_router(device_integrations_router)
+app.include_router(device_compliance_router)
 app.include_router(organizations_router)
 
 # Serve built React SPA (production)

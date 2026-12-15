@@ -106,6 +106,9 @@ class ClientPosture(BaseModel):
     antivirus_enabled: Optional[bool] = None
     antivirus_up_to_date: Optional[bool] = None
     firewall_enabled: Optional[bool] = None
+    # To find the device in the MDM/EDR integrations (docs/MDM-EDR.md).
+    hostname: Optional[str] = Field(None, max_length=255)
+    serial_number: Optional[str] = Field(None, max_length=128)
 
 
 class ClientStatusRequest(BaseModel):

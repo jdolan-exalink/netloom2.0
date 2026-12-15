@@ -87,6 +87,14 @@ def _utc_iso(dt):
     return dt.isoformat()
 
 
+def _mdm(peer, db) -> list[dict]:
+    """What the MDM/EDR integrations say about this device (docs/MDM-EDR.md)."""
+    from app.services import mdm_service, posture_service
+    if db is None or getattr(peer, "peer_type", None) != "roadwarrior" or not mdm_service.any_enabled(db):
+        return []
+    return mdm_service.verdicts(db, posture_service._report(peer))
+
+
 def _posture_fields(peer, db) -> dict:
     from app.services import posture_service
 
@@ -102,6 +110,7 @@ def _posture_fields(peer, db) -> dict:
         "posture_reported_at": _utc_iso(reported) if reported else None,
         "posture_exempt": bool(getattr(peer, "posture_exempt", False)),
         "posture_quarantined": posture_service.quarantined(cfg, peer),
+        "posture_mdm": _mdm(peer, db),
     }
 
 
@@ -136,6 +145,7 @@ class PeerResponse(BaseModel):
     posture_reported_at: str | None = None
     posture_exempt: bool = False
     posture_quarantined: bool = False
+    posture_mdm: list[dict] = []  # MDM/EDR verdicts (docs/MDM-EDR.md)
     is_system: bool = False
     group_ids: list[int] = []
     created_at: str

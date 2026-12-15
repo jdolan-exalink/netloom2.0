@@ -502,6 +502,7 @@ Send `posture` in every `POST /status` (heartbeat). Each value may be missing or
 | `disk_encrypted` | The system disk: BitLocker on (Windows), FileVault (macOS), device encryption (Android/iOS), LUKS on `/` (Linux) |
 | `antivirus_enabled`, `antivirus_up_to_date` | Windows Security Center (`root/SecurityCenter2`, `AntiVirusProduct`); `null` where the platform has none to ask |
 | `firewall_enabled` | Windows Firewall profile in use, macOS application firewall, an active nftables/ufw ruleset on Linux |
+| `hostname`, `serial_number` | The computer's name and the firmware serial (Windows `Win32_BIOS.SerialNumber`, macOS `IOPlatformSerialNumber`, Linux `/sys/class/dmi/id/product_serial`). Used to find the device in the [MDM/EDR integrations](MDM-EDR.md); at most 255 and 128 characters |
 
 A report older than 24 hours counts as unknown. The report is the device's own word: it guards
 against carelessness, not against a modified client.
