@@ -80,7 +80,13 @@
     "noDevices": "No devices have access yet.",
     "server": "Server",
     "remove": "Remove {{name}}",
-    "addDevice": "Add device"
+    "addDevice": "Add device",
+    "backupTitle": "Backup site",
+    "backupHint": "If this site has no tunnel for 3 minutes, the network moves to the backup site; it comes back once the primary is stable for 5 minutes. Both sites must reach the same network with the same IPs.",
+    "backupAria": "Backup site for {{name}}",
+    "noBackup": "None",
+    "backupSaveError": "Could not save the backup site",
+    "onBackup": "Using the backup site “{{backup}}” since {{time}} because “{{primary}}” has no connection."
   },
   "stats": {
     "label": "Network summary",
@@ -101,6 +107,7 @@
     "natAria": "NAT for {{name}}",
     "noNat": "No NAT",
     "addDevice": "Add device to {{name}}",
-    "delete": "Delete {{name}}"
+    "delete": "Delete {{name}}",
+    "onBackup": "On backup"
   }
 }
