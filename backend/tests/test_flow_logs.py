@@ -63,15 +63,16 @@ def net(db):
     db.add(ServerConfig(private_key="s", public_key="spub", listen_port=51820, address="10.8.0.1/24", endpoint="vpn"))
     db.add(Organization(id=2, name="Otra", slug="otra"))
     db.commit()
+    owner = _user(db, "juan")
     laptop = Peer(name="laptop", peer_type="roadwarrior", private_key="k", public_key="k1",
-                  assigned_ip="10.8.0.2/32", org_id=1, user_id=7)
+                  assigned_ip="10.8.0.2/32", org_id=1, user_id=owner.id)
     site = Peer(name="sitio", peer_type="branch_office", private_key="k", public_key="k2",
                 assigned_ip="10.8.0.3/32", org_id=2, remote_subnets=json.dumps(["10.10.0.0/16"]))
     inside = Peer(name="dentro", peer_type="roadwarrior", private_key="k", public_key="k3",
                   assigned_ip="10.10.5.5/32", org_id=2)
     db.add_all([laptop, site, inside])
     db.commit()
-    return dict(laptop=laptop, site=site, inside=inside)
+    return dict(laptop=laptop, site=site, inside=inside, owner=owner)
 
 
 def test_resolver_most_specific(db, net):
@@ -79,7 +80,7 @@ def test_resolver_most_specific(db, net):
     assert r.resolve("10.10.5.5").peer_id == net["inside"].id
     assert r.resolve("10.10.9.9").peer_id == net["site"].id
     ref = r.resolve("10.8.0.2")
-    assert (ref.peer_id, ref.peer_name, ref.org_id, ref.user_id) == (net["laptop"].id, "laptop", 1, 7)
+    assert (ref.peer_id, ref.peer_name, ref.org_id, ref.user_id) == (net["laptop"].id, "laptop", 1, net["owner"].id)
     assert r.resolve("1.2.3.4") is None
     assert r.resolve("not-an-ip") is None
     assert "10.8.0.1" in r.hub_ips
@@ -103,7 +104,7 @@ def test_recorder_new_then_destroy_one_row(db, net):
     assert row.started_at == datetime(2024, 12, 15, 13, 40, 0, 500000)
     assert row.ended_at == datetime(2024, 12, 15, 13, 40, 10, 500000)
     assert (row.bytes_out, row.bytes_in, row.packets_out, row.packets_in) == (1500, 4000, 12, 10)
-    assert (row.peer_id, row.peer_name, row.org_id, row.user_id) == (net["laptop"].id, "laptop", 1, 7)
+    assert (row.peer_id, row.peer_name, row.org_id, row.user_id) == (net["laptop"].id, "laptop", 1, net["owner"].id)
     assert (row.protocol, row.src_ip, row.dst_ip, row.src_port, row.dst_port) == ("tcp", "10.8.0.2", "10.10.10.5", 5555, 22)
 
 
@@ -163,6 +164,7 @@ def test_purge(db, net):
 
 def test_org_delete_removes_flow_logs(client, db):
     db.add(Organization(id=2, name="Otra", slug="otra"))
+    db.flush()  # PostgreSQL checks the FK and nothing orders the organization first
     db.add(FlowLog(org_id=2, protocol="tcp", src_ip="10.8.0.2", dst_ip="1.1.1.1"))
     db.add(FlowLog(org_id=1, protocol="tcp", src_ip="10.8.0.2", dst_ip="1.1.1.1"))
     db.commit()
