@@ -1,0 +1,42 @@
+{
+  "tab": "Flujos",
+  "filters": {
+    "device": "Equipo",
+    "anyDevice": "Todos los equipos",
+    "dst": "Destino",
+    "dstPlaceholder": "10.10.10.5",
+    "port": "Puerto",
+    "protocol": "Protocolo",
+    "anyProtocol": "Todos",
+    "since": "Desde",
+    "until": "Hasta"
+  },
+  "cols": {
+    "start": "Inicio",
+    "device": "Equipo",
+    "protocol": "Protocolo",
+    "destination": "Destino",
+    "duration": "Duración",
+    "sent": "↑ Enviado",
+    "received": "↓ Recibido"
+  },
+  "open": "abierta",
+  "unknownStart": "antes del registro",
+  "minutes": "{{n}} min",
+  "seconds": "{{n}} s",
+  "hours": "{{n}} h",
+  "export": "Exportar CSV",
+  "more": "Ver más",
+  "empty": "Todavía no hay flujos para estos filtros. Los registra el hub solo si un superadmin los activó.",
+  "offSuperadmin": "Los logs de flujo están apagados. Prendelos en Sistema → Servidor.",
+  "meshNote": "El tráfico mesh directo entre equipos no pasa por el hub y no aparece acá.",
+  "settings": {
+    "label": "Logs de flujo",
+    "desc": "Registra cada conexión que abre un equipo de la VPN a través del hub: destino, puerto, duración y bytes. No guarda contenido.",
+    "retention": "Retención (días)",
+    "save": "Guardar",
+    "running": "Recolector funcionando",
+    "stopped": "Recolector detenido",
+    "lastError": "Último error: {{error}}"
+  }
+}
