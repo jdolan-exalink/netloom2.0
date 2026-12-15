@@ -9,14 +9,14 @@
 SQLite: plain ADD COLUMN.
 
 Revision ID: d51e2f3a4b5c
-Revises: b31c2d3e4f5a
+Revises: c41d2e3f4a5b
 Create Date: 2026-12-14
 """
 import sqlalchemy as sa
 from alembic import op
 
 revision = "d51e2f3a4b5c"
-down_revision = "b31c2d3e4f5a"
+down_revision = "c41d2e3f4a5b"
 branch_labels = None
 depends_on = None
 
