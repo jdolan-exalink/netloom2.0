@@ -79,7 +79,7 @@ export function DirectorySync() {
         ) : (
           <p className="text-sm text-on-surface-variant">
             {t("settings.directorySync.last", { when: when(last.at) })}{" "}
-            {t("settings.directorySync.summary", last)}
+            {t("settings.directorySync.summary", { created: last.created, updated: last.updated, disabled: last.disabled, enabled: last.enabled })}
           </p>
         )
       )}
