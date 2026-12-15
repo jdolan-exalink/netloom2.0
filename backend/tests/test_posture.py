@@ -216,6 +216,7 @@ def lab(db, cfg):
     from app.models.network import Network
     from app.models.organization import Organization
     db.add(Organization(id=2, name="Otra", slug="otra"))
+    db.flush()  # no relationship orders it before the network: PostgreSQL checks the FK
     db.add_all([Network(name="Updates", subnet=UPDATES, remediation=True),
                 Network(name="Planta", subnet=PLANTA),
                 Network(name="Otra-updates", subnet=OTRA, remediation=True, org_id=2)])
