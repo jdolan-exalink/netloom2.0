@@ -55,6 +55,9 @@ def get_network_with_peers(db: Session, network_id: int) -> dict:
         "nat_enabled": network.nat_enabled,
             "gateway_ip": network.gateway_ip,
         "peer_id": network.peer_id,
+        "backup_peer_id": network.backup_peer_id,
+        "failover_from_peer_id": network.failover_from_peer_id,
+        "failover_at": network.failover_at,
         "peer_count": len(peers),
         "peers": peer_info,
     }
@@ -89,6 +92,9 @@ def list_networks_with_peers(db: Session, scope=None) -> list[dict]:
             "nat_enabled": network.nat_enabled,
             "gateway_ip": network.gateway_ip,
             "peer_id": network.peer_id,
+            "backup_peer_id": network.backup_peer_id,
+            "failover_from_peer_id": network.failover_from_peer_id,
+            "failover_at": network.failover_at,
             "peer_count": len(peers),
             "peers": peer_info,
             "org_id": network.org_id,
@@ -106,6 +112,16 @@ def _validate_gateway(db, peer_id, gateway_ip, org_id=None):
             peer = None
         if not peer or peer.peer_type not in {"branch_office", "server"}:
             raise HTTPException(422, "El gateway debe ser una sucursal o el servidor VPN")
+
+
+def _validate_backup(db, network: Network, backup_peer_id) -> None:
+    """Route failover: the backup is another site (branch office) of the network's organization."""
+    if backup_peer_id is None:
+        return
+    peer = db.get(Peer, backup_peer_id)
+    if (not peer or peer.peer_type != "branch_office" or peer.org_id != network.org_id
+            or backup_peer_id in {network.peer_id, network.failover_from_peer_id}):
+        raise HTTPException(422, "El sitio de respaldo tiene que ser otro sitio de la organización")
 
 
 def _sync_owned_subnets(db, peer_id):
@@ -147,7 +163,8 @@ def create_network(db: Session, data: NetworkCreate, org_id: int | None = None) 
 
 def update_network(db: Session, network: Network, data: NetworkUpdate) -> Network:
     updates = data.model_dump(exclude_unset=True)
-    updates = {key: value for key, value in updates.items() if value is not None or key in {"peer_id", "gateway_ip", "description"}}
+    updates = {key: value for key, value in updates.items()
+               if value is not None or key in {"peer_id", "gateway_ip", "description", "backup_peer_id"}}
     old_peer_id = network.peer_id
     _validate_gateway(db, updates.get("peer_id", network.peer_id), updates.get("gateway_ip", network.gateway_ip),
                       network.org_id)
@@ -156,8 +173,16 @@ def update_network(db: Session, network: Network, data: NetworkUpdate) -> Networ
                                  Network.org_id == network.org_id).update(
             {"is_default": False}
         )
+    if "peer_id" in updates and updates["peer_id"] != old_peer_id:
+        # A gateway the admin picks is the new primary, also during a failover.
+        network.failover_from_peer_id = network.failover_at = network.primary_up_since = None
     for key, value in updates.items():
         setattr(network, key, value)
+    if "backup_peer_id" in updates:
+        _validate_backup(db, network, network.backup_peer_id)
+    if network.backup_peer_id is not None and network.backup_peer_id == network.peer_id \
+            and network.failover_from_peer_id is None:
+        network.backup_peer_id = None  # the old backup is now the primary
     _sync_owned_subnets(db, old_peer_id)
     _sync_owned_subnets(db, network.peer_id)
     db.commit()
