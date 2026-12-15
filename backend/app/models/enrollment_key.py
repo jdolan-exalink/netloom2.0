@@ -30,6 +30,7 @@ class EnrollmentKey(Base):
     tunnel_mode: Mapped[str] = mapped_column(String, nullable=False, default="split")
     device_type: Mapped[str] = mapped_column(String, nullable=False, default="server")
     # VPN network the machines join (None: the default network, wg0). Same organization, enabled.
+    preapproved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="1")  # skips device approval
     overlay_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("overlays.id", ondelete="SET NULL"),
                                                    nullable=True)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

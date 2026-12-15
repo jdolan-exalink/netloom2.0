@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { MoveOrgButton } from "@/components/org/MoveOrgButton";
-import { Activity, Download, Pencil, Power, RefreshCw, Trash2 } from "lucide-react";
+import { Activity, Download, Pencil, Power, RefreshCw, ShieldCheck, ShieldX, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { peersApi } from "@/api/peers";
@@ -15,6 +15,7 @@ import type { PeerGroup } from "@/types/network";
 import type { Peer } from "@/types/peer";
 import { CONFIG_PILL, PRESENCE_DOT, type RowAction } from "./DeviceTable";
 import { DeviceIcon } from "./DeviceIcon";
+import { awaitsApproval } from "./DeviceFilters";
 
 interface Props {
   peer: Peer;
@@ -168,6 +169,26 @@ export function DeviceDetail({ peer, groups, now, onAction, embedded }: Props) {
           </p>
         </div>
       </div>
+
+      {awaitsApproval(peer) && (
+        <section
+          aria-label={t("devices.approval.badge")}
+          className="flex flex-col gap-3 rounded-m3-lg border border-warning/40 bg-warning/10 p-4"
+        >
+          <p className="text-sm text-on-surface">
+            {peer.approval_status === "pending" ? t("devices.approval.newDevice") : t("devices.approval.newKey")}
+          </p>
+          {peer.pending_public_key && (
+            <p className="font-mono text-xs text-on-surface-variant">
+              {t("devices.approval.key")}: {peer.pending_public_key.slice(0, 12)}…
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <ActionButton icon={ShieldCheck} label={t("devices.approval.approve")} onClick={() => act("approve")} primary />
+            <ActionButton icon={ShieldX} label={t("devices.approval.reject")} onClick={() => act("reject")} danger />
+          </div>
+        </section>
+      )}
 
       {/* ── Tabs ─────────────────────────────────────────────────────────── */}
       <Tabs defaultValue="summary">

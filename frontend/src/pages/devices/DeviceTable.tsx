@@ -9,6 +9,8 @@ import {
   Pencil,
   RefreshCw,
   RotateCcw,
+  ShieldCheck,
+  ShieldX,
   Trash2,
   Users,
 } from "lucide-react";
@@ -21,6 +23,7 @@ import type { PeerGroup } from "@/types/network";
 import type { Peer, PeerStatus } from "@/types/peer";
 import type { SyncItem } from "@/api/sync";
 import { DeviceIcon } from "./DeviceIcon";
+import { awaitsApproval } from "./DeviceFilters";
 import { OverlayBadge } from "@/pages/overlays/OverlaySelect";
 
 export const PRESENCE_DOT: Record<Presence, string> = {
@@ -43,6 +46,8 @@ export type RowAction =
   | "status"
   | "resetPassword"
   | "toggle"
+  | "approve"
+  | "reject"
   | "sync"
   | "syncRouter"
   | "regen"
@@ -107,7 +112,10 @@ function RowMenu({ peer, sync, onAction }: { peer: Peer; sync: SyncItem | undefi
   // Only an admin can reset the local account, and only a device that has one.
   const canResetPassword = !!user?.is_admin && !!peer.owner && peer.peer_type !== "branch_office";
 
+  const waiting = awaitsApproval(peer);
   const items: Array<{ action: RowAction; label: string; icon: typeof Users; danger?: boolean; hidden?: boolean }> = [
+    { action: "approve", label: `${t("devices.approval.approve")} ${name}`, icon: ShieldCheck, hidden: !waiting },
+    { action: "reject", label: `${t("devices.approval.reject")} ${name}`, icon: ShieldX, danger: true, hidden: !waiting },
     { action: "edit", label: `${t("devices.detail.edit")} ${name}`, icon: Pencil },
     { action: "status", label: `${t("devices.actions.status")} ${name}`, icon: Activity },
     {
@@ -352,10 +360,16 @@ export function DeviceTable({ peers, groups, statuses, syncItems, selectedId, on
                               {t("devices.site")}
                             </span>
                           )}
-                          {!p.is_enabled && (
+                          {awaitsApproval(p) ? (
                             <span className="shrink-0 rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-bold text-warning">
-                              {t("devices.suspended")}
+                              {t("devices.approval.badge")}
                             </span>
+                          ) : (
+                            !p.is_enabled && (
+                              <span className="shrink-0 rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-bold text-warning">
+                                {t("devices.suspended")}
+                              </span>
+                            )
                           )}
                         </span>
                         <span className="block truncate text-xs text-muted-fg">

@@ -244,5 +244,9 @@
     "confirmTitle": "Enable the unencrypted API on port {{port}}?",
     "confirmDesc": "This is dangerous: usernames, passwords, tokens and clients' WireGuard private keys travel in plain text, and anyone on the network can read them. Only enable it while migrating 1.x clients, and turn it off afterwards.",
     "enableAnyway": "Enable anyway"
+  },
+  "approval": {
+    "label": "Require device approval",
+    "desc": "A new device, or a sign-in from another computer with a new key, waits until an admin approves it in Devices. Key rotation of an approved device needs no approval."
   }
 }

@@ -50,6 +50,7 @@ class PeerState:
     applied_revision: int | None = None
     downloaded: bool = False  # the device fetched its config at least once
     revision_changed_at: datetime | None = None  # when its current revision was created
+    approval_pending: bool = False  # a new device or a new key waits for an admin
 
 
 @dataclass
@@ -100,6 +101,12 @@ def evaluate(state: SystemState) -> list[DesiredAlert]:
     out: list[DesiredAlert] = []
 
     for p in state.peers:
+        if p.approval_pending and p.peer_type != "server":  # disabled while it waits: check first
+            out.append(DesiredAlert(
+                key=f"device_pending:{p.id}", kind="device_pending", severity="warning",
+                subject=p.name, subject_id=p.id,
+                message=f"«{p.name}» espera aprobación",
+            ))
         if not p.enabled or p.peer_type == "server":
             continue
         # Sites (branch offices) that were connected and stopped handshaking.
@@ -274,6 +281,7 @@ def collect_state(db: Session, now: datetime | None = None) -> SystemState:
             config_revision=p.config_revision or 0, applied_revision=p.applied_config_revision,
             downloaded=p.last_config_downloaded_at is not None,
             revision_changed_at=revision_times.get(p.config_revision),
+            approval_pending=p.revoked_at is None and (p.approval_status == "pending" or bool(p.pending_public_key)),
         ))
 
     data_dir = str(Path(settings.db_path).resolve().parent)

@@ -108,6 +108,8 @@ class PeerResponse(BaseModel):
     dns: str | None
     persistent_keepalive: int
     is_enabled: bool
+    approval_status: str = "approved"
+    pending_public_key: str | None = None
     is_system: bool = False
     group_ids: list[int] = []
     created_at: str
@@ -165,6 +167,8 @@ class PeerResponse(BaseModel):
             dns=peer.dns,
             persistent_keepalive=peer.persistent_keepalive,
             is_enabled=peer.is_enabled,
+            approval_status=getattr(peer, "approval_status", None) or "approved",
+            pending_public_key=getattr(peer, "pending_public_key", None),
             is_system=getattr(peer, 'is_system', False),
             group_ids=group_ids,
             created_at=_utc_iso(peer.created_at),

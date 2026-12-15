@@ -77,11 +77,24 @@ def insecure_secret_reason(secret: str) -> str | None:
     return None
 
 
-def create_access_token(user_id: int, audience: str = DASHBOARD) -> str:
+def create_access_token(user_id: int, audience: str = DASHBOARD, device_key: str | None = None) -> str:
+    """``device_key``: client sessions remember the public key the device presented (``dk``)."""
     now = datetime.now(timezone.utc)
     expire = now + timedelta(minutes=settings.access_token_expire_minutes)
     payload = {"sub": str(user_id), "exp": expire, "iat": now.timestamp(), "aud": audience}
+    if device_key:
+        payload["dk"] = device_key
     return jwt.encode(payload, settings.secret_key, algorithm=ALGORITHM)
+
+
+def decode_token(token: str, audience: str) -> dict | None:
+    """The token's claims if its signature, audience and expiry are valid, else None."""
+    try:
+        payload = jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM], audience=audience)
+        int(payload["sub"])
+        return payload
+    except (JWTError, KeyError, TypeError, ValueError):
+        return None
 
 
 def verify_token(token: str, audience: str) -> int | None:
@@ -149,6 +162,7 @@ def create_refresh_token(
     user_agent: str | None = None,
     ip_address: str | None = None,
     audience: str = DASHBOARD,
+    device_key: str | None = None,
 ) -> str:
     """Create a new refresh token and store it in the database."""
     raw_token = generate_refresh_token()
@@ -162,6 +176,7 @@ def create_refresh_token(
         user_agent=user_agent,
         ip_address=ip_address,
         audience=audience,
+        device_key=device_key,
     )
     db.add(refresh_token)
     db.commit()

@@ -26,5 +26,8 @@ class RefreshToken(Base):
     # Which API the session is for: netloom-dashboard or netloom-client.
     audience: Mapped[str] = mapped_column(String, nullable=False, default="netloom-dashboard",
                                           server_default="netloom-dashboard")
+    # Client sessions: the WireGuard public key the device presented at login/enroll. With device
+    # approval on, only a session bound to the device's approved key gets its routes or rotates it.
+    device_key: Mapped[str | None] = mapped_column(String, nullable=True)
 
     user: Mapped["User"] = relationship("User", back_populates="refresh_tokens")
