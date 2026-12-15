@@ -4,7 +4,7 @@ NetLoom is licensed under AGPL-3.0-only. It depends on third-party components th
 
 | Component | License | Notes |
 |---|---|---|
-| React, React Router, TanStack Query, axios, zod, react-hook-form, Radix UI, i18next, react-i18next, recharts, @xyflow/react, @dagrejs/dagre, clsx, tailwind-merge, class-variance-authority | MIT | |
+| React, React Router, TanStack Query, axios, zod, react-hook-form, Radix UI, i18next, react-i18next, recharts, @xyflow/react, @dagrejs/dagre, clsx, tailwind-merge, class-variance-authority, qrcode (node-qrcode) | MIT | |
 | lucide-react | ISC | |
 | Manrope, IBM Plex Mono (via @fontsource) | SIL Open Font License 1.1 | Fonts shipped with the web UI |
 | FastAPI, SQLAlchemy, Alembic, pydantic, pydantic-settings, python-jose, argon2-cffi, pypng | MIT | |
