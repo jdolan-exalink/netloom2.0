@@ -676,6 +676,7 @@ def get_full_config(
     from app.services.overlay_service import server_view
     server_cfg = server_view(db, peer, server_cfg)
 
+    from app.services.dns_service import routes_for
     from app.services import posture_service
     # The real settings, not the overlay view built above.
     posture = {"status": peer.posture_status,
@@ -686,6 +687,7 @@ def get_full_config(
         approval_status=approval_status,
         posture=posture,
         revision=revision,
+        dns_routes=routes_for(db, peer),
         server=WireGuardServerConfig(
             public_key=server_cfg.public_key,
             endpoint=server_cfg.endpoint,

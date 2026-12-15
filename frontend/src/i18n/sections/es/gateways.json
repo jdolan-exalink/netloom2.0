@@ -47,5 +47,19 @@
     "deleteBody": "Los equipos dejan de poder resolver ese nombre.",
     "deleteAction": "Eliminar"
   },
-  "intro": "Por dónde entran las redes de cada sitio, por dónde salen a internet los equipos y qué nombres resuelve la VPN."
+  "intro": "Por dónde entran las redes de cada sitio, por dónde salen a internet los equipos y qué nombres resuelve la VPN.",
+  "forwards": {
+    "title": "Reenvíos por dominio",
+    "desc": "Split DNS: los nombres de un dominio (y sus subdominios) se resuelven con otros servidores DNS, por ejemplo el de la empresa. Sin grupos aplica a toda la organización; si los servidores no contestan, el nombre no se resuelve (no sale a internet).",
+    "dnsOff": "Prendé el DNS interno: los equipos usan el hub como DNS y los reenvíos se aplican ahí.",
+    "domain": "Dominio a reenviar",
+    "servers": "Servidores DNS",
+    "who": "Para",
+    "everyone": "Todos",
+    "groups": "Solo para estos grupos (ninguno: todos)",
+    "add": "Agregar reenvío",
+    "addError": "No se pudo agregar el reenvío",
+    "enabledAria": "Reenvío de {{domain}} activo",
+    "delete": "Borrar el reenvío de {{domain}}"
+  }
 }

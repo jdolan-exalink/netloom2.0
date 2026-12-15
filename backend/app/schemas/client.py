@@ -62,6 +62,9 @@ class FullConfigResponse(BaseModel):
     interface: WireGuardInterfaceConfig
     peer: WireGuardPeerConfig
     metadata: dict = {}
+    # Split DNS: domains this device resolves with other servers ([{domain, servers}]). The hub's
+    # DNS already applies them; an app may also set them natively (NRPT, resolved).
+    dns_routes: list[dict] = []
     approval_status: str = "approved"
     # Device posture: {"status": ok|failing|unknown|None, "quarantined": bool, "failures": [...]}
     posture: dict | None = None

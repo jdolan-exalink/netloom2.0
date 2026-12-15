@@ -47,9 +47,94 @@ def dns_for(peer: Peer, cfg: ServerConfig | None) -> str | None:
 
 
 @dataclass(frozen=True)
+class Forward:
+    """Split DNS rule as the listener sees it: who (tunnel IPs; None = everyone) asks where."""
+    domain: str
+    servers: tuple[str, ...]
+    peer_ips: frozenset[str] | None = None
+
+
+@dataclass(frozen=True)
 class Zone:
     domain: str
     names: dict[str, list[str]]  # fqdn (no trailing dot) → addresses
+    forwards: tuple[Forward, ...] = ()
+
+
+def forward_for(zone: Zone, name: str, src_ip: str) -> list[str] | None:
+    """The servers of the longest rule that matches `name` and applies to `src_ip`; None = none."""
+    best: Forward | None = None
+    for f in zone.forwards:
+        if (name == f.domain or name.endswith("." + f.domain)) and (f.peer_ips is None or src_ip in f.peer_ips):
+            if best is None or len(f.domain) > len(best.domain):
+                best = f
+    return list(best.servers) if best else None
+
+
+def hub_addresses(db: Session) -> set[str]:
+    """Every address the hub's DNS listens on (wg0 and the extra overlays)."""
+    from app.models.overlay import Overlay
+
+    cfg = db.query(ServerConfig).first()
+    out = {hub_ip(cfg)} if cfg else set()
+    out.update(str(ipaddress.ip_interface(o.address).ip) for o in db.query(Overlay).all())
+    return out
+
+
+def forward_server_problem(db: Session, server: str) -> str | None:
+    """Why `server` cannot be a split DNS server: the hub itself (loop) or not routable."""
+    ip = ipaddress.ip_address(server)
+    if ip.is_loopback or ip.is_unspecified or ip.is_multicast or ip.is_link_local:
+        return f"«{server}» no es una dirección a la que el hub pueda reenviar"
+    if server in hub_addresses(db):
+        return f"«{server}» es el propio DNS del hub"
+    return None
+
+
+def routes_for(db: Session, peer: Peer) -> list[dict]:
+    """The split DNS rules that apply to this device (its organization, enabled, and one of its
+    groups or no groups), for GET /api/v1/client/config."""
+    import json
+
+    from app.models.dns_forward import DnsForward
+    from app.services.membership import effective_groups
+
+    from app.models.organization import DEFAULT_ORG_ID
+
+    if peer.overlay_id is None and peer.org_id != DEFAULT_ORG_ID:
+        return []  # its listener (wg0) applies the Default organization's rules only
+    rules = db.query(DnsForward).filter(DnsForward.org_id == peer.org_id, DnsForward.enabled == True)  # noqa: E712
+    rules = rules.order_by(DnsForward.domain).all()
+    mine = effective_groups(db).get(peer.id, set()) if rules else set()
+    return [{"domain": r.domain, "servers": [s for s in r.servers.split(",") if s]} for r in rules
+            if not json.loads(r.group_ids or "[]") or mine & set(json.loads(r.group_ids))]
+
+
+def build_forwards(db: Session, org_id: int, overlay_id: int | None = None) -> tuple[Forward, ...]:
+    """The organization's active rules, with the tunnel IPs of their groups' devices on this
+    listener (wg0: overlay_id None; an extra overlay: its own devices)."""
+    import json
+
+    from app.models.dns_forward import DnsForward
+    from app.services.membership import effective_groups
+
+    rules = db.query(DnsForward).filter(DnsForward.org_id == org_id, DnsForward.enabled == True)  # noqa: E712
+    rules = rules.order_by(DnsForward.domain).all()
+    if not rules:
+        return ()
+    groups = effective_groups(db) if any(json.loads(r.group_ids or "[]") for r in rules) else {}
+    peers = db.query(Peer.id, Peer.assigned_ip).filter(
+        Peer.org_id == org_id, Peer.revoked_at.is_(None), Peer.is_enabled == True,  # noqa: E712
+        Peer.overlay_id.is_(None) if overlay_id is None else Peer.overlay_id == overlay_id).all()
+    out = []
+    for r in rules:
+        wanted = set(json.loads(r.group_ids or "[]"))
+        # No groups = the organization's devices on this listener; never "anyone who asks": wg0 is
+        # shared with other organizations' devices (docs/MULTITENANT.md).
+        ips = frozenset(str(ipaddress.ip_interface(ip).ip) for pid, ip in peers
+                        if not wanted or groups.get(pid, set()) & wanted)
+        out.append(Forward(r.domain, tuple(s for s in r.servers.split(",") if s), ips))
+    return tuple(out)
 
 
 def build_zone(db: Session, org_id: int | None = None) -> Zone:
@@ -72,7 +157,7 @@ def build_zone(db: Session, org_id: int | None = None) -> Zone:
         names.setdefault(fqdn, [str(ipaddress.ip_interface(p.assigned_ip).ip)])  # first one wins on a clash
     for r in db.query(DnsRecord).filter(DnsRecord.org_id == org_id).order_by(DnsRecord.id).all():
         names.setdefault(f"{r.name}.{domain}", []).append(r.address)  # custom names may add addresses
-    return Zone(domain, names)
+    return Zone(domain, names, build_forwards(db, org_id))
 
 
 def build_overlay_zone(db: Session, overlay_id: int) -> Zone:
@@ -97,7 +182,7 @@ def build_overlay_zone(db: Session, overlay_id: int) -> Zone:
         names.setdefault(fqdn, [str(ipaddress.ip_interface(p.assigned_ip).ip)])
     for r in db.query(DnsRecord).filter(DnsRecord.org_id == overlay.org_id).order_by(DnsRecord.id).all():
         names.setdefault(f"{r.name}.{domain}", []).append(r.address)
-    return Zone(domain, names)
+    return Zone(domain, names, build_forwards(db, overlay.org_id, overlay.id))
 
 
 def org_zones(db: Session, org_id: int) -> list[Zone]:

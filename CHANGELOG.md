@@ -11,6 +11,14 @@ Newest first.
 - `/api/v1/client/config` metadata also carries `vpn_domain` (same value as `dns_domain`).
 
 ### Added
+- **Split DNS** (Gateways → Internal DNS → Per-domain forwarding): the hub's internal DNS sends
+  questions for a domain and its subdomains (`corp.local`) to other servers (1–3 IPs), for the
+  devices of some groups (own or owner's groups) or the whole organization; the longest domain
+  wins, and if those servers fail the answer is SERVFAIL (the rule's names are not sent to the
+  public resolvers). Per organization and VPN network: the Default organization on wg0, each
+  organization on its own VPN network; organization admins can only point at their own networks. `GET /api/v1/client/config` carries `dns_routes`
+  for apps that want native split DNS ([docs/CLIENT_API.md](docs/CLIENT_API.md#split-dns)).
+  Migration `6b7c8d9e0f12`.
 - **Route failover between sites**: a network (Networks → its detail → Gateway) can have a
   **backup site**. When the primary site has no WireGuard handshake for 3 minutes and the backup
   does, the hub moves the network to the backup (hub AllowedIPs, routes, firewall and the apps'
