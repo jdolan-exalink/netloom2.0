@@ -78,6 +78,11 @@ async def watch_alerts():
     def tick():
         with SessionLocal() as db:
             try:
+                from app.services import failover_service
+                failover_service.run_once(db)  # route failover first: the alert then shows it
+            except Exception:
+                logging.getLogger(__name__).exception("Route failover failed")
+            try:
                 alert_service.run_once(db)
             except Exception:
                 logging.getLogger(__name__).exception("Alert evaluation failed")

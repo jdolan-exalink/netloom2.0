@@ -67,6 +67,7 @@ class SystemState:
     disk_free_ratio: float | None = None
     last_backup_at: datetime | None = None
     installed_at: datetime | None = None
+    failovers: list = field(default_factory=list)  # failover_service.Failover: networks on their backup site
     track_backups: bool = True  # False on PostgreSQL: backups are pg_dump, outside NetLoom's view
     # Automatic daily backups (None when disabled/unsupported): the newest attempt's error, and
     # seconds since the last success (or since the scheduler was enabled, if none yet).
@@ -98,6 +99,13 @@ def evaluate(state: SystemState) -> list[DesiredAlert]:
     """Pure: the alerts that should be open for this snapshot."""
     now = state.now
     out: list[DesiredAlert] = []
+
+    for f in state.failovers:
+        out.append(DesiredAlert(
+            key=f"route_failover:{f.network_id}", kind="route_failover", severity="warning",
+            subject=f.network, subject_id=f.network_id,
+            message=f"La red «{f.network}» usa el sitio de respaldo «{f.active}» porque «{f.primary}» no tiene conexión",
+        ))
 
     for p in state.peers:
         if not p.enabled or p.peer_type == "server":
@@ -295,9 +303,11 @@ def collect_state(db: Session, now: datetime | None = None) -> SystemState:
         overlays_up[ov.interface_name] = watched_state(ov.interface_name, config_path(ov.interface_name))
         overlay_names[ov.interface_name] = ov.name
 
+    from app.services import failover_service
     return SystemState(
         now=now,
         peers=peers,
+        failovers=failover_service.active(db),
         wg_up=wg_up,
         overlays_up=overlays_up,
         overlay_names=overlay_names,
