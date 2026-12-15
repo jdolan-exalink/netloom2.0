@@ -1,6 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MoveOrgButton } from "@/components/org/MoveOrgButton";
-import { Activity, Download, Pencil, Power, RefreshCw, Trash2 } from "lucide-react";
+import { Activity, Download, Pencil, Power, RefreshCw, ShieldCheck, ShieldX, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { peersApi } from "@/api/peers";
@@ -15,6 +15,8 @@ import type { PeerGroup } from "@/types/network";
 import type { Peer } from "@/types/peer";
 import { CONFIG_PILL, PRESENCE_DOT, type RowAction } from "./DeviceTable";
 import { DeviceIcon } from "./DeviceIcon";
+import { awaitsApproval } from "./DeviceFilters";
+import { Switch } from "@/components/ui/switch";
 
 interface Props {
   peer: Peer;
@@ -168,6 +170,30 @@ export function DeviceDetail({ peer, groups, now, onAction, embedded }: Props) {
           </p>
         </div>
       </div>
+
+      {awaitsApproval(peer) && (
+        <section
+          aria-label={t("devices.approval.badge")}
+          className="flex flex-col gap-3 rounded-m3-lg border border-warning/40 bg-warning/10 p-4"
+        >
+          <p className="text-sm text-on-surface">
+            {peer.approval_status === "pending" ? t("devices.approval.newDevice") : t("devices.approval.newKey")}
+          </p>
+          {peer.pending_public_key && (
+            <p className="font-mono text-xs text-on-surface-variant">
+              {t("devices.approval.key")}: {peer.pending_public_key.slice(0, 12)}…
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <ActionButton icon={ShieldCheck} label={t("devices.approval.approve")} onClick={() => act("approve")} primary />
+            <ActionButton icon={ShieldX} label={t("devices.approval.reject")} onClick={() => act("reject")} danger />
+          </div>
+        </section>
+      )}
+
+      {peer.peer_type === "roadwarrior" && (peer.posture_status || peer.posture_exempt || peer.posture_quarantined) && (
+        <PostureBox peer={peer} />
+      )}
 
       {/* ── Tabs ─────────────────────────────────────────────────────────── */}
       <Tabs defaultValue="summary">
@@ -389,6 +415,48 @@ export function DeviceDetail({ peer, groups, now, onAction, embedded }: Props) {
           </Section>
         </TabsContent>
       </Tabs>
+    </section>
+  );
+}
+
+
+/** Device posture: what the device reported, what fails, and the exemption switch. */
+function PostureBox({ peer }: { peer: Peer }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const exempt = useMutation({
+    mutationFn: (value: boolean) => peersApi.setPostureExempt(peer.id, value),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["peers"] }),
+  });
+  const failures = peer.posture_failures ?? [];
+  const status = peer.posture_exempt ? null : peer.posture_status;
+  const tone = peer.posture_quarantined || status === "failing" ? "border-danger/40 bg-danger/10" : "border-outline-variant bg-surface-1";
+  return (
+    <section aria-label={t("devices.posture.title")} className={cn("flex flex-col gap-2 rounded-m3-lg border p-4", tone)}>
+      <p className="text-sm font-semibold text-on-surface">
+        {t("devices.posture.title")}
+        {status && (
+          <span className="ml-2 font-normal text-on-surface-variant">
+            · {peer.posture_quarantined ? t("devices.posture.quarantined") : t(`devices.posture.${status}`)}
+          </span>
+        )}
+      </p>
+      {peer.posture_quarantined && <p className="text-sm text-on-surface">{t("devices.posture.quarantineDesc")}</p>}
+      {!peer.posture_exempt && failures.length > 0 && (
+        <ul className="list-disc pl-5 text-sm text-on-surface">
+          {failures.map((f) => <li key={f.check}>{f.message}</li>)}
+        </ul>
+      )}
+      <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-on-surface">
+        <Switch
+          checked={!!peer.posture_exempt}
+          disabled={exempt.isPending}
+          onCheckedChange={(v) => exempt.mutate(v)}
+          aria-label={t("devices.posture.exempt")}
+        />
+        {t("devices.posture.exempt")}
+      </label>
+      <p className="text-xs text-on-surface-variant">{t("devices.posture.selfReport")}</p>
     </section>
   );
 }

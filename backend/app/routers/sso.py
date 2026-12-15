@@ -22,6 +22,7 @@ class SsoSettings(BaseModel):
     oidc_button_label: str | None
     mfa_required: bool
     redirect_uri: str
+    oidc_client_autoprovision: bool = True
 
 
 class SsoUpdate(BaseModel):
@@ -31,6 +32,7 @@ class SsoUpdate(BaseModel):
     oidc_client_secret: str | None = None  # "" clears it; omitted keeps it
     oidc_button_label: str | None = None
     mfa_required: bool | None = None
+    oidc_client_autoprovision: bool | None = None
 
     @field_validator("oidc_issuer")
     @classmethod
@@ -55,6 +57,7 @@ def _out(cfg: ServerConfig, request: Request) -> SsoSettings:
         oidc_enabled=cfg.oidc_enabled, oidc_issuer=cfg.oidc_issuer, oidc_client_id=cfg.oidc_client_id,
         has_client_secret=bool(cfg.oidc_client_secret), oidc_button_label=cfg.oidc_button_label,
         mfa_required=cfg.mfa_required, redirect_uri=str(request.url_for("oidc_callback")),
+        oidc_client_autoprovision=cfg.oidc_client_autoprovision,
     )
 
 
@@ -74,6 +77,10 @@ def put_sso(body: SsoUpdate, request: Request, db: Session = Depends(get_db), ad
         cfg.oidc_client_secret = secret_box.encrypt(secret, secret_box.OIDC) if secret else None
     for k, v in data.items():
         setattr(cfg, k, v)
+    # The app's SSO goes through the panel's callback (the one registered at the provider). Saved
+    # with the provider fields only: flipping MFA from another address must not move it.
+    if body.model_fields_set & {"oidc_enabled", "oidc_issuer", "oidc_client_id", "oidc_client_secret", "oidc_button_label"}:
+        cfg.oidc_redirect_uri = str(request.url_for("oidc_callback"))
     if cfg.oidc_enabled and not (cfg.oidc_issuer and cfg.oidc_client_id):
         raise HTTPException(422, "Para activar SSO hacen falta el issuer y el client ID")
     db.commit()

@@ -30,6 +30,15 @@ class ServerConfig(Base):
     api_https_port: Mapped[int] = mapped_column(Integer, nullable=False, default=7772)
     api_http_enabled: Mapped[bool] = mapped_column(nullable=False, default=False)  # legacy 7771, insecure
     mesh_enabled: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")  # P2P between devices
+    # New devices and new keys at login wait for an admin (docs/CLIENT_API.md, approval_status).
+    device_approval_required: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
+    # Device posture (docs/CLIENT_API.md, "Device posture"): "warn" marks and alerts, "enforce"
+    # quarantines people's devices that fail (only remediation networks).
+    posture_mode: Mapped[str] = mapped_column(String, nullable=False, default="warn", server_default="warn")
+    posture_disk_encryption: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
+    posture_antivirus: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
+    posture_firewall: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
+    posture_min_os: Mapped[str | None] = mapped_column(String, nullable=True)  # JSON {"windows": "10.0.19045"}
     vpn_domain: Mapped[str | None] = mapped_column(String, nullable=True)
     # Internal DNS on the hub's tunnel address: <device>.<vpn_domain> plus dns_records; the rest is forwarded.
     dns_enabled: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
@@ -42,6 +51,12 @@ class ServerConfig(Base):
     oidc_client_id: Mapped[str | None] = mapped_column(String, nullable=True)
     oidc_client_secret: Mapped[str | None] = mapped_column(String, nullable=True)  # encrypted
     oidc_button_label: Mapped[str | None] = mapped_column(String, nullable=True)
+    # The panel's callback URL registered at the provider, saved with the SSO settings: the client
+    # API (7772) does not know the panel's address and the app's SSO goes through it.
+    oidc_redirect_uri: Mapped[str | None] = mapped_column(String, nullable=True)
+    # People unknown to NetLoom whose email domain an organization owns become VPN users at their
+    # first SSO sign-in from the app.
+    oidc_client_autoprovision: Mapped[bool] = mapped_column(nullable=False, default=True, server_default="1")
     mfa_required: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
     # Active Directory Configuration
     ad_enabled: Mapped[bool] = mapped_column(nullable=False, default=False)

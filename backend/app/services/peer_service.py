@@ -483,7 +483,13 @@ def revoke_peer(db: Session, peer: Peer) -> None:
     wg_service.apply_config(db)
 
 
+class PendingApproval(ValueError):
+    """A new device waiting for approval: Approve, not the on/off switch, lets it in."""
+
+
 def toggle_peer(db: Session, peer: Peer) -> Peer:
+    if getattr(peer, "approval_status", "approved") == "pending":
+        raise PendingApproval("Aprobá el equipo antes de encenderlo")
     peer.is_enabled = not peer.is_enabled
     peer.disabled_with_owner = False
     if peer.is_enabled:
@@ -522,6 +528,8 @@ def adopt_client_key(db: Session, peer: Peer, public_key: str) -> Peer:
     peer.private_key = ""
     peer.key_source = "client"
     peer.key_rotated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    # A key request made against the previous key no longer applies (device approval).
+    peer.pending_public_key = None
     db.commit()
     db.refresh(peer)
     wg_service.apply_config(db)

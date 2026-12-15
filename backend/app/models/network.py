@@ -16,6 +16,8 @@ class Network(Base):
     description: Mapped[str | None] = mapped_column(String, nullable=True)
     network_type: Mapped[str] = mapped_column(String, nullable=False, default="lan")  # 'lan' or 'vpn'
     is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Reachable by devices in posture quarantine (update or antivirus servers to fix themselves).
+    remediation: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
     nat_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     gateway_ip: Mapped[str | None] = mapped_column(String, nullable=True)
     # The ACTIVE gateway site: the primary, or the backup while failed over (route failover).

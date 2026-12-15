@@ -23,12 +23,23 @@ class Peer(Base):
     name: Mapped[str] = mapped_column(String, nullable=False)
     peer_type: Mapped[str] = mapped_column(String, nullable=False)  # 'roadwarrior', 'managed', or 'branch_office'
     device_type: Mapped[str | None] = mapped_column(String, nullable=True)  # laptop, ios, android, router, server
-    user_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    user_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True,
+                                                active_history=True)  # old owner: client_events
     device_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("devices.id", ondelete="SET NULL"), nullable=True)
     private_key: Mapped[str] = mapped_column(String, nullable=False)  # "" when the device keeps it (key_source="client")
     # "server": NetLoom generated the pair; "client": the device generated it and only sent its public key.
     key_source: Mapped[str] = mapped_column(String, nullable=False, default="server", server_default="server")
     key_rotated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Device approval (server_config.device_approval_required): "approved" | "pending". A new
+    # device waiting for approval is also disabled; a new key waits in pending_public_key.
+    approval_status: Mapped[str] = mapped_column(String, nullable=False, default="approved", server_default="approved")
+    # Device posture: the device's last self-report and what the hub made of it (posture_service).
+    posture_report: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON
+    posture_reported_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    posture_status: Mapped[str | None] = mapped_column(String, nullable=True)  # ok | failing | unknown
+    posture_failures: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON list
+    posture_exempt: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
+    pending_public_key: Mapped[str | None] = mapped_column(String, nullable=True)
     public_key: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     preshared_key: Mapped[str | None] = mapped_column(String, nullable=True)
     assigned_ip: Mapped[str] = mapped_column(String, unique=True, nullable=False)  # e.g., 100.169.0.2/32

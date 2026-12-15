@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, Plus, Server, User } from "lucide-react";
+import { Building2, Plus, QrCode, Server, User } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -14,6 +14,7 @@ import type { Peer } from "@/types/peer";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DeviceDetail } from "./DeviceDetail";
 import { EnrollDialog } from "./EnrollDialog";
+import { QrEnrollDialog } from "./QrEnrollDialog";
 import { DeviceFilters, filterDevices, listableDevices, type DeviceFilter } from "./DeviceFilters";
 import { DeviceStats } from "./DeviceStats";
 import { DeviceTable, type RowAction } from "./DeviceTable";
@@ -24,7 +25,7 @@ import { ResetPasswordDialog } from "./ResetPasswordDialog";
 import { StatusDialog } from "./StatusDialog";
 
 type DeviceDialog = "config" | "edit" | "status" | "resetPassword" | "sync" | null;
-type ConfirmKind = "delete" | "regen" | "disable";
+type ConfirmKind = "delete" | "regen" | "disable" | "reject";
 const PAGE_SIZE = 50;
 
 /** A clock for "hace 3 min" labels. Stops while the tab is hidden and catches up when it shows again. */
@@ -70,6 +71,7 @@ export function DevicesPage() {
   const [confirm, setConfirm] = useState<{ peer: Peer; kind: ConfirmKind } | null>(null);
   const [wizard, setWizard] = useState<"roadwarrior" | "branch_office" | null>(null);
   const [enrollOpen, setEnrollOpen] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
 
   const peersQuery = useQuery({
@@ -101,6 +103,20 @@ export function DevicesPage() {
   };
 
   const toggle = useMutation({ mutationFn: (id: number) => peersApi.toggle(id), onSuccess: refresh });
+  const approve = useMutation({
+    mutationFn: (id: number) => peersApi.approve(id),
+    onSuccess: refresh,
+    onError: (err: unknown) => setActionError(errorText(err)),
+  });
+  const reject = useMutation({
+    mutationFn: (id: number) => peersApi.reject(id),
+    onSuccess: (res, id) => {
+      setConfirm(null);
+      refresh();
+      if ("deleted" in res.data && selectedId === id) setSelectedId(null); // a rejected new device is gone
+    },
+    onError: (err: unknown) => setActionError(errorText(err)),
+  });
   const regen = useMutation({
     mutationFn: (id: number) => peersApi.regenerateKeys(id),
     onSuccess: () => {
@@ -196,6 +212,12 @@ export function DevicesPage() {
         if (peer.is_enabled) setConfirm({ peer, kind: "disable" });
         else toggle.mutate(peer.id);
         return;
+      case "approve":
+        approve.mutate(peer.id);
+        return;
+      case "reject":
+        setConfirm({ peer, kind: "reject" });
+        return;
       case "regen":
         setConfirm({ peer, kind: "regen" });
         return;
@@ -280,6 +302,22 @@ export function DevicesPage() {
                   <span className="min-w-0">
                     <span className="block text-sm font-bold text-on-surface">{t("devices.addMachine")}</span>
                     <span className="block text-xs text-on-surface-variant">{t("devices.addMachineHint")}</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddOpen(false);
+                    setQrOpen(true);
+                  }}
+                  className="flex min-h-14 w-full items-start gap-3 rounded-m3-md px-3 py-2.5 text-left hover:bg-surface-2"
+                >
+                  <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-m3-sm bg-primary/15 text-primary">
+                    <QrCode className="size-4" aria-hidden />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-bold text-on-surface">{t("devices.addQr")}</span>
+                    <span className="block text-xs text-on-surface-variant">{t("devices.addQrHint")}</span>
                   </span>
                 </button>
               </div>
@@ -439,12 +477,13 @@ export function DevicesPage() {
       )}
 
       <EnrollDialog open={enrollOpen} onClose={() => setEnrollOpen(false)} />
+      <QrEnrollDialog open={qrOpen} onClose={() => setQrOpen(false)} />
 
       {confirm && (
         <ConfirmDialog
           open
           danger={confirm.kind !== "regen"}
-          busy={{ delete: revoke.isPending, regen: regen.isPending, disable: toggle.isPending }[confirm.kind]}
+          busy={{ delete: revoke.isPending, regen: regen.isPending, disable: toggle.isPending, reject: reject.isPending }[confirm.kind]}
           title={t(`devices.confirm.${confirm.kind}Title`, { name: confirm.peer.name })}
           body={t(`devices.confirm.${confirm.kind}Body`)}
           action={t(`devices.confirm.${confirm.kind}Action`)}
@@ -452,6 +491,7 @@ export function DevicesPage() {
             const id = confirm.peer.id;
             if (confirm.kind === "delete") revoke.mutate(id);
             else if (confirm.kind === "regen") regen.mutate(id);
+            else if (confirm.kind === "reject") reject.mutate(id);
             else toggle.mutate(id, { onSettled: () => setConfirm(null) });
           }}
           onCancel={() => setConfirm(null)}

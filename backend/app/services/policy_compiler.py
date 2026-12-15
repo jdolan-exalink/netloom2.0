@@ -137,6 +137,10 @@ def compile_access(db: Session, peer_id: int, force_policies: bool = False) -> A
     config = db.query(ServerConfig).first()
     peer = db.query(Peer).filter(Peer.id == peer_id).first()
     peer_org = peer.org_id if peer is not None else None
+    from app.services import posture_service
+    if peer is not None and posture_service.quarantined(config, peer):
+        # Device posture quarantine: only the remediation networks, firewall on or off.
+        return AccessRules(full=posture_service.quarantine_cidrs(db, peer, config))
     if config is not None and not config.firewall_enabled and not force_policies:
         # Multitenancy: only the networks of the device's own organization are listed.
         all_networks = db.query(Network).filter(Network.org_id == peer_org).all() if peer is not None else []
@@ -492,9 +496,14 @@ def compile_client_allowed_ips(db: Session, peer_id: int, force_split: bool = Fa
     peer = db.query(Peer).filter(Peer.id == peer_id).first()
     if not peer:
         return []
-    
+    from app.services import posture_service
+    # Device posture quarantine: routes only to the remediation networks, never the default
+    # route, so the device keeps its own internet to update itself.
+    posture_cfg = db.query(ServerConfig).first()
+    quarantine = posture_service.quarantined(posture_cfg, peer)
+
     # Full tunnel: allow everything
-    if peer.tunnel_mode == "full" and not force_split:
+    if peer.tunnel_mode == "full" and not force_split and not quarantine:
         return ["0.0.0.0/0", "::/0"]
     
     # A site's own LANs, also the ones it backs up (route failover): both sites of a pair sit on
@@ -515,7 +524,10 @@ def compile_client_allowed_ips(db: Session, peer_id: int, force_split: bool = Fa
             {n.peer_id for n in networks if n.peer_id is not None})).all()}
         networks = [n for n in networks if n.peer_id is None
                     or can_reach(peer.overlay_id, owners.get(n.peer_id), overlays)]
-    allowed_cidrs = sorted({n.subnet for n in networks} - owned)
+    subnets = {n.subnet for n in networks}
+    if quarantine:
+        subnets = (subnets & posture_service.remediation_cidrs(db, peer.org_id)) | posture_service.dns_cidrs(peer, posture_cfg)
+    allowed_cidrs = sorted(subnets - owned)
     
     # Always include VPN subnet
     from app.config import settings

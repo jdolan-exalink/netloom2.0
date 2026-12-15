@@ -141,7 +141,9 @@
       "connected": "Connected",
       "disconnected": "Disconnected",
       "pending": "Not applied",
-      "sites": "Sites"
+      "sites": "Sites",
+      "approval": "To approve",
+      "posture": "Non-compliant"
     },
     "col": {
       "device": "Device",
@@ -405,10 +407,15 @@
       "cancel": "Cancel",
       "disableTitle": "Disable {{name}}?",
       "disableBody": "The tunnel drops right away and the device loses VPN access until you enable it again. Nothing is deleted.",
-      "disableAction": "Disable"
+      "disableAction": "Disable",
+      "rejectTitle": "Reject {{name}}'s request?",
+      "rejectBody": "A new key is discarded and the previous one stays. A new device is revoked.",
+      "rejectAction": "Reject request"
     },
     "addMachine": "Server or unattended device",
     "addMachineHint": "Creates an enrollment key and the command to install the Linux agent.",
+    "addQr": "Phone with the NetLoom app (QR)",
+    "addQrHint": "Shows a single-use QR to add this server from the mobile app.",
     "enroll": {
       "title": "Enroll with a key",
       "intro": "For servers and devices that don't belong to a person: the device joins on its own with the key and gets the access of the groups you pick.",
@@ -467,7 +474,9 @@
       "revoke": "Revoke",
       "revokeTitle": "Revoke key “{{name}}”?",
       "revokeBody": "No new device will be able to enroll with it. Devices that already joined stay connected.",
-      "overlayTag": "network {{name}}"
+      "overlayTag": "network {{name}}",
+      "preapproved": "Preapproved",
+      "preapprovedHint": "Devices joining with this key don't wait for approval even when it is required."
     },
     "connection": {
       "title": "Connection",
@@ -504,6 +513,25 @@
       "range": "{{from}}–{{to}} of {{total}}",
       "prev": "Previous",
       "next": "Next"
+    },
+    "approval": {
+      "badge": "Awaiting approval",
+      "approve": "Approve",
+      "reject": "Reject",
+      "newDevice": "New device: it has no VPN access until you approve it.",
+      "newKey": "It asked to sign in from another computer with a new key. The previous key keeps working meanwhile.",
+      "key": "New key"
+    },
+    "posture": {
+      "title": "Device security",
+      "failing": "Non-compliant",
+      "quarantined": "Quarantined",
+      "unknown": "No security data",
+      "ok": "Meets the requirements",
+      "quarantineDesc": "Quarantined: it only reaches the remediation networks until it complies.",
+      "exempt": "Exempt from the security requirements",
+      "selfReport": "The device reports on itself: this guards against carelessness, not against a modified client.",
+      "reported": "Last report"
     }
   },
   "map": {

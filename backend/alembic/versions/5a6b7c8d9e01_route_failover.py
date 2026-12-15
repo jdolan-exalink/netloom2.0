@@ -5,15 +5,15 @@
 * networks.failover_at, networks.primary_up_since: when it failed over; since when the primary
   is back (failback after 5 stable minutes).
 
-Revision ID: c41d2e3f4a5b
-Revises: b31c2d3e4f5a
+Revision ID: 5a6b7c8d9e01
+Revises: f71a2b3c4d5e
 Create Date: 2026-12-15
 """
 import sqlalchemy as sa
 from alembic import op
 
-revision = "c41d2e3f4a5b"
-down_revision = "b31c2d3e4f5a"
+revision = "5a6b7c8d9e01"
+down_revision = "f71a2b3c4d5e"
 branch_labels = None
 depends_on = None
 

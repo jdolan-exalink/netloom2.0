@@ -6,6 +6,8 @@ export interface Network {
   network_type: "lan" | "vpn";
   is_default: boolean;
   nat_enabled: boolean;
+  /** Reachable by devices in posture quarantine. */
+  remediation?: boolean;
   /** The ACTIVE gateway site: the backup while failed over. */
   peer_id: number | null;
   gateway_ip: string | null;

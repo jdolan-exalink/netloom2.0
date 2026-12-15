@@ -145,3 +145,16 @@ describe("Enrollment key VPN network", () => {
     expect(enrollmentApi.create).toHaveBeenCalledWith(expect.objectContaining({ name: "db", overlay_id: null }));
   });
 });
+
+describe("Enrollment key approval", () => {
+  it("preapproves by default and can require approval", async () => {
+    enrollmentApi.create.mockResolvedValue({ data: { key: "nlek_z", name: "srv" } });
+    wrap(<EnrollDialog open onClose={() => {}} />);
+    const box = await screen.findByRole("checkbox", { name: /Preaprobado/ });
+    expect(box).toBeChecked();
+    await userEvent.click(box);
+    await userEvent.type(screen.getByLabelText("Nombre de la clave"), "srv");
+    await userEvent.click(screen.getByRole("button", { name: "Generar clave" }));
+    expect(enrollmentApi.create).toHaveBeenCalledWith(expect.objectContaining({ name: "srv", preapproved: false }));
+  });
+});

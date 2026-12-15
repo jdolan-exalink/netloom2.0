@@ -87,6 +87,24 @@ def _utc_iso(dt):
     return dt.isoformat()
 
 
+def _posture_fields(peer, db) -> dict:
+    from app.services import posture_service
+
+    cfg = None
+    if db is not None:
+        from app.models.server_config import ServerConfig
+        cfg = db.query(ServerConfig).first()
+    reported = getattr(peer, "posture_reported_at", None)
+    return {
+        "posture_status": getattr(peer, "posture_status", None),
+        "posture_failures": posture_service.failures_of(peer),
+        "posture_report": posture_service._report(peer),
+        "posture_reported_at": _utc_iso(reported) if reported else None,
+        "posture_exempt": bool(getattr(peer, "posture_exempt", False)),
+        "posture_quarantined": posture_service.quarantined(cfg, peer),
+    }
+
+
 class PeerResponse(BaseModel):
     id: int
     org_id: int = 1
@@ -108,6 +126,15 @@ class PeerResponse(BaseModel):
     dns: str | None
     persistent_keepalive: int
     is_enabled: bool
+    approval_status: str = "approved"
+    pending_public_key: str | None = None
+    # Device posture (people's devices): the last self-report and what the hub made of it.
+    posture_status: str | None = None
+    posture_failures: list[dict] = []
+    posture_report: dict | None = None
+    posture_reported_at: str | None = None
+    posture_exempt: bool = False
+    posture_quarantined: bool = False
     is_system: bool = False
     group_ids: list[int] = []
     created_at: str
@@ -165,6 +192,9 @@ class PeerResponse(BaseModel):
             dns=peer.dns,
             persistent_keepalive=peer.persistent_keepalive,
             is_enabled=peer.is_enabled,
+            approval_status=getattr(peer, "approval_status", None) or "approved",
+            pending_public_key=getattr(peer, "pending_public_key", None),
+            **_posture_fields(peer, db),
             is_system=getattr(peer, 'is_system', False),
             group_ids=group_ids,
             created_at=_utc_iso(peer.created_at),
