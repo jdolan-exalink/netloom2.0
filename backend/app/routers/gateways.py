@@ -8,13 +8,15 @@ from app.database import get_db
 from app.dependencies import current_org, require_admin
 from app.models.organization import DEFAULT_ORG_ID
 from app.services.tenancy import OrgScope, get_scoped_or_404, scoped
+from app.models.dns_forward import DnsForward
 from app.models.dns_record import DnsRecord
+from app.models.group import PeerGroup
 from app.models.network import Network
 from app.models.peer import Peer
 from app.models.server_config import ServerConfig
 from app.models.user import User
 from app.schemas.gateways import (
-    DnsRecordCreate, DnsRecordOut, DnsSettings, DnsSettingsUpdate, ExitCandidate, ExitUpdate,
+    DnsForwardCreate, DnsForwardOut, DnsForwardUpdate, DnsRecordCreate, DnsRecordOut, DnsSettings, DnsSettingsUpdate, ExitCandidate, ExitUpdate,
     GatewayNetwork, GatewaysResponse, SiteGateway,
 )
 from app.services import dns_service, exit_service, wg_service
@@ -171,3 +173,72 @@ def delete_record(record_id: int, db: Session = Depends(get_db), admin: User = D
     db.commit()
     audit_log(db, "dns.record.delete", user_id=admin.id, target_type="dns_record", target_id=record_id,
               details={"name": rec.name, "address": rec.address})
+
+
+# ── Split DNS: per-domain forwarding (docs/superpowers/specs/2026-12-15-split-dns-design.md) ──
+
+def _forward_out(f: DnsForward) -> DnsForwardOut:
+    import json
+    return DnsForwardOut(id=f.id, domain=f.domain, servers=[s for s in f.servers.split(",") if s],
+                         group_ids=json.loads(f.group_ids or "[]"), enabled=bool(f.enabled))
+
+
+def _check_forward_groups(db: Session, group_ids: list[int], org_id: int) -> list[int]:
+    ids = sorted(set(group_ids))
+    if ids and db.query(PeerGroup).filter(PeerGroup.id.in_(ids), PeerGroup.org_id == org_id).count() != len(ids):
+        raise HTTPException(422, "Grupo no encontrado")
+    return ids
+
+
+@router.get("/api/dns/forwards", response_model=list[DnsForwardOut])
+def forwards(db: Session = Depends(get_db), _: User = Depends(require_admin), org: OrgScope = Depends(current_org)):
+    return [_forward_out(f) for f in scoped(db.query(DnsForward), DnsForward, org).order_by(DnsForward.domain).all()]
+
+
+@router.post("/api/dns/forwards", response_model=DnsForwardOut, status_code=201)
+def add_forward(body: DnsForwardCreate, db: Session = Depends(get_db), admin: User = Depends(require_admin),
+                org: OrgScope = Depends(current_org)):
+    import json
+    target = org.target()
+    domain = dns_service.domain_of(_cfg(db))
+    if body.domain == domain or body.domain.endswith("." + domain):
+        raise HTTPException(422, f"El dominio no puede ser «{domain}» (el de la VPN) ni estar dentro de él")
+    groups = _check_forward_groups(db, body.group_ids, target)
+    if db.query(DnsForward).filter(DnsForward.org_id == target, DnsForward.domain == body.domain).first():
+        raise HTTPException(409, "Ya hay un reenvío para ese dominio")
+    f = DnsForward(org_id=target, domain=body.domain, servers=",".join(body.servers), group_ids=json.dumps(groups),
+                   enabled=body.enabled)
+    db.add(f)
+    db.commit()
+    audit_log(db, "dns.forward.create", user_id=admin.id, target_type="dns_forward", target_id=f.id,
+              details={"domain": f.domain, "servers": body.servers, "group_ids": groups})
+    return _forward_out(f)
+
+
+@router.patch("/api/dns/forwards/{forward_id}", response_model=DnsForwardOut)
+def update_forward(forward_id: int, body: DnsForwardUpdate, db: Session = Depends(get_db),
+                   admin: User = Depends(require_admin), org: OrgScope = Depends(current_org)):
+    import json
+    f = get_scoped_or_404(db, DnsForward, forward_id, org, "Reenvío no encontrado")
+    changes = body.model_dump(exclude_unset=True)
+    if changes.get("servers") is not None:
+        f.servers = ",".join(changes["servers"])
+    if changes.get("group_ids") is not None:
+        changes["group_ids"] = _check_forward_groups(db, changes["group_ids"], f.org_id)
+        f.group_ids = json.dumps(changes["group_ids"])
+    if changes.get("enabled") is not None:
+        f.enabled = changes["enabled"]
+    db.commit()
+    audit_log(db, "dns.forward.update", user_id=admin.id, target_type="dns_forward", target_id=f.id,
+              details={"domain": f.domain, **changes})
+    return _forward_out(f)
+
+
+@router.delete("/api/dns/forwards/{forward_id}", status_code=204)
+def delete_forward(forward_id: int, db: Session = Depends(get_db), admin: User = Depends(require_admin),
+                   org: OrgScope = Depends(current_org)):
+    f = get_scoped_or_404(db, DnsForward, forward_id, org, "Reenvío no encontrado")
+    db.delete(f)
+    db.commit()
+    audit_log(db, "dns.forward.delete", user_id=admin.id, target_type="dns_forward", target_id=forward_id,
+              details={"domain": f.domain})
