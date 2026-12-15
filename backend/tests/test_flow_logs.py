@@ -340,3 +340,13 @@ def test_settings_get_put(client, db, net):
     for bad in (0, 91):
         assert client.put("/api/system/flow-logs", json={"enabled": True, "retention_days": bad}).status_code == 422
     assert db.query(AuditLog).filter(AuditLog.action == "flow_logs.settings").count() == 1
+
+
+def test_parse_real_kernel_destroy_with_userspace_suffix():
+    """Captured from conntrack v1.4.8 with nf_conntrack_acct=1 (a deletion adds [USERSPACE] portid=)."""
+    line = ("[1797329874.092809]\t[DESTROY] tcp      6 8 CLOSE src=172.17.0.8 dst=1.1.1.1 sport=44268 dport=80 "
+            "packets=6 bytes=326 src=1.1.1.1 dst=172.17.0.8 sport=80 dport=44268 packets=4 bytes=574 [ASSURED] "
+            "id=1298888132 [USERSPACE] portid=4281529398")
+    ev = parse_event(line)
+    assert (ev.kind, ev.ct_id, ev.dport) == ("DESTROY", 1298888132, 80)
+    assert (ev.packets_out, ev.bytes_out, ev.packets_in, ev.bytes_in) == (6, 326, 4, 574)
