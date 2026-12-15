@@ -26,6 +26,8 @@ from app.routers.posture import router as posture_router
 from app.routers import audit, auth, connection_logs, dashboard, groups, networks, onboarding, peers, policies, speedtest, system, users, version
 from app.routers.devices import router as devices_router
 from app.routers.client import router as client_router
+from app.routers import scim as scim_router
+from app.routers.scim_admin import router as scim_admin_router
 from app.routers.client_events import router as client_events_router
 from app.utils import log_redact
 from app.routers.ip_groups import router as ip_groups_router
@@ -232,6 +234,9 @@ app.include_router(audit.router)
 app.include_router(users.router)
 app.include_router(devices_router)
 app.include_router(client_router)
+app.include_router(scim_router.router)
+app.include_router(scim_admin_router)
+scim_router.install_handlers(app)
 app.include_router(client_events_router)
 app.include_router(connection_logs.router)
 app.include_router(version.router)

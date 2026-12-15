@@ -303,6 +303,13 @@ def client_login(
                     db.add(user)
                     db.commit()
                     db.refresh(user)
+                if user.auth_source == "scim":
+                    # Provisioned by an identity provider (maybe of another organization): it signs in
+                    # by SSO, and an AD account with the same name must never take it.
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail="This account is provisioned by SCIM: sign in with SSO",
+                    )
                 if not user.is_active:
                     raise HTTPException(
                         status_code=status.HTTP_401_UNAUTHORIZED,

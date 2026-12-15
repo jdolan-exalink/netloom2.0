@@ -27,7 +27,7 @@ alta, rotación de claves, STUN y relay TCP del lado del cliente, y redes extra.
 - **SSO en las apps**: el servidor ya lo ofrece (sin publicar); falta el botón en las apps.
 - **Postura del dispositivo en las apps**: el servidor ya la evalúa (sin publicar); falta que las apps informen. Después: integración con MDM/EDR (Intune, CrowdStrike…) para verificarla.
 - **Clientes macOS, Linux e iOS** (además de Windows y Android).
-- **Sincronización de directorio por SCIM** (Entra ID, Okta, JumpCloud…) y Google Workspace; la de Active Directory está hecha (sin publicar).
+- **Sincronización de directorio con Google Workspace**; la de Active Directory y el aprovisionamiento SCIM (Entra ID, Okta, JumpCloud…) están hechos (sin publicar).
 
 ## Riesgos y decisiones abiertas
 

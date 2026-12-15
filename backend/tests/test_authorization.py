@@ -32,12 +32,13 @@ OPEN = {
     ("POST", "/api/v1/users/{user_id}/change-password"),
 }
 CLIENT_API = "/api/v1/client"
+SCIM_API = "/api/scim/"  # identity providers, by nls_ token only (tests/test_scim.py)
 
 
 def _dashboard_routes():
     # The OpenAPI schema lists every route, including lazily included routers.
     for path, ops in sorted(app.openapi()["paths"].items()):
-        if not path.startswith("/api/") or path.startswith(CLIENT_API):
+        if not path.startswith("/api/") or path.startswith((CLIENT_API, SCIM_API)):
             continue
         for method in sorted(ops):
             method = method.upper()
@@ -86,3 +87,9 @@ def test_non_admin_cannot_change_someone_elses_password(client, member, db):
                     json={"current_password": "x", "new_password": "otraclave123",
                           "new_password_confirm": "otraclave123"})
     assert r.status_code == 403
+
+
+def test_a_dashboard_session_cannot_use_the_scim_api(client, db):
+    from tests.test_overlays import _as, _user
+    _as(client, _user(db, "root"))
+    assert client.get("/api/scim/v2/Users").status_code == 401

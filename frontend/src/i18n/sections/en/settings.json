@@ -283,5 +283,30 @@
     "save": "Save requirements",
     "saved": "Requirements saved",
     "saveError": "Could not save the requirements"
+  },
+  "scim": {
+    "title": "SCIM provisioning",
+    "desc": "Entra ID, Okta, JumpCloud, OneLogin or Authentik create, update and deprovision people and groups in NetLoom. People sign in with SSO.",
+    "url": "Base URL for the provider:",
+    "tokenName": "Name",
+    "tokenNameAria": "SCIM token name",
+    "org": "Organization",
+    "create": "Create SCIM token",
+    "createError": "Could not create the token",
+    "onlyOnce": "Copy the token now: it is not shown again.",
+    "tokens": "SCIM tokens",
+    "colName": "Name",
+    "colPrefix": "Prefix",
+    "colLastUsed": "Last used",
+    "revoke": "Revoke",
+    "revokeAria": "Revoke the {{name}} token",
+    "groups": "Received groups",
+    "groupsDesc": "People in a linked group get that NetLoom group. A group links itself when NetLoom has one with the same name.",
+    "noGroups": "No group has arrived yet.",
+    "members_one": "{{count}} person",
+    "members_other": "{{count}} people",
+    "linkAria": "NetLoom group for {{name}}",
+    "unlinked": "Not linked",
+    "linkError": "Could not link the group"
   }
 }

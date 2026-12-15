@@ -64,6 +64,9 @@ class User(Base):
     totp_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
     recovery_codes: Mapped[str | None] = mapped_column(String, nullable=True)  # JSON list of sha256 hashes
     oidc_subject: Mapped[str | None] = mapped_column(String, nullable=True)  # "<issuer>|<sub>" once linked
+    # SCIM 2.0: the resource id the identity provider addresses (None once SCIM deleted it).
+    scim_id: Mapped[str | None] = mapped_column(String, unique=True, nullable=True)
+    scim_external_id: Mapped[str | None] = mapped_column(String, nullable=True)
     # Client access tokens issued before this instant are refused (revoke_all_user_tokens).
     sessions_revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 

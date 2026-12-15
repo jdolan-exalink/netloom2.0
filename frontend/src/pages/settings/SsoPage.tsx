@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { QueryState } from "@/components/ui/page-state";
 import { useToast } from "@/components/ui/toast";
 import { errorDetail } from "@/lib/roles";
+import { ScimProvisioning } from "./ScimProvisioning";
 
 // ─── Settings → Sign-in: OpenID Connect and the MFA requirement ───────────────
 
@@ -278,6 +279,7 @@ export function SsoPage() {
           <>
             <OidcForm settings={query.data} />
             <MfaRequirement settings={query.data} />
+            <ScimProvisioning />
           </>
         )}
       </QueryState>
