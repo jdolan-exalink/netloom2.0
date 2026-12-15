@@ -149,6 +149,7 @@ def delete_organization(org_id: int, request: Request, db: Session = Depends(get
     from app.models.device import Device
     from app.models.dns_record import DnsRecord
     from app.models.enrollment_key import EnrollmentKey
+    from app.models.flow_log import FlowLog
     from app.models.group import PeerGroup, Policy
     from app.models.ip_group import IpGroup
     from app.models.network import Network
@@ -183,7 +184,7 @@ def delete_organization(org_id: int, request: Request, db: Session = Depends(get
     for group in db.query(ScimGroup).filter(ScimGroup.org_id == org_id).all():
         db.delete(group)  # its members cascade
     db.flush()
-    for model in (EnrollmentKey, DnsRecord, Alert, ConnectionLog, AuditLog, ApiToken, Device, RouterTarget, ScimToken):
+    for model in (EnrollmentKey, DnsRecord, Alert, ConnectionLog, FlowLog, AuditLog, ApiToken, Device, RouterTarget, ScimToken):
         db.query(model).filter(model.org_id == org_id).delete(synchronize_session=False)
     db.delete(org)
     db.commit()

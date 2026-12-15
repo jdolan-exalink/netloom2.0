@@ -8,7 +8,7 @@ Actualizado: 2026-12-14 · Versión actual: **2.1.0** · Historial completo en [
 |---|---|
 | 2.0 | API de clientes solo por HTTPS 7772 con certificado autofirmado y huella fijada; interfaz nueva (es/en); mapa automático; matriz de accesos; mesh MVP con fallback por el hub y agente Linux; revisiones por equipo con confirmación; sincronización de túneles en MikroTik y OPNsense |
 | 2.1 | Reglas por puerto y protocolo; claves de alta para equipos sin persona; claves WireGuard generadas en el equipo y rotación; firewall local del agente para el mesh; STUN (UDP 3478/3479) y relay WireGuard sobre TLS (TCP 7773); DNS interno y salida a internet por un sitio; métricas Prometheus y alertas; tokens de API y `netloomctl`; roles, verificación en dos pasos y SSO (OIDC) en el panel; agentes Windows y macOS (solo hub); PostgreSQL y HA activo/pasivo; varias redes VPN (wg1, wg2…); organizaciones (multitenant); backups automáticos verificados; CI en cada PR |
-| Sin publicar | Versión única de producto: el hub informa su versión y la mínima de cliente; cada latido guarda la versión del cliente; aprobación de equipos (equipos nuevos y claves nuevas esperan a un admin); SSO desde las apps (servidor); postura del dispositivo con cuarentena (servidor); failover de rutas a un sitio de respaldo; split DNS por dominio y grupo; sincronización con Active Directory |
+| Sin publicar | Versión única de producto: el hub informa su versión y la mínima de cliente; cada latido guarda la versión del cliente; aprobación de equipos (equipos nuevos y claves nuevas esperan a un admin); SSO desde las apps (servidor); postura del dispositivo con cuarentena (servidor); failover de rutas a un sitio de respaldo; split DNS por dominio y grupo; sincronización con Active Directory; logs de flujo en el hub |
 
 Todo lo que estaba pendiente en el roadmap de la 2.0 preview (puertos por regla, CI, claves fuera
 de la base, NAT simétrico con STUN y relay, roles/MFA/SSO, métricas, multitenancy, HA, PostgreSQL)
@@ -28,6 +28,8 @@ alta, rotación de claves, STUN y relay TCP del lado del cliente, y redes extra.
 - **Postura del dispositivo en las apps**: el servidor ya la evalúa (sin publicar); falta que las apps informen. Después: integración con MDM/EDR (Intune, CrowdStrike…) para verificarla.
 - **Clientes macOS, Linux e iOS** (además de Windows y Android).
 - **Sincronización de directorio con Google Workspace**; la de Active Directory y el aprovisionamiento SCIM (Entra ID, Okta, JumpCloud…) están hechos (sin publicar).
+- **Logs de flujo del tráfico mesh**: los del hub están hechos (sin publicar, [FLOW-LOGS.md](FLOW-LOGS.md)); el tráfico directo entre equipos lo tienen que reportar las apps.
+- **SSH por la red** (acceso SSH con la identidad de NetLoom): necesita un agente en cada equipo.
 
 ## Riesgos y decisiones abiertas
 

@@ -23,7 +23,7 @@ from app.routers.gateways import router as gateways_router
 from app.routers.api_tokens import router as api_tokens_router
 from app.routers.sso import router as sso_router
 from app.routers.posture import router as posture_router
-from app.routers import audit, auth, connection_logs, dashboard, groups, networks, onboarding, peers, policies, speedtest, system, users, version
+from app.routers import audit, auth, connection_logs, flow_logs, dashboard, groups, networks, onboarding, peers, policies, speedtest, system, users, version
 from app.routers.devices import router as devices_router
 from app.routers.client import router as client_router
 from app.routers import scim as scim_router
@@ -108,6 +108,12 @@ async def watch_alerts():
             await asyncio.to_thread(tick)
 
 
+async def watch_flows():
+    """Flow logs (docs/FLOW-LOGS.md): conntrack events → flow_logs, on the leader while enabled."""
+    from app.services import flow_log_service
+    await flow_log_service.run_collector(SessionLocal, is_leader)
+
+
 async def watch_leader():
     """Keep the leader election fresh (and /api/system/health's `leader` accurate) even when no
     loop asked recently: on PostgreSQL a passive node takes over within this interval."""
@@ -172,7 +178,7 @@ async def lifespan(app: FastAPI):
         db.close()
     await asyncio.to_thread(_ensure_overlays_up)
 
-    watchers = [asyncio.create_task(w()) for w in (watch_leader, watch_routes, watch_routers, watch_alerts, watch_backups)]
+    watchers = [asyncio.create_task(w()) for w in (watch_leader, watch_routes, watch_routers, watch_alerts, watch_backups, watch_flows)]
     try:
         yield
     finally:
@@ -239,6 +245,8 @@ app.include_router(scim_admin_router)
 scim_router.install_handlers(app)
 app.include_router(client_events_router)
 app.include_router(connection_logs.router)
+app.include_router(flow_logs.router)
+app.include_router(flow_logs.settings_router)
 app.include_router(version.router)
 app.include_router(topology_router)
 app.include_router(access_router)

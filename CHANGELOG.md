@@ -11,6 +11,11 @@ Newest first.
 - `/api/v1/client/config` metadata also carries `vpn_domain` (same value as `dns_domain`).
 
 ### Added
+- Flow logs: the hub records every connection a VPN device opens (protocol, destination and
+  port, start/end, bytes each way) from conntrack events, on the leader only. Off by default.
+  A superadmin turns them on and sets the retention (1–90 days) in System → Server. They show
+  up in Activity → Flows, with filters and CSV export, scoped by organization.
+  See [docs/FLOW-LOGS.md](docs/FLOW-LOGS.md).
 - **SCIM 2.0 provisioning** (Settings → SSO → SCIM provisioning, `docs/SCIM.md`): Entra ID,
   Okta, JumpCloud, OneLogin and Authentik create, update and deprovision people and groups at
   `/api/scim/v2` with an `nls_` token per organization. `active=false` or DELETE disables the

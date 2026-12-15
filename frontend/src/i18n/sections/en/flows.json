@@ -1,0 +1,42 @@
+{
+  "tab": "Flows",
+  "filters": {
+    "device": "Device",
+    "anyDevice": "All devices",
+    "dst": "Destination",
+    "dstPlaceholder": "10.10.10.5",
+    "port": "Port",
+    "protocol": "Protocol",
+    "anyProtocol": "All",
+    "since": "From",
+    "until": "To"
+  },
+  "cols": {
+    "start": "Start",
+    "device": "Device",
+    "protocol": "Protocol",
+    "destination": "Destination",
+    "duration": "Duration",
+    "sent": "↑ Sent",
+    "received": "↓ Received"
+  },
+  "open": "open",
+  "unknownStart": "before logging",
+  "minutes": "{{n}} min",
+  "seconds": "{{n}} s",
+  "hours": "{{n}} h",
+  "export": "Export CSV",
+  "more": "Show more",
+  "empty": "No flows for these filters yet. The hub records them only if a superadmin turned them on.",
+  "offSuperadmin": "Flow logs are off. Turn them on in System → Server.",
+  "meshNote": "Direct mesh traffic between devices does not cross the hub and does not show up here.",
+  "settings": {
+    "label": "Flow logs",
+    "desc": "Records every connection a VPN device opens through the hub: destination, port, duration and bytes. No content is stored.",
+    "retention": "Retention (days)",
+    "save": "Save",
+    "running": "Collector running",
+    "stopped": "Collector stopped",
+    "lastError": "Last error: {{error}}"
+  }
+}

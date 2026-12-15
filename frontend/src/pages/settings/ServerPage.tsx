@@ -6,6 +6,7 @@ import { systemApi, type ServerConfigUpdate } from "@/api/system";
 import { ThemePicker } from "@/components/ui/theme-picker";
 import { LegacyHttpSwitch } from "@/pages/settings/LegacyHttpSwitch";
 import { MeshSwitch } from "@/pages/settings/MeshSwitch";
+import { FlowLogsSettings } from "@/pages/settings/FlowLogsSettings";
 import { ApprovalSwitch } from "@/pages/settings/ApprovalSwitch";
 import { PostureSettings } from "@/pages/settings/PostureSettings";
 import { Input } from "@/components/ui/input";
@@ -288,6 +289,10 @@ export function ServerPage() {
           </form>
         </section>
 
+        {/* Flow logs: separate save, they are not part of the WireGuard config */}
+        <section className="bg-surface-1 rounded-xl p-8 border border-outline-variant/10">
+          <FlowLogsSettings />
+        </section>
         {/* Device posture: requirements for people's devices (own endpoint, saved apart) */}
         <PostureSettings />
       </div>

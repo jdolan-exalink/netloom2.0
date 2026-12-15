@@ -7,6 +7,7 @@ from app.models.group import PeerGroup, PeerGroupMember, Policy, GroupNetworkAcc
 from app.models.peer import Peer, PeerOverride
 from app.models.audit import AuditLog
 from app.models.connection_log import ConnectionLog
+from app.models.flow_log import FlowLog
 from app.models.refresh_token import RefreshToken
 from app.models.device import Device
 from app.models.config_revision import ConfigRevision
@@ -37,6 +38,7 @@ __all__ = [
     "PeerOverride",
     "AuditLog",
     "ConnectionLog",
+    "FlowLog",
     "RefreshToken",
     "Device",
     "ConfigRevision",
