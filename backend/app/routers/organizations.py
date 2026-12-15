@@ -149,6 +149,7 @@ def delete_organization(org_id: int, request: Request, db: Session = Depends(get
     from app.models.device import Device
     from app.models.dns_record import DnsRecord
     from app.models.enrollment_key import EnrollmentKey
+    from app.models.flow_log import FlowLog
     from app.models.group import PeerGroup, Policy
     from app.models.ip_group import IpGroup
     from app.models.network import Network
@@ -179,7 +180,7 @@ def delete_organization(org_id: int, request: Request, db: Session = Depends(get
     db.flush()
     for network in db.query(Network).filter(Network.org_id == org_id).all():
         delete_network(db, network)
-    for model in (EnrollmentKey, DnsRecord, Alert, ConnectionLog, AuditLog, ApiToken, Device, RouterTarget):
+    for model in (EnrollmentKey, DnsRecord, Alert, ConnectionLog, FlowLog, AuditLog, ApiToken, Device, RouterTarget):
         db.query(model).filter(model.org_id == org_id).delete(synchronize_session=False)
     db.delete(org)
     db.commit()

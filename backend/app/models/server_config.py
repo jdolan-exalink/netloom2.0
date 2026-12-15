@@ -43,6 +43,9 @@ class ServerConfig(Base):
     oidc_client_secret: Mapped[str | None] = mapped_column(String, nullable=True)  # encrypted
     oidc_button_label: Mapped[str | None] = mapped_column(String, nullable=True)
     mfa_required: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
+    # Flow logs (docs/FLOW-LOGS.md): connections opened by devices, from conntrack on the hub. Off by default.
+    flow_logs_enabled: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
+    flow_logs_retention_days: Mapped[int] = mapped_column(Integer, nullable=False, default=7, server_default="7")
     # Active Directory Configuration
     ad_enabled: Mapped[bool] = mapped_column(nullable=False, default=False)
     ad_server: Mapped[str | None] = mapped_column(String, nullable=True)
