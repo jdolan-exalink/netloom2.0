@@ -182,3 +182,139 @@ def test_failover_alert_while_on_the_backup(db, lab):
     alerts = [a for a in alert_service.evaluate(state) if a.kind == "route_failover"]
     assert [a.key for a in alerts] == [f"route_failover:{lab.net.id}"]
     assert "Rosario-2" in alerts[0].message and "Rosario" in alerts[0].message and "Planta" in alerts[0].message
+
+
+# ── Final review fixes ───────────────────────────────────────────────────────
+from app.schemas.peer import PeerUpdate  # noqa: E402
+from app.services import org_move, peer_service  # noqa: E402
+from app.services.policy_compiler import compile_client_allowed_ips  # noqa: E402
+
+
+def _fail_over(db, lab):
+    _run(db, A=600, B=10)
+    db.refresh(lab.net)
+    assert lab.net.peer_id == lab.b.id
+
+
+def test_neither_site_gets_its_own_lan_as_a_tunnel_route(db, lab):
+    """C1: both sites sit on the LAN; a route to it through the tunnel hijacks their LAN route."""
+    assert "10.10.10.0/24" not in compile_client_allowed_ips(db, lab.b.id)
+    _fail_over(db, lab)
+    assert "10.10.10.0/24" not in compile_client_allowed_ips(db, lab.a.id)
+    assert "10.10.10.0/24" not in compile_client_allowed_ips(db, lab.b.id)
+
+
+def test_deleting_the_active_backup_hands_the_network_back(db, lab):
+    """C2: deleting the site in use during a failover must not delete the network."""
+    _fail_over(db, lab)
+    peer_service.revoke_peer(db, lab.b)
+    net = db.get(Network, lab.net.id)
+    assert net is not None and net.peer_id == lab.a.id and net.failover_from_peer_id is None
+    assert net.backup_peer_id is None and _subnets(db.get(Peer, lab.a.id)) == ["10.10.10.0/24"]
+
+
+def test_deleting_the_primary_promotes_the_backup(db, lab):
+    peer_service.revoke_peer(db, lab.a)
+    net = db.get(Network, lab.net.id)
+    assert net is not None and net.peer_id == lab.b.id and net.backup_peer_id is None
+    assert _subnets(db.get(Peer, lab.b.id)) == ["10.10.10.0/24"]
+
+
+def test_removing_the_lan_from_the_active_backup_hands_it_back(db, lab):
+    _fail_over(db, lab)
+    peer_service.update_peer(db, db.get(Peer, lab.b.id), PeerUpdate(remote_subnets=[]))
+    net = db.get(Network, lab.net.id)
+    assert net is not None and net.peer_id == lab.a.id and net.failover_from_peer_id is None
+
+
+@pytest.mark.parametrize("gateway", [{"gateway_ip": "100.169.0.5"}, "server"])
+def test_a_backup_only_applies_while_the_gateway_is_a_site(client, db, admin, lab, gateway):
+    """C3: a next hop or the VPN server as gateway clears the backup, and run_once leaves it."""
+    if gateway == "server":
+        srv = Peer(name="hub", peer_type="server", private_key="k", public_key="S=", assigned_ip="100.169.0.1/32",
+                   is_system=True)
+        db.add(srv)
+        db.commit()
+        gateway = {"peer_id": srv.id}
+    else:
+        gateway = {"peer_id": None, **gateway}
+    r = client.patch(f"/api/networks/{lab.net.id}", json=gateway)
+    assert r.status_code == 200, r.text
+    assert r.json()["backup_peer_id"] is None
+    assert client.patch(f"/api/networks/{lab.net.id}", json={"backup_peer_id": lab.b.id}).status_code == 422
+    lab.net.backup_peer_id = lab.b.id  # a stale row from before the fix
+    db.commit()
+    assert _run(db, B=5) == []
+    db.refresh(lab.net)
+    assert lab.net.failover_from_peer_id is None and lab.net.backup_peer_id is None
+
+
+def test_promoting_the_active_backup_sticks(client, db, admin, lab):
+    """I1"""
+    _fail_over(db, lab)
+    r = client.patch(f"/api/networks/{lab.net.id}", json={"peer_id": lab.b.id})
+    assert r.status_code == 200 and r.json()["failover_from_peer_id"] is None and r.json()["backup_peer_id"] is None
+
+
+def test_changing_the_backup_during_a_failover_returns_to_the_primary(client, db, admin, lab):
+    """I2: the site in use is no longer configured as anything: back to the primary; the next
+    evaluation fails over to the new backup if the primary is still down."""
+    _fail_over(db, lab)
+    c = _site(db, "Rosario-3", "100.169.0.8/32", "C=")
+    r = client.patch(f"/api/networks/{lab.net.id}", json={"backup_peer_id": c.id})
+    assert r.status_code == 200 and r.json()["peer_id"] == lab.a.id and r.json()["failover_from_peer_id"] is None
+    assert _run(db, at=NOW + timedelta(minutes=1), A=600, B=10, C=10) == [lab.net.id]
+    db.refresh(lab.net)
+    assert lab.net.peer_id == c.id
+
+
+def test_a_primary_that_dies_after_one_rehandshake_does_not_win_back(db, lab):
+    """I3: handshakes at t0 and t0+120 s, then dead: still 'fresh' at t0+300 but not stable."""
+    _fail_over(db, lab)
+    t0 = NOW + timedelta(minutes=1)
+    _run(db, at=t0, A=0, B=5)  # back: the clock starts
+    assert _run(db, at=t0 + timedelta(seconds=300), A=180, B=5) == []  # last handshake at t0+120
+    db.refresh(lab.net)
+    assert lab.net.peer_id == lab.b.id
+    # a live primary re-handshakes every ~2 minutes: it wins back
+    assert _run(db, at=t0 + timedelta(seconds=310), A=70, B=5) == [lab.net.id]
+
+
+def test_the_failover_alert_belongs_to_the_network_organization(db, lab):
+    """I4: subject_id is the network id; the alert must not be filed under a peer with that id."""
+    db.add(Organization(id=2, name="Otra", slug="otra"))
+    db.commit()
+    other = _site(db, "Ajeno", "100.169.0.9/32", "X=", org_id=2)
+    from sqlalchemy import text
+    db.execute(text("UPDATE networks SET id = :new WHERE id = :old"), {"new": other.id, "old": lab.net.id})
+    db.commit()
+    db.expire_all()
+    lab.net = db.get(Network, other.id)  # the network id equals a peer id of another organization
+    _fail_over(db, lab)
+    state = alert_service.SystemState(now=NOW, failovers=failover_service.active(db))
+    alert_service.reconcile(db, alert_service.evaluate(state), NOW)
+    from app.models.alert import Alert
+    alert = db.query(Alert).filter(Alert.kind == "route_failover").one()
+    assert alert.org_id == lab.net.org_id and other
+
+
+def test_a_site_in_a_failover_pair_cannot_move_to_another_organization(db, lab):
+    """I5"""
+    db.add(Organization(id=2, name="Otra", slug="otra"))
+    db.commit()
+    with pytest.raises(org_move.MoveConflict):
+        org_move.check_peer(db, lab.b, 2)  # the backup
+    _fail_over(db, lab)
+    with pytest.raises(org_move.MoveConflict):
+        org_move.check_peer(db, db.get(Peer, lab.a.id), 2)  # the primary during the failover
+
+
+def test_the_backup_must_be_on_the_primary_network(client, db, admin, lab):
+    """I6: a backup on another VPN network (wg1) would cut the route for wg0 devices."""
+    from app.models.overlay import Overlay
+    ov = Overlay(name="Clientes", interface_name="wg1", subnet="10.60.0.0/24", address="10.60.0.1/24",
+                 listen_port=51821, private_key="k", public_key="p")
+    db.add(ov)
+    db.commit()
+    c = _site(db, "Otra-red", "10.60.0.5/32", "C=", overlay_id=ov.id)
+    assert client.patch(f"/api/networks/{lab.net.id}", json={"backup_peer_id": c.id}).status_code == 422

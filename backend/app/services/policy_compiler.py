@@ -29,6 +29,7 @@ import json
 import logging
 import ipaddress
 from dataclasses import dataclass, field
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.models.group import PeerGroupMember, Policy, GroupNetworkAccess
@@ -496,7 +497,10 @@ def compile_client_allowed_ips(db: Session, peer_id: int, force_split: bool = Fa
     if peer.tunnel_mode == "full" and not force_split:
         return ["0.0.0.0/0", "::/0"]
     
-    owned = {n.subnet for n in db.query(Network).filter(Network.peer_id == peer_id).all()}
+    # A site's own LANs, also the ones it backs up (route failover): both sites of a pair sit on
+    # that LAN, and a tunnel route to it would hijack their connected route.
+    owned = {n.subnet for n in db.query(Network).filter(or_(
+        Network.peer_id == peer_id, Network.backup_peer_id == peer_id, Network.failover_from_peer_id == peer_id)).all()}
     if peer.remote_subnets:
         owned.update(json.loads(peer.remote_subnets))
     # Multitenancy: only routes to the LANs of the device's own organization.

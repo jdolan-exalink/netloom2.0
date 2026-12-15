@@ -115,13 +115,41 @@ def _validate_gateway(db, peer_id, gateway_ip, org_id=None):
 
 
 def _validate_backup(db, network: Network, backup_peer_id) -> None:
-    """Route failover: the backup is another site (branch office) of the network's organization."""
+    """Route failover: the backup is another site (branch office) of the network's organization,
+    on the same VPN network as the primary, and only when the gateway is a site."""
     if backup_peer_id is None:
         return
+    primary = db.get(Peer, network.failover_from_peer_id or network.peer_id) if (
+        network.failover_from_peer_id or network.peer_id) else None
+    if primary is None or primary.peer_type != "branch_office" or network.gateway_ip:
+        raise HTTPException(422, "El sitio de respaldo solo se usa cuando el gateway de la red es un sitio")
     peer = db.get(Peer, backup_peer_id)
     if (not peer or peer.peer_type != "branch_office" or peer.org_id != network.org_id
             or backup_peer_id in {network.peer_id, network.failover_from_peer_id}):
         raise HTTPException(422, "El sitio de respaldo tiene que ser otro sitio de la organización")
+    if peer.overlay_id != primary.overlay_id:
+        raise HTTPException(422, "El sitio de respaldo tiene que estar en la misma red VPN que el principal")
+
+
+def end_failover(network: Network) -> None:
+    network.failover_from_peer_id = network.failover_at = network.primary_up_since = None
+
+
+def release_site(db, network: Network, peer_id: int) -> bool:
+    """A site stops publishing `network` (deleted, or its LAN removed). Route failover: the other
+    site of the pair keeps it. Returns False when nobody is left (the caller deletes the network)."""
+    other = None
+    if network.failover_from_peer_id is not None:  # failed over: the pair is (primary, active backup)
+        other = network.failover_from_peer_id if network.peer_id == peer_id else network.peer_id
+    elif network.peer_id == peer_id and network.backup_peer_id is not None:
+        other = network.backup_peer_id
+    if other is None or other == peer_id:
+        return False
+    end_failover(network)
+    network.peer_id, network.backup_peer_id = other, None
+    _sync_owned_subnets(db, peer_id)
+    _sync_owned_subnets(db, other)
+    return True
 
 
 def _sync_owned_subnets(db, peer_id):
@@ -173,12 +201,22 @@ def update_network(db: Session, network: Network, data: NetworkUpdate) -> Networ
                                  Network.org_id == network.org_id).update(
             {"is_default": False}
         )
-    if "peer_id" in updates and updates["peer_id"] != old_peer_id:
-        # A gateway the admin picks is the new primary, also during a failover.
-        network.failover_from_peer_id = network.failover_at = network.primary_up_since = None
+    on_backup = network.failover_from_peer_id is not None
+    if "peer_id" in updates and (on_backup or updates["peer_id"] != old_peer_id):
+        end_failover(network)  # the gateway the admin picks is the new primary, also during a failover
+    elif on_backup and "backup_peer_id" in updates and updates["backup_peer_id"] != network.backup_peer_id:
+        # The site in use is no longer the backup: back to the primary; the next evaluation fails
+        # over to the new backup if the primary is still down.
+        network.peer_id = network.failover_from_peer_id
+        end_failover(network)
     for key, value in updates.items():
         setattr(network, key, value)
-    if "backup_peer_id" in updates:
+    primary = db.get(Peer, network.peer_id) if network.peer_id else None
+    if network.gateway_ip or primary is None or primary.peer_type != "branch_office":
+        if updates.get("backup_peer_id") is not None:
+            _validate_backup(db, network, network.backup_peer_id)  # 422: the gateway is not a site
+        network.backup_peer_id = None  # a backup only applies while the gateway is a site
+    elif "backup_peer_id" in updates:
         _validate_backup(db, network, network.backup_peer_id)
     if network.backup_peer_id is not None and network.backup_peer_id == network.peer_id \
             and network.failover_from_peer_id is None:

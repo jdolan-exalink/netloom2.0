@@ -29,6 +29,7 @@ class Failover:
     active: str  # the backup in use
     primary: str
     since: datetime | None
+    org_id: int | None = None
 
 
 def _utcnow() -> datetime:
@@ -47,6 +48,16 @@ def _up(peer: Peer | None, statuses: dict, now: datetime) -> bool:
         return False
     hs = _handshake(statuses, peer)
     return hs is not None and now - hs <= DOWN_AFTER
+
+
+REHANDSHAKE = timedelta(seconds=130)  # WireGuard renews the handshake every 120 s on a live tunnel
+
+
+def _rehandshaked(peer: Peer, statuses: dict, up_since: datetime) -> bool:
+    """Stable, not a one-off: the primary handshook again late in the waiting window (a site that
+    came up, rehandshook once and died still looks 'fresh' for 180 s)."""
+    hs = _handshake(statuses, peer)
+    return hs is not None and hs >= up_since + FAILBACK_AFTER - REHANDSHAKE
 
 
 def _switch(db: Session, net: Network, to_id: int, now: datetime, failback: bool) -> None:
@@ -88,7 +99,12 @@ def run_once(db: Session, now: datetime | None = None, statuses: dict | None = N
             net.backup_peer_id = None  # the primary was deleted while failed over: nothing to fail over to
             db.commit()
             continue
-        primary = db.get(Peer, net.failover_from_peer_id if on_backup else net.peer_id)
+        primary_id = net.failover_from_peer_id if on_backup else net.peer_id
+        primary = db.get(Peer, primary_id) if primary_id else None
+        if not on_backup and (primary is None or primary.peer_type != "branch_office" or net.gateway_ip):
+            net.backup_peer_id = None  # a backup only applies while the gateway is a site
+            db.commit()
+            continue
         backup = db.get(Peer, net.backup_peer_id) if net.backup_peer_id else None
         primary_up, backup_up = _up(primary, statuses, now), _up(backup, statuses, now)
         if not on_backup:
@@ -107,7 +123,7 @@ def run_once(db: Session, now: datetime | None = None, statuses: dict | None = N
         elif net.primary_up_since is None:
             net.primary_up_since = now
             db.commit()
-        elif now - net.primary_up_since >= FAILBACK_AFTER:
+        elif now - net.primary_up_since >= FAILBACK_AFTER and _rehandshaked(primary, statuses, net.primary_up_since):
             _switch(db, net, primary.id, now, failback=True)
             changed.append(net.id)
     if changed:
@@ -132,5 +148,5 @@ def active(db: Session) -> list[Failover]:
     out = []
     for net in db.query(Network).filter(Network.failover_from_peer_id.isnot(None)).order_by(Network.id).all():
         a, p = db.get(Peer, net.peer_id) if net.peer_id else None, db.get(Peer, net.failover_from_peer_id)
-        out.append(Failover(net.id, net.name, a.name if a else "?", p.name if p else "?", net.failover_at))
+        out.append(Failover(net.id, net.name, a.name if a else "?", p.name if p else "?", net.failover_at, net.org_id))
     return out

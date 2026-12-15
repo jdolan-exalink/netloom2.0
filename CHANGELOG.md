@@ -17,7 +17,9 @@ Newest first.
   configs follow); it comes back once the primary is stable for 5 minutes, or at once if the
   backup drops. Both sites must reach the same LAN with the same addresses. Audited
   (`network.failover` / `network.failback`) with a `route_failover` alert while on the backup;
-  the leader evaluates it every `alert_interval`. Migration `c41d2e3f4a5b`.
+  the leader evaluates it every `alert_interval`. The backup must be a site of the same
+  organization and VPN network, and only applies while the gateway is a site; deleting either
+  site hands the network to the other instead of deleting it. Migration `c41d2e3f4a5b`.
 - One product version: `GET /api/v1/client/settings` returns `server_version` and
   `min_client_version` (default `2.0.0` in `backend/app/version.py`, override with
   `NETLOOM_MIN_CLIENT_VERSION`); clients below the minimum ask the user to update (#41).

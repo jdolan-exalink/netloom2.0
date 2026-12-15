@@ -83,6 +83,7 @@ class DesiredAlert:
     message: str
     subject: str | None = None
     subject_id: int | None = None
+    org_id: int | None = None  # None: the organization of the subject device (or Default)
 
 
 def _ago(delta: timedelta) -> str:
@@ -103,7 +104,7 @@ def evaluate(state: SystemState) -> list[DesiredAlert]:
     for f in state.failovers:
         out.append(DesiredAlert(
             key=f"route_failover:{f.network_id}", kind="route_failover", severity="warning",
-            subject=f.network, subject_id=f.network_id,
+            subject=f.network, subject_id=f.network_id, org_id=f.org_id,
             message=f"La red «{f.network}» usa el sitio de respaldo «{f.active}» porque «{f.primary}» no tiene conexión",
         ))
 
@@ -371,7 +372,7 @@ def reconcile(db: Session, desired: list[DesiredAlert], now: datetime | None = N
                 existing.acknowledged_by = None
             continue
         alert = Alert(key=key, kind=d.kind, severity=d.severity, subject=d.subject, subject_id=d.subject_id,
-                      message=d.message, created_at=now, org_id=_org_of_subject(db, d.subject_id))
+                      message=d.message, created_at=now, org_id=d.org_id or _org_of_subject(db, d.subject_id))
         db.add(alert)
         opened.append(alert)
 
