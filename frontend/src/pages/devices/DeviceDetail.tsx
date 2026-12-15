@@ -455,7 +455,7 @@ function PostureBox({ peer }: { peer: Peer }) {
           <p className="text-xs font-semibold text-on-surface-variant">{t("mdm.device.title")}</p>
           <ul className="text-sm text-on-surface">
             {(peer.posture_mdm ?? []).map((v) => (
-              <li key={v.integration}>
+              <li key={`${v.integration_id ?? "x"}-${v.integration}`}>
                 {v.compliant
                   ? t("mdm.device.compliant", { name: v.integration })
                   : t("mdm.device.failing", { name: v.integration, detail: v.detail ?? "—" })}

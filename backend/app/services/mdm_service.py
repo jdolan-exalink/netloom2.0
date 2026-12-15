@@ -10,11 +10,12 @@ import hashlib
 import json
 import logging
 import secrets as _secrets
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 import httpx
-from sqlalchemy import or_
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from app.models.device_integration import DeviceComplianceRecord, DeviceIntegration
@@ -28,7 +29,12 @@ PROVIDERS = PULL + (WEBHOOK,)
 LABELS = {"intune": "Microsoft Intune", "crowdstrike": "CrowdStrike Falcon", "sentinelone": "SentinelOne",
           WEBHOOK: "Webhook"}
 SYNC_EVERY = timedelta(minutes=15)
-STALE_AFTER = timedelta(days=7)
+# How long a verdict is trusted without news: a pulled snapshot (an EDR's cached "normal") less
+# than a pushed one (tools that post daily). Failing integrations raise an alert after an hour.
+PULL_STALE_AFTER = timedelta(days=3)
+WEBHOOK_STALE_AFTER = timedelta(days=7)
+FAILING_ALERT_AFTER = timedelta(hours=1)
+RECHECK_EVERY = timedelta(hours=1)  # full posture re-evaluation: verdicts going stale
 MAX_PUSH = 1000
 TIMEOUT = 30.0
 
@@ -47,6 +53,7 @@ class Device:
     serial: str | None
     compliant: bool
     detail: str | None
+    last_seen: datetime | None = None  # when the tool last heard from the device
 
 
 def _utcnow() -> datetime:
@@ -73,53 +80,82 @@ def _str(value, limit: int = 255) -> str | None:
 
 # --- providers -------------------------------------------------------------------------------
 
+_sleep = time.sleep
+
+
 def _json(resp: httpx.Response) -> dict:
     resp.raise_for_status()
     return resp.json()
 
 
+def _call(client: httpx.Client, method: str, url: str, **kw) -> dict:
+    """One API call; throttling (429) is retried up to 3 times after its Retry-After (≤ 30 s)."""
+    for attempt in range(4):
+        resp = client.request(method, url, **kw)
+        if resp.status_code != 429 or attempt == 3:
+            return _json(resp)
+        try:
+            wait = float(resp.headers.get("Retry-After", "5"))
+        except ValueError:
+            wait = 5.0
+        _sleep(min(max(wait, 1.0), 30.0))
+    raise AssertionError("unreachable")
+
+
+def _when(value) -> datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return dt.astimezone(timezone.utc).replace(tzinfo=None) if dt.tzinfo else dt
+
+
 def fetch_intune(cfg: dict, secret: str, client: httpx.Client, **_) -> list[Device]:
-    """Graph `deviceManagement/managedDevices` with an app token (DeviceManagementManagedDevices.Read.All)."""
-    token = _json(client.post(
-        f"https://login.microsoftonline.com/{cfg['tenant_id']}/oauth2/v2.0/token",
-        data={"grant_type": "client_credentials", "client_id": cfg["client_id"], "client_secret": secret,
-              "scope": "https://graph.microsoft.com/.default"}))["access_token"]
+    """Graph `deviceManagement/managedDevices` with an app token (DeviceManagementManagedDevices.Read.All).
+    Compliant also while `inGracePeriod`, as Conditional Access treats it."""
+    token = _call(client, "POST", f"https://login.microsoftonline.com/{cfg['tenant_id']}/oauth2/v2.0/token",
+                  data={"grant_type": "client_credentials", "client_id": cfg["client_id"], "client_secret": secret,
+                        "scope": "https://graph.microsoft.com/.default"})["access_token"]
     url = ("https://graph.microsoft.com/v1.0/deviceManagement/managedDevices"
            "?$select=id,deviceName,serialNumber,complianceState,lastSyncDateTime&$top=999")
     out: list[Device] = []
     while url:
-        page = _json(client.get(url, headers={"Authorization": f"Bearer {token}"}))
+        page = _call(client, "GET", url, headers={"Authorization": f"Bearer {token}"})
         for d in page.get("value", []):
             state = d.get("complianceState") or "unknown"
             out.append(Device(str(d.get("id")), _str(d.get("deviceName")), _str(d.get("serialNumber")),
-                              state == "compliant", state))
+                              state in ("compliant", "inGracePeriod"), state, _when(d.get("lastSyncDateTime"))))
         url = page.get("@odata.nextLink")
     return out
 
 
-def fetch_crowdstrike(cfg: dict, secret: str, client: httpx.Client, client_id: str | None = None, **_) -> list[Device]:
-    """Hosts with a Falcon sensor; compliant while not contained (`Hosts: Read`)."""
+def fetch_crowdstrike(cfg: dict, secret: str, client: httpx.Client, **_) -> list[Device]:
+    """Hosts with a Falcon sensor; compliant while not contained (`Hosts: Read`). The scroll query
+    has no 10,000-host ceiling."""
     base = cfg["base_url"].rstrip("/")
-    token = _json(client.post(f"{base}/oauth2/token",
-                              data={"client_id": client_id or cfg["client_id"], "client_secret": secret}))["access_token"]
+    token = _call(client, "POST", f"{base}/oauth2/token",
+                  data={"client_id": cfg["client_id"], "client_secret": secret})["access_token"]
     h = {"Authorization": f"Bearer {token}"}
     ids: list[str] = []
-    offset = 0
+    after: str | None = None
     while True:
-        page = _json(client.get(f"{base}/devices/queries/devices/v1", params={"limit": 5000, "offset": offset}, headers=h))
+        params = {"limit": 5000, **({"offset": after} if after else {})}
+        page = _call(client, "GET", f"{base}/devices/queries/devices-scroll/v1", params=params, headers=h)
         batch = page.get("resources") or []
         ids.extend(batch)
-        total = ((page.get("meta") or {}).get("pagination") or {}).get("total", 0)
-        offset += len(batch)
-        if not batch or offset >= total:
+        pagination = (page.get("meta") or {}).get("pagination") or {}
+        after = pagination.get("offset")
+        if not batch or not after or len(ids) >= pagination.get("total", 0):
             break
     out: list[Device] = []
-    for i in range(0, len(ids), 100):
-        page = _json(client.post(f"{base}/devices/entities/devices/v2", json={"ids": ids[i:i + 100]}, headers=h))
+    for i in range(0, len(ids), 500):
+        page = _call(client, "POST", f"{base}/devices/entities/devices/v2", json={"ids": ids[i:i + 500]}, headers=h)
         for d in page.get("resources") or []:
             status = d.get("status") or "unknown"
             out.append(Device(str(d.get("device_id")), _str(d.get("hostname")), _str(d.get("serial_number")),
-                              status == "normal", status))
+                              status == "normal", status, _when(d.get("last_seen"))))
     return out
 
 
@@ -130,8 +166,8 @@ def fetch_sentinelone(cfg: dict, secret: str, client: httpx.Client, **_) -> list
     out: list[Device] = []
     cursor = None
     while True:
-        params = {"limit": 1000, **({"cursor": cursor} if cursor else {})}
-        page = _json(client.get(f"{base}/web/api/v2.1/agents", params=params, headers=h))
+        params = {"limit": 1000, "isDecommissioned": "false", **({"cursor": cursor} if cursor else {})}
+        page = _call(client, "GET", f"{base}/web/api/v2.1/agents", params=params, headers=h)
         for d in page.get("data") or []:
             problems = []
             if not d.get("isActive"):
@@ -141,7 +177,7 @@ def fetch_sentinelone(cfg: dict, secret: str, client: httpx.Client, **_) -> list
             if d.get("networkStatus") == "disconnected":
                 problems.append("isolated")
             out.append(Device(str(d.get("id")), _str(d.get("computerName")), _str(d.get("serialNumber")),
-                              not problems, ", ".join(problems) or "healthy"))
+                              not problems, ", ".join(problems) or "healthy", _when(d.get("lastActiveDate"))))
         cursor = (page.get("pagination") or {}).get("nextCursor")
         if not cursor:
             return out
@@ -156,12 +192,16 @@ def _record(integration_id: int, d: Device, now: datetime) -> DeviceComplianceRe
     return DeviceComplianceRecord(
         integration_id=integration_id, external_id=d.external_id[:255], hostname=d.hostname,
         host_norm=norm_host(d.hostname), serial=d.serial, serial_norm=norm_serial(d.serial),
-        compliant=bool(d.compliant), detail=_str(d.detail, 200), seen_at=now)
+        compliant=bool(d.compliant), detail=_str(d.detail, 200), seen_at=now, last_seen=d.last_seen)
+
+
+def _http_client() -> httpx.Client:
+    return httpx.Client(timeout=TIMEOUT)  # no redirects (httpx default): the secret stays on the configured host
 
 
 def _default_fetch(integ: DeviceIntegration) -> list[Device]:
     secret = secret_box.decrypt(integ.secret, secret_box.MDM) if integ.secret else ""
-    with httpx.Client(timeout=TIMEOUT) as client:
+    with _http_client() as client:
         return FETCHERS[integ.provider](json.loads(integ.config or "{}"), secret, client)
 
 
@@ -176,16 +216,10 @@ def _error_text(integ: DeviceIntegration, exc: Exception) -> str:
     return text[:300]
 
 
-def _verdict_map(db: Session) -> dict:
-    """What the posture requirement sees, to tell whether a sync changed anything."""
-    rows = (db.query(DeviceComplianceRecord.integration_id, DeviceComplianceRecord.host_norm,
-                     DeviceComplianceRecord.serial_norm, DeviceComplianceRecord.compliant).all())
-    return {tuple(r[:3]): r[3] for r in rows}
-
-
 def sync(db: Session, integ: DeviceIntegration, fetch=None, now: datetime | None = None) -> bool:
     """Replace the integration's snapshot. A failure keeps the previous one and records the error.
-    Re-evaluates posture when the requirement is on. Returns True on success."""
+    Re-evaluates posture when the requirement is on (also with an identical snapshot: it may lift
+    failures from a stale period). Returns True on success."""
     now = now or _utcnow()
     integ.last_attempt_at = now
     try:
@@ -195,7 +229,6 @@ def sync(db: Session, integ: DeviceIntegration, fetch=None, now: datetime | None
         db.commit()
         logger.warning("MDM/EDR sync of %s failed: %s", integ.name, integ.last_error)
         return False
-    before = _verdict_map(db)
     db.query(DeviceComplianceRecord).filter(DeviceComplianceRecord.integration_id == integ.id).delete()
     seen: set[str] = set()
     for d in devices:
@@ -205,17 +238,21 @@ def sync(db: Session, integ: DeviceIntegration, fetch=None, now: datetime | None
         db.add(_record(integ.id, d, now))
     integ.last_sync_at, integ.last_error, integ.device_count = now, None, len(seen)
     db.commit()
-    if _verdict_map(db) != before:
-        _reevaluate(db, now)
+    _reevaluate(db, now)
     return True
 
 
+_last_recheck: datetime | None = None
+
+
 def _reevaluate(db: Session, now: datetime) -> None:
+    global _last_recheck
     from app.models.server_config import ServerConfig
     from app.services import posture_service
     cfg = db.query(ServerConfig).first()
     if cfg is not None and cfg.posture_managed:
         posture_service.refresh(db, now=now)
+        _last_recheck = now
 
 
 def run_if_due(db: Session, now: datetime | None = None, fetch=None) -> None:
@@ -224,7 +261,32 @@ def run_if_due(db: Session, now: datetime | None = None, fetch=None) -> None:
     for integ in db.query(DeviceIntegration).filter(DeviceIntegration.enabled.is_(True),
                                                     DeviceIntegration.provider.in_(PULL)).all():
         if integ.last_attempt_at is None or now - integ.last_attempt_at >= SYNC_EVERY:
-            sync(db, integ, fetch=fetch, now=now)
+            try:
+                sync(db, integ, fetch=fetch, now=now)
+            except Exception:  # noqa: BLE001  a DB error: the next integration gets a clean session
+                db.rollback()
+                logger.exception("MDM/EDR sync of %s failed", integ.name)
+    # Verdicts going stale change results with no new report or sync: re-check hourly.
+    if _last_recheck is None or now - _last_recheck >= RECHECK_EVERY or now < _last_recheck:
+        _reevaluate(db, now)
+
+
+def failing(db: Session, now: datetime | None = None) -> list[DeviceIntegration]:
+    """Enabled pull integrations that keep failing (for alerts)."""
+    now = now or _utcnow()
+    out = []
+    for integ in db.query(DeviceIntegration).filter(DeviceIntegration.enabled.is_(True),
+                                                    DeviceIntegration.provider.in_(PULL),
+                                                    DeviceIntegration.last_error.isnot(None)).all():
+        if integ.last_sync_at is None or now - integ.last_sync_at >= FAILING_ALERT_AFTER:
+            out.append(integ)
+    return out
+
+
+def requirement_active(db: Session) -> bool:
+    """With no enabled integration, "managed" is not applied (pausing the last one must not
+    quarantine every device)."""
+    return db.query(DeviceIntegration.id).filter(DeviceIntegration.enabled.is_(True)).first() is not None
 
 
 # --- webhooks ----------------------------------------------------------------------------------
@@ -258,7 +320,6 @@ def webhook_for(db: Session, token: str | None) -> DeviceIntegration | None:
 def ingest(db: Session, integ: DeviceIntegration, devices: list[Device], now: datetime | None = None) -> int:
     """Upsert pushed devices (by their id in the tool)."""
     now = now or _utcnow()
-    before = _verdict_map(db)
     existing = {r.external_id: r for r in db.query(DeviceComplianceRecord)
                 .filter(DeviceComplianceRecord.integration_id == integ.id,
                         DeviceComplianceRecord.external_id.in_([d.external_id for d in devices])).all()}
@@ -269,21 +330,25 @@ def ingest(db: Session, integ: DeviceIntegration, devices: list[Device], now: da
             db.add(new)
             existing[d.external_id] = new
         else:
-            for col in ("hostname", "host_norm", "serial", "serial_norm", "compliant", "detail", "seen_at"):
+            for col in ("hostname", "host_norm", "serial", "serial_norm", "compliant", "detail", "seen_at", "last_seen"):
                 setattr(row, col, getattr(new, col))
     integ.last_sync_at, integ.last_error = now, None
     db.flush()
     integ.device_count = db.query(DeviceComplianceRecord).filter(DeviceComplianceRecord.integration_id == integ.id).count()
     db.commit()
-    if _verdict_map(db) != before:
-        _reevaluate(db, now)
+    _reevaluate(db, now)
     return len(devices)
 
 
 # --- lookups -----------------------------------------------------------------------------------
 
 def verdicts(db: Session, report: dict | None, now: datetime | None = None) -> list[dict]:
-    """What each enabled integration says about the device in ``report`` (serial first)."""
+    """What each enabled integration says about the device in ``report``.
+
+    A serial known to any integration decides alone; the name is used only when no integration
+    knows the serial, and never matches a record carrying a different serial. Among duplicates
+    (re-enrolled devices) the one the tool heard from last wins.
+    """
     if not report:
         return []
     serial, host = norm_serial(report.get("serial_number")), norm_host(report.get("hostname"))
@@ -295,24 +360,29 @@ def verdicts(db: Session, report: dict | None, now: datetime | None = None) -> l
         keys.append(DeviceComplianceRecord.serial_norm == serial)
     if host:
         keys.append(DeviceComplianceRecord.host_norm == host)
+    fresh = or_(
+        and_(DeviceIntegration.provider == WEBHOOK, DeviceComplianceRecord.seen_at >= now - WEBHOOK_STALE_AFTER),
+        and_(DeviceIntegration.provider != WEBHOOK, DeviceComplianceRecord.seen_at >= now - PULL_STALE_AFTER),
+    )
     rows = (db.query(DeviceComplianceRecord, DeviceIntegration)
             .join(DeviceIntegration, DeviceIntegration.id == DeviceComplianceRecord.integration_id)
-            .filter(DeviceIntegration.enabled.is_(True), DeviceComplianceRecord.seen_at >= now - STALE_AFTER,
-                    or_(*keys))
+            .filter(DeviceIntegration.enabled.is_(True), fresh, or_(*keys))
             .all())
+    by_serial = [(r, i) for r, i in rows if serial and r.serial_norm == serial]
+    if by_serial:
+        rows, matched_by = by_serial, "serial"
+    else:
+        rows = [(r, i) for r, i in rows if host and r.host_norm == host and not (serial and r.serial_norm)]
+        matched_by = "hostname"
     best: dict[int, tuple] = {}
     for rec, integ in rows:
-        by_serial = bool(serial) and rec.serial_norm == serial
-        rank = (by_serial, rec.seen_at)
+        rank = (rec.last_seen or datetime.min, rec.seen_at, rec.id)
         if integ.id not in best or rank > best[integ.id][0]:
             best[integ.id] = (rank, rec, integ)
-    out = []
-    for iid in sorted(best):
-        (by_serial, _), rec, integ = best[iid]
-        out.append({"integration": integ.name, "provider": integ.provider, "compliant": rec.compliant,
-                    "detail": rec.detail, "matched_by": "serial" if by_serial else "hostname",
-                    "seen_at": rec.seen_at.isoformat() + "Z"})
-    return out
+    return [{"integration": integ.name, "integration_id": integ.id, "provider": integ.provider,
+             "compliant": rec.compliant, "detail": rec.detail, "matched_by": matched_by,
+             "seen_at": rec.seen_at.isoformat() + "Z"}
+            for _, (_, rec, integ) in sorted(best.items())]
 
 
 def has_identity(report: dict | None) -> bool:

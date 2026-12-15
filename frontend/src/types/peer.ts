@@ -41,7 +41,7 @@ export interface Peer {
   posture_reported_at?: string | null;
   posture_exempt?: boolean;
   /** What each MDM/EDR integration says about the device (docs/MDM-EDR.md). */
-  posture_mdm?: { integration: string; provider: string; compliant: boolean; detail: string | null;
+  posture_mdm?: { integration: string; integration_id?: number | null; provider: string | null; compliant: boolean; detail: string | null;
     matched_by: "serial" | "hostname"; seen_at: string }[];
   posture_quarantined?: boolean;
   is_system: boolean;

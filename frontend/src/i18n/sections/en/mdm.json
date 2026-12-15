@@ -20,7 +20,7 @@
   "disable": "Pause",
   "delete": "Remove",
   "deleteAria": "Remove {{name}}",
-  "deleteConfirm": "Remove {{name}}? Its devices stop counting as managed.",
+  "deleteConfirm": "Remove {{name}}? Its devices stop counting as managed (with no active integration left, the requirement is not applied).",
   "tokenOnce": "Copy the token now: it is not shown again.",
   "pushHow": "The tool posts up to 1000 devices at a time with «Authorization: Bearer <token>» to",
   "provider": "Type",
@@ -53,5 +53,13 @@
     "failing": "{{name}}: not compliant ({{detail}})",
     "bySerial": "by serial number",
     "byHostname": "by name"
-  }
+  },
+  "edit": "Edit",
+  "editAria": "Edit {{name}}",
+  "saveEdit": "Save changes",
+  "cancelEdit": "Cancel",
+  "keepSecret": "Empty: keep the current one",
+  "rotateConfirm": "New token for {{name}}? The current one stops working at once.",
+  "pauseConfirm": "Pause {{name}}? Its devices stop counting as managed (with no active integration left, the requirement is not applied).",
+  "actionError": "The action could not be completed"
 }

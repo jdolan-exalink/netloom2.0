@@ -81,8 +81,8 @@ def evaluate(cfg, report: dict | None, reported_at: datetime | None, now: dateti
         if value is not True:
             failures.append({"check": "firewall",
                              "message": "Firewall del sistema: sin dato" if _missing(value) else "El firewall del sistema está apagado"})
-    if getattr(cfg, "posture_managed", False):
-        failure = _managed_failure(report, managed or [])
+    if getattr(cfg, "posture_managed", False) and managed is not None:  # None: no enabled integration
+        failure = _managed_failure(report, managed)
         if failure:
             failures.append({"check": "managed", "message": failure})
     return (FAILING if failures else OK), failures
@@ -143,12 +143,16 @@ def refresh(db, peers=None, now: datetime | None = None, apply: bool = True) -> 
         peers = db.query(Peer).filter(Peer.peer_type == "roadwarrior", Peer.revoked_at.is_(None)).all()
     changed = []
     access_changed = False  # warn mode, or failing -> failing: nothing to re-apply
+    managed_active = False
+    if getattr(cfg, "posture_managed", False):
+        from app.services import mdm_service
+        managed_active = mdm_service.requirement_active(db)
     for peer in peers:
         if peer.peer_type != "roadwarrior":
             continue
         report = _report(peer)
         managed = None
-        if getattr(cfg, "posture_managed", False):
+        if managed_active:
             from app.services import mdm_service
             managed = mdm_service.verdicts(db, report, now)
         status, failures = evaluate(cfg, report, _reported_at(peer), now, managed=managed)

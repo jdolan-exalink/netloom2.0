@@ -51,7 +51,7 @@ def _get_server_config(db, peer=None):
 def list_peers(
     peer_type: str | None = None,
     db: Session = Depends(get_db),
-    _: User = Depends(require_admin),
+    viewer: User = Depends(require_admin),
     org: OrgScope = Depends(current_org),
 ):
     from app.services.wg_service import get_peer_statuses
@@ -62,15 +62,25 @@ def list_peers(
     result = []
     for p in peers:
         wg = wg_statuses.get(p.public_key)
-        result.append(PeerResponse.from_orm_peer(p, db=db, wg_status=wg))
+        result.append(_for_viewer(PeerResponse.from_orm_peer(p, db=db, wg_status=wg), viewer))
     return result
+
+
+def _for_viewer(row: PeerResponse, viewer: User) -> PeerResponse:
+    """MDM/EDR integrations are global (docs/MDM-EDR.md): an organization's admins see the
+    verdict, not the integration's name or detail, which may belong to another organization."""
+    if row.posture_mdm and not getattr(viewer, "is_superadmin", False):
+        row.posture_mdm = [{"integration": "MDM/EDR", "integration_id": None, "provider": None,
+                            "compliant": v["compliant"], "detail": None, "matched_by": v["matched_by"],
+                            "seen_at": v["seen_at"]} for v in row.posture_mdm]
+    return row
 
 
 @router.get("/{peer_id}", response_model=PeerResponse)
 def get_peer(
     peer_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_admin),
+    viewer: User = Depends(require_admin),
     org: OrgScope = Depends(current_org),
 ):
     from app.services.wg_service import get_peer_statuses
@@ -82,7 +92,7 @@ def get_peer(
     wg_statuses = get_peer_statuses()
     wg = wg_statuses.get(peer.public_key)
 
-    return PeerResponse.from_orm_peer(peer, db=db, wg_status=wg)
+    return _for_viewer(PeerResponse.from_orm_peer(peer, db=db, wg_status=wg), viewer)
 
 
 @router.post("/roadwarrior", response_model=PeerResponse, status_code=status.HTTP_201_CREATED)

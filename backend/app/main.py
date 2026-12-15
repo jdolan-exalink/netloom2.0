@@ -87,11 +87,6 @@ async def watch_alerts():
 
         with SessionLocal() as db:
             try:
-                from app.services import mdm_service
-                mdm_service.run_if_due(db)  # MDM/EDR snapshots before posture looks (docs/MDM-EDR.md)
-            except Exception:
-                logging.getLogger(__name__).exception("MDM/EDR sync failed")
-            try:
                 posture_service.sweep(db)  # stale reports become "unknown" before alerts look
             except Exception:
                 logging.getLogger(__name__).exception("Posture sweep failed")
@@ -111,6 +106,23 @@ async def watch_alerts():
                 logging.getLogger(__name__).exception("Alert evaluation failed")
     while True:
         await asyncio.sleep(max(15, settings.alert_interval))
+        if await is_leader():
+            await asyncio.to_thread(tick)
+
+
+async def watch_mdm():
+    """MDM/EDR syncs (docs/MDM-EDR.md) in their own loop: a slow tenant never delays failover or alerts."""
+    from app.services import mdm_service
+
+    def tick():
+        with SessionLocal() as db:
+            try:
+                mdm_service.run_if_due(db)
+            except Exception:
+                db.rollback()
+                logging.getLogger(__name__).exception("MDM/EDR sync failed")
+    while True:
+        await asyncio.sleep(60)
         if await is_leader():
             await asyncio.to_thread(tick)
 
@@ -185,7 +197,7 @@ async def lifespan(app: FastAPI):
         db.close()
     await asyncio.to_thread(_ensure_overlays_up)
 
-    watchers = [asyncio.create_task(w()) for w in (watch_leader, watch_routes, watch_routers, watch_alerts, watch_backups, watch_flows)]
+    watchers = [asyncio.create_task(w()) for w in (watch_leader, watch_routes, watch_routers, watch_alerts, watch_backups, watch_flows, watch_mdm)]
     try:
         yield
     finally:

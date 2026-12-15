@@ -11,7 +11,9 @@ Newest first.
   Microsoft Intune, CrowdStrike Falcon or SentinelOne (synced every 15 minutes), or any tool
   posting to the new webhook `POST /api/v1/device-compliance`, says it is compliant. Devices are
   matched by the serial number and hostname that apps now send in their posture report. The
-  device detail shows each integration's verdict. See [docs/MDM-EDR.md](docs/MDM-EDR.md).
+  device detail shows each integration's verdict. A failing integration opens an alert after an
+  hour; verdicts are trusted for 3 days (pulled) or 7 (webhook). With no enabled integration the
+  requirement is not applied. See [docs/MDM-EDR.md](docs/MDM-EDR.md).
   Migration `c0d1e2f3a4b5`.
 
 - Client heartbeats are audited only on changes (status other than connected, a newly applied revision, or the first report after 5 minutes of silence) instead of on every report (~8,600 rows per device a day).

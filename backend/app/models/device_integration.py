@@ -48,4 +48,5 @@ class DeviceComplianceRecord(Base):
     serial_norm: Mapped[str | None] = mapped_column(String, nullable=True)
     compliant: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
     detail: Mapped[str | None] = mapped_column(String, nullable=True)
-    seen_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    seen_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)  # when NetLoom got it
+    last_seen: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # when the tool last heard from it

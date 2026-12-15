@@ -71,6 +71,7 @@ class SystemState:
     last_backup_at: datetime | None = None
     installed_at: datetime | None = None
     directory_sync_error: str | None = None  # last AD directory sync error, while the sync is on
+    mdm_failures: list = field(default_factory=list)  # (id, name, error): MDM/EDR integrations not syncing
     failovers: list = field(default_factory=list)  # failover_service.Failover: networks on their backup site
     track_backups: bool = True  # False on PostgreSQL: backups are pg_dump, outside NetLoom's view
     # Automatic daily backups (None when disabled/unsupported): the newest attempt's error, and
@@ -109,6 +110,13 @@ def evaluate(state: SystemState) -> list[DesiredAlert]:
         out.append(DesiredAlert(
             key="directory_sync_failed", kind="directory_sync_failed", severity="warning",
             subject="Active Directory", message=f"La sincronización con el directorio falló: {state.directory_sync_error}",
+        ))
+
+    for iid, name, error in state.mdm_failures:
+        out.append(DesiredAlert(
+            key=f"mdm_sync_failed:{iid}", kind="mdm_sync_failed", severity="warning", subject=name,
+            message=(f"La integración MDM/EDR {name} no sincroniza: {error}. Si sigue así, sus equipos "
+                     "dejan de contar como gestionados a los 3 días."),
         ))
 
     for f in state.failovers:
@@ -332,11 +340,12 @@ def collect_state(db: Session, now: datetime | None = None) -> SystemState:
         overlays_up[ov.interface_name] = watched_state(ov.interface_name, config_path(ov.interface_name))
         overlay_names[ov.interface_name] = ov.name
 
-    from app.services import directory_sync_service, failover_service
+    from app.services import directory_sync_service, failover_service, mdm_service
     return SystemState(
         now=now,
         peers=peers,
         directory_sync_error=directory_sync_service.last_error(db),
+        mdm_failures=[(i.id, i.name, i.last_error) for i in mdm_service.failing(db, now)],
         failovers=failover_service.active(db),
         wg_up=wg_up,
         overlays_up=overlays_up,

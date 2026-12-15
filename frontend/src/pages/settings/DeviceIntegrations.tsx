@@ -13,6 +13,14 @@ const FIELDS: Record<DeviceIntegrationProvider, string[]> = {
 };
 const PROVIDERS = Object.keys(FIELDS) as DeviceIntegrationProvider[];
 
+/** The server's reason (FastAPI `detail`: text, or a 422 list), else null. */
+function reason(err: unknown): string | null {
+  const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) return detail.map((d) => String((d as { msg?: string }).msg ?? "").replace(/^Value error, /, "")).join(". ");
+  return null;
+}
+
 /** Settings → Server → Device security → MDM / EDR (docs/MDM-EDR.md). */
 export function DeviceIntegrations() {
   const { t } = useTranslation();
@@ -23,6 +31,22 @@ export function DeviceIntegrations() {
   const [config, setConfig] = useState<Record<string, string>>({});
   const [secret, setSecret] = useState("");
   const [token, setToken] = useState<string | null>(null);
+  const [editing, setEditing] = useState<DeviceIntegration | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const reset = () => {
+    setEditing(null);
+    setName("");
+    setConfig({});
+    setSecret("");
+  };
+  const startEdit = (i: DeviceIntegration) => {
+    setEditing(i);
+    setProvider(i.provider);
+    setName(i.name);
+    setConfig({ ...i.config });
+    setSecret("");
+    setToken(null);
+  };
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["device-integrations"] });
     qc.invalidateQueries({ queryKey: ["peers"] });
@@ -31,28 +55,32 @@ export function DeviceIntegrations() {
   const create = useMutation({
     mutationFn: () => {
       const cfg = Object.fromEntries(FIELDS[provider].map((k) => [k, (config[k] ?? "").trim()]));
+      if (editing) {
+        const body = secret ? { name: name.trim(), config: cfg, secret } : { name: name.trim(), config: cfg };
+        return systemApi.updateDeviceIntegration(editing.id, body).then((r) => r.data);
+      }
       const body = provider === "webhook"
         ? { provider, name: name.trim(), config: cfg }
         : { provider, name: name.trim(), config: cfg, secret };
       return systemApi.createDeviceIntegration(body).then((r) => r.data);
     },
     onSuccess: (data) => {
-      setToken(data.token ?? null);
-      setName("");
-      setConfig({});
-      setSecret("");
+      setToken(editing ? null : data.token ?? null);
+      reset();
       refresh();
     },
   });
-  const sync = useMutation({ mutationFn: (id: number) => systemApi.syncDeviceIntegration(id), onSuccess: refresh });
+  const onAction = { onSuccess: () => { setActionError(null); refresh(); }, onError: (e: unknown) => setActionError(reason(e) ?? t("mdm.actionError")) };
+  const sync = useMutation({ mutationFn: (id: number) => systemApi.syncDeviceIntegration(id), ...onAction });
   const toggle = useMutation({
     mutationFn: (i: DeviceIntegration) => systemApi.updateDeviceIntegration(i.id, { enabled: !i.enabled }),
-    onSuccess: refresh,
+    ...onAction,
   });
-  const remove = useMutation({ mutationFn: (id: number) => systemApi.deleteDeviceIntegration(id), onSuccess: refresh });
+  const remove = useMutation({ mutationFn: (id: number) => systemApi.deleteDeviceIntegration(id), ...onAction });
   const rotate = useMutation({
     mutationFn: (id: number) => systemApi.rotateDeviceIntegrationToken(id).then((r) => r.data.token),
-    onSuccess: (tok) => setToken(tok),
+    onSuccess: (tok) => { setActionError(null); setToken(tok); },
+    onError: (e: unknown) => setActionError(reason(e) ?? t("mdm.actionError")),
   });
 
   const pushUrl = `${window.location.origin}/api/v1/device-compliance`;
@@ -87,11 +115,17 @@ export function DeviceIntegrations() {
                   </button>
                 ) : (
                   <button type="button" className="rounded-full border px-3 py-1 text-xs"
-                    aria-label={t("mdm.rotateAria", { name: i.name })} onClick={() => rotate.mutate(i.id)}>
+                    aria-label={t("mdm.rotateAria", { name: i.name })}
+                    onClick={() => window.confirm(t("mdm.rotateConfirm", { name: i.name })) && rotate.mutate(i.id)}>
                     {t("mdm.rotate")}
                   </button>
                 )}
-                <button type="button" className="rounded-full border px-3 py-1 text-xs" onClick={() => toggle.mutate(i)}>
+                <button type="button" className="rounded-full border px-3 py-1 text-xs"
+                  aria-label={t("mdm.editAria", { name: i.name })} onClick={() => startEdit(i)}>
+                  {t("mdm.edit")}
+                </button>
+                <button type="button" className="rounded-full border px-3 py-1 text-xs"
+                  onClick={() => (i.enabled ? window.confirm(t("mdm.pauseConfirm", { name: i.name })) : true) && toggle.mutate(i)}>
                   {i.enabled ? t("mdm.disable") : t("mdm.enable")}
                 </button>
                 <button type="button" className="rounded-full border px-3 py-1 text-xs text-danger"
@@ -105,6 +139,7 @@ export function DeviceIntegrations() {
         </ul>
       )}
 
+      {actionError && <p role="alert" className="text-sm text-danger">{actionError}</p>}
       {token && (
         <div className="rounded-m3-md bg-warning/10 p-3 text-sm text-on-surface">
           <p>{t("mdm.tokenOnce")}</p>
@@ -117,6 +152,7 @@ export function DeviceIntegrations() {
         <label className="space-y-1 text-sm text-on-surface">
           <span className="block">{t("mdm.provider")}</span>
           <select aria-label={t("mdm.provider")} className="h-10 w-full rounded-m3-md border bg-surface px-2" value={provider}
+            disabled={!!editing}
             onChange={(e) => { setProvider(e.target.value as DeviceIntegrationProvider); setConfig({}); }}>
             {PROVIDERS.map((p) => <option key={p} value={p}>{t(`mdm.providers.${p}`)}</option>)}
           </select>
@@ -136,16 +172,20 @@ export function DeviceIntegrations() {
         {provider !== "webhook" && (
           <label className="space-y-1 text-sm text-on-surface">
             <span className="block">{t(`mdm.secret.${provider}`)}</span>
-            <Input aria-label={t(`mdm.secret.${provider}`)} type="password" autoComplete="off" value={secret} required
+            <Input aria-label={t(`mdm.secret.${provider}`)} type="password" autoComplete="off" value={secret}
+              required={!editing} placeholder={editing ? t("mdm.keepSecret") : undefined}
               onChange={(e) => setSecret(e.target.value)} />
           </label>
         )}
         <p className="text-xs text-on-surface-variant sm:col-span-2">{t(`mdm.help.${provider}`)}</p>
         <div className="sm:col-span-2 flex items-center gap-3">
           <button type="submit" disabled={create.isPending} className="rounded-full bg-primary px-6 py-2 font-bold text-on-primary disabled:opacity-50">
-            {t("mdm.add")}
+            {editing ? t("mdm.saveEdit") : t("mdm.add")}
           </button>
-          {create.isError && <span role="alert" className="text-sm text-danger">{t("mdm.addError")}</span>}
+          {editing && (
+            <button type="button" className="rounded-full border px-6 py-2" onClick={reset}>{t("mdm.cancelEdit")}</button>
+          )}
+          {create.isError && <span role="alert" className="text-sm text-danger">{reason(create.error) ?? t("mdm.addError")}</span>}
         </div>
       </form>
     </div>

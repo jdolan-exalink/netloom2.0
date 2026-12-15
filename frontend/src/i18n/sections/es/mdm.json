@@ -20,7 +20,7 @@
   "disable": "Pausar",
   "delete": "Quitar",
   "deleteAria": "Quitar {{name}}",
-  "deleteConfirm": "¿Quitar {{name}}? Sus equipos dejan de contar como gestionados.",
+  "deleteConfirm": "¿Quitar {{name}}? Sus equipos dejan de contar como gestionados (si no queda ninguna integración activa, el requisito no se aplica).",
   "tokenOnce": "Copiá el token ahora: no se vuelve a mostrar.",
   "pushHow": "La herramienta envía hasta 1000 equipos por vez con «Authorization: Bearer <token>» a",
   "provider": "Tipo",
@@ -53,5 +53,13 @@
     "failing": "{{name}}: no cumple ({{detail}})",
     "bySerial": "por número de serie",
     "byHostname": "por nombre"
-  }
+  },
+  "edit": "Editar",
+  "editAria": "Editar {{name}}",
+  "saveEdit": "Guardar cambios",
+  "cancelEdit": "Cancelar",
+  "keepSecret": "Vacío: se mantiene el actual",
+  "rotateConfirm": "¿Nuevo token para {{name}}? El actual deja de funcionar enseguida.",
+  "pauseConfirm": "¿Pausar {{name}}? Sus equipos dejan de contar como gestionados (si no queda ninguna integración activa, el requisito no se aplica).",
+  "actionError": "No se pudo completar la acción"
 }

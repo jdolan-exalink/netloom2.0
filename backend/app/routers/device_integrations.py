@@ -136,9 +136,14 @@ def update_integration(iid: int, body: IntegrationUpdate, db: Session = Depends(
         integ.enabled = data["enabled"]
     if data.get("config") is not None:
         try:
-            integ.config = json.dumps(_check_config(integ.provider, data["config"]))
+            new = _check_config(integ.provider, data["config"])
         except ValueError as e:
             raise HTTPException(422, str(e)) from e
+        old = json.loads(integ.config or "{}")
+        if new.get("base_url") != old.get("base_url") and not data.get("secret"):
+            # The stored secret only ever goes to the host it was given for.
+            raise HTTPException(422, "Al cambiar la URL volvé a cargar el secreto")
+        integ.config = json.dumps(new)
     if data.get("secret") and integ.provider in mdm_service.PULL:
         integ.secret = secret_box.encrypt(data["secret"], secret_box.MDM)
     db.commit()

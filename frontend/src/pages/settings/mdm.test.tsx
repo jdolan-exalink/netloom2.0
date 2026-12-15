@@ -70,4 +70,46 @@ describe("MDM / EDR", () => {
     expect(await screen.findByText("nlc_abc")).toBeInTheDocument();
     expect(screen.getByText(/\/api\/v1\/device-compliance/)).toBeInTheDocument();
   });
+
+  it("edits an integration: a new secret without re-creating it", async () => {
+    systemApi.updateDeviceIntegration.mockResolvedValue({ data: INTUNE });
+    renderIt();
+    await userEvent.click(await screen.findByRole("button", { name: "Editar Intune" }));
+    expect(screen.getByLabelText("Tenant ID")).toHaveValue("t");
+    await userEvent.type(screen.getByLabelText("Client secret"), "nuevo");
+    await userEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    expect(systemApi.updateDeviceIntegration).toHaveBeenCalledWith(1, {
+      name: "Intune", config: { tenant_id: "t", client_id: "c" }, secret: "nuevo" });
+  });
+
+  it("keeps the secret when it is left empty", async () => {
+    systemApi.updateDeviceIntegration.mockResolvedValue({ data: INTUNE });
+    renderIt();
+    await userEvent.click(await screen.findByRole("button", { name: "Editar Intune" }));
+    await userEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    expect(systemApi.updateDeviceIntegration).toHaveBeenCalledWith(1, {
+      name: "Intune", config: { tenant_id: "t", client_id: "c" } });
+  });
+
+  it("asks before replacing a webhook's token", async () => {
+    systemApi.listDeviceIntegrations.mockResolvedValue({ data: [{ ...INTUNE, provider: "webhook", name: "Jamf", config: {} }] });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    renderIt();
+    await userEvent.click(await screen.findByRole("button", { name: "Nuevo token para Jamf" }));
+    expect(confirm).toHaveBeenCalled();
+    expect(systemApi.rotateDeviceIntegrationToken).not.toHaveBeenCalled();
+    confirm.mockRestore();
+  });
+
+  it("shows the server's reason when adding fails", async () => {
+    systemApi.listDeviceIntegrations.mockResolvedValue({ data: [] });
+    systemApi.createDeviceIntegration.mockRejectedValue({ response: { data: { detail: "La URL tiene que ser https://" } } });
+    renderIt();
+    await userEvent.selectOptions(await screen.findByLabelText("Tipo"), "sentinelone");
+    await userEvent.type(screen.getByLabelText("Nombre"), "S1");
+    await userEvent.type(screen.getByLabelText("URL de la API"), "http://x");
+    await userEvent.type(screen.getByLabelText("API token"), "t");
+    await userEvent.click(screen.getByRole("button", { name: "Agregar integración" }));
+    expect(await screen.findByText(/La URL tiene que ser https:\/\//)).toBeInTheDocument();
+  });
 });

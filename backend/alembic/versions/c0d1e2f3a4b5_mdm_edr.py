@@ -46,6 +46,7 @@ def upgrade() -> None:
         sa.Column("compliant", sa.Boolean(), nullable=False, server_default=sa.false()),
         sa.Column("detail", sa.String(), nullable=True),
         sa.Column("seen_at", sa.DateTime(), nullable=False),
+        sa.Column("last_seen", sa.DateTime(), nullable=True),
         sa.UniqueConstraint("integration_id", "external_id", name="uq_device_compliance_ext"),
     )
     op.create_index("ix_device_compliance_integration_id", "device_compliance", ["integration_id"])

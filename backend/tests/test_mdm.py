@@ -25,6 +25,11 @@ def no_wireguard(monkeypatch):
     monkeypatch.setattr(iptables_service, "apply_iptables_rules", lambda *a, **k: None)
 
 
+@pytest.fixture(autouse=True)
+def fresh_recheck(monkeypatch):
+    monkeypatch.setattr(mdm_service, "_last_recheck", None)
+
+
 @pytest.fixture
 def cfg(db):
     c = ServerConfig(private_key="k", public_key="p", listen_port=51820, address="100.169.0.1/16", endpoint="vpn")
@@ -93,26 +98,49 @@ def test_intune_reads_every_page_with_an_app_token():
         ("a", "ANA-NB", "PF1", True, "compliant"), ("b", "LUIS-PC", "PF2", False, "noncompliant")]
 
 
-def test_crowdstrike_contained_hosts_are_not_compliant():
+def test_crowdstrike_uses_the_scroll_query_and_contained_hosts_fail():
+    """Review I6: /devices/queries/devices/v1 stops at 10,000 hosts; the scroll query does not."""
     def handler(req: httpx.Request):
         p = req.url.path
         if p == "/oauth2/token":
             return httpx.Response(201, json={"access_token": "cs", "expires_in": 1799})
         assert req.headers["authorization"] == "Bearer cs"
-        if p == "/devices/queries/devices/v1":
-            offset = int(req.url.params.get("offset", "0"))
-            ids = ["h1", "h2"] if offset == 0 else []
-            return httpx.Response(200, json={"resources": ids, "meta": {"pagination": {"total": 2, "offset": offset + len(ids)}}})
+        if p == "/devices/queries/devices-scroll/v1":
+            token = req.url.params.get("offset")
+            if not token:
+                return httpx.Response(200, json={"resources": ["h1"], "meta": {"pagination": {"offset": "tok-2", "total": 2}}})
+            assert token == "tok-2"
+            return httpx.Response(200, json={"resources": ["h2"], "meta": {"pagination": {"offset": "tok-3", "total": 2}}})
         if p == "/devices/entities/devices/v2":
             assert json.loads(req.content)["ids"] == ["h1", "h2"]
             return httpx.Response(200, json={"resources": [
-                {"device_id": "h1", "hostname": "ana-nb", "serial_number": "PF1", "status": "normal"},
+                {"device_id": "h1", "hostname": "ana-nb", "serial_number": "PF1", "status": "normal",
+                 "last_seen": "2026-12-15T11:00:00Z"},
                 {"device_id": "h2", "hostname": "luis-pc", "serial_number": "PF2", "status": "contained"}]})
         raise AssertionError(p)
 
-    devices = mdm_service.fetch_crowdstrike({"base_url": "https://api.us-2.crowdstrike.com"}, "s3cret",
-                                            _client(handler), client_id="cid")
+    devices = mdm_service.fetch_crowdstrike({"base_url": "https://api.us-2.crowdstrike.com", "client_id": "cid"},
+                                            "s3cret", _client(handler))
     assert [(d.hostname, d.compliant, d.detail) for d in devices] == [("ana-nb", True, "normal"), ("luis-pc", False, "contained")]
+    assert devices[0].last_seen == datetime(2026, 12, 15, 11, 0, 0)
+
+
+def test_intune_grace_period_counts_as_compliant_and_429_is_retried(monkeypatch):
+    """Review I7: Conditional Access treats inGracePeriod as compliant; Graph throttles with 429."""
+    monkeypatch.setattr(mdm_service, "_sleep", lambda s: None)
+    calls = {"graph": 0}
+
+    def handler(req: httpx.Request):
+        if req.url.host == "login.microsoftonline.com":
+            return httpx.Response(200, json={"access_token": "tok"})
+        calls["graph"] += 1
+        if calls["graph"] == 1:
+            return httpx.Response(429, headers={"Retry-After": "2"})
+        return httpx.Response(200, json={"value": [
+            {"id": "a", "deviceName": "ANA", "serialNumber": "PF1", "complianceState": "inGracePeriod"}]})
+
+    devices = mdm_service.fetch_intune({"tenant_id": "t", "client_id": "c"}, "s", _client(handler))
+    assert devices[0].compliant and devices[0].detail == "inGracePeriod" and calls["graph"] == 2
 
 
 def test_sentinelone_infected_or_isolated_agents_are_not_compliant():
@@ -162,14 +190,16 @@ def test_a_failed_sync_keeps_the_last_snapshot(db, cfg):
     assert "no route" in integ.last_error and integ.last_sync_at == NOW
 
 
-def test_sync_error_never_leaks_the_secret(db, cfg):
-    integ = _integration(db)
+def test_sync_error_never_leaks_the_secret(db, cfg, monkeypatch):
+    """A real provider error through the default fetch path (the secret echoed by the server)."""
+    integ = _integration(db, provider="sentinelone", name="S1", base_url="https://acme.sentinelone.net")
 
-    def boom(i):
-        raise RuntimeError("bad credentials s3cret")
-    mdm_service.sync(db, integ, fetch=boom, now=NOW)
+    def handler(req):
+        raise httpx.ConnectError(f"refused for {req.headers['authorization']}")
+    monkeypatch.setattr(mdm_service, "_http_client", lambda: _client(handler))
+    mdm_service.sync(db, integ, now=NOW)
     db.refresh(integ)
-    assert "s3cret" not in integ.last_error
+    assert integ.last_error and "s3cret" not in integ.last_error and "***" in integ.last_error
 
 
 def test_run_if_due_syncs_pull_integrations_every_15_minutes(db, cfg):
@@ -410,3 +440,131 @@ def test_device_detail_lists_mdm_verdicts(client, auth_headers, db, ana):
     db.commit()
     row = next(p for p in client.get("/api/peers", headers=auth_headers).json() if p["id"] == ana.peer.id)
     assert [(v["integration"], v["compliant"]) for v in row["posture_mdm"]] == [("Intune", True)]
+
+
+
+# --- review fixes -----------------------------------------------------------------------------
+
+def _managed_on(db, mode="warn"):
+    c = db.query(ServerConfig).first()
+    c.posture_managed, c.posture_mode = True, mode
+    db.commit()
+
+
+def test_recovery_after_an_outage_reevaluates(db, ana):
+    """Review C1: the same snapshot after a stale period must lift the failure."""
+    _managed_on(db)
+    integ = _integration(db)
+    _record(db, integ, ext="a", host="ANA-NB", compliant=True, seen=NOW - timedelta(days=8))
+    ana.peer.posture_report = json.dumps({"hostname": "ANA-NB"})
+    ana.peer.posture_reported_at = NOW
+    db.commit()
+    posture_service.refresh(db, now=NOW)
+    db.refresh(ana.peer)
+    assert ana.peer.posture_status == "failing"
+    mdm_service.sync(db, integ, fetch=lambda i: [_dev("a", "ANA-NB", None, ok=True)], now=NOW)
+    db.refresh(ana.peer)
+    assert ana.peer.posture_status == "ok"
+
+
+def test_records_going_stale_are_noticed_without_a_new_report(db, ana):
+    """Review C1: a snapshot crossing its stale line re-evaluates within the hour."""
+    _managed_on(db)
+    hook, _ = mdm_service.create_webhook(db, "Jamf")
+    _record(db, hook, host="ANA-NB", compliant=True, seen=NOW - mdm_service.WEBHOOK_STALE_AFTER + timedelta(minutes=30))
+    ana.peer.posture_report = json.dumps({"hostname": "ANA-NB"})
+    ana.peer.posture_reported_at = NOW + timedelta(hours=2)  # its report is still fresh
+    db.commit()
+    mdm_service.run_if_due(db, now=NOW, fetch=lambda i: [])
+    db.refresh(ana.peer)
+    assert ana.peer.posture_status == "ok"
+    mdm_service.run_if_due(db, now=NOW + timedelta(hours=1, minutes=1), fetch=lambda i: [])
+    db.refresh(ana.peer)
+    assert ana.peer.posture_status == "failing"
+
+
+def test_pull_snapshots_go_stale_sooner_than_webhooks(db, cfg):
+    """Review I2: a cached EDR "normal" is trusted for 3 days, a pushed one for 7."""
+    pull = _integration(db)
+    _record(db, pull, ext="a", host="ANA-NB", seen=NOW - timedelta(days=4))
+    hook, _ = mdm_service.create_webhook(db, "Jamf")
+    _record(db, hook, ext="b", host="ANA-NB", seen=NOW - timedelta(days=4))
+    assert [v["integration"] for v in mdm_service.verdicts(db, {"hostname": "ana-nb"}, NOW)] == ["Jamf"]
+
+
+def test_a_failing_integration_opens_an_alert(db, cfg):
+    """Review I2: a broken integration is visible before devices start failing."""
+    from app.services import alert_service
+    integ = _integration(db)
+    integ.last_error, integ.last_attempt_at, integ.last_sync_at = "HTTPStatusError: 401", NOW, NOW - timedelta(hours=2)
+    db.commit()
+    state = alert_service.collect_state(db, now=NOW)
+    alerts = {a.key: a for a in alert_service.evaluate(state)}
+    assert f"mdm_sync_failed:{integ.id}" in alerts
+    assert "Intune" in alerts[f"mdm_sync_failed:{integ.id}"].message
+
+
+def test_no_enabled_integration_means_the_requirement_is_inactive(db, ana):
+    """Review I3: pausing or deleting the last integration must not quarantine everyone."""
+    _managed_on(db, mode="enforce")
+    ana.peer.posture_report = json.dumps({"hostname": "ANA-NB"})
+    ana.peer.posture_reported_at = NOW
+    db.commit()
+    posture_service.refresh(db, now=NOW)
+    db.refresh(ana.peer)
+    assert ana.peer.posture_status == "ok"
+
+
+def test_a_serial_known_anywhere_beats_a_hostname_elsewhere(db, cfg):
+    """Review I4: renaming a laptop after a compliant one must not pass."""
+    a = _integration(db, name="Intune")
+    b = _integration(db, name="Otro")
+    _record(db, a, ext="x", host="WORK-NB", serial="PF2", compliant=False)
+    _record(db, b, ext="y", host="WORK-NB", serial=None, compliant=True)
+    v = mdm_service.verdicts(db, {"hostname": "WORK-NB", "serial_number": "PF2"}, NOW)
+    assert [(x["integration"], x["compliant"]) for x in v] == [("Intune", False)]
+
+
+def test_hostname_never_matches_a_record_with_another_serial(db, cfg):
+    integ = _integration(db)
+    _record(db, integ, host="WORK-NB", serial="PF1", compliant=True)
+    assert mdm_service.verdicts(db, {"hostname": "WORK-NB", "serial_number": "PF9"}, NOW) == []
+    # Without a serial in the report the name still works.
+    assert mdm_service.verdicts(db, {"hostname": "WORK-NB"}, NOW)[0]["compliant"]
+
+
+def test_duplicates_prefer_the_device_seen_last(db, cfg):
+    integ = _integration(db)
+    for ext, ok, seen in (("old", True, NOW - timedelta(days=30)), ("new", False, NOW - timedelta(hours=1))):
+        r = _record(db, integ, ext=ext, host="ANA-NB", compliant=ok)
+        r.last_seen = seen
+    db.commit()
+    assert mdm_service.verdicts(db, {"hostname": "ana-nb"}, NOW)[0]["compliant"] is False
+
+
+def test_org_admins_see_a_generic_verdict(client, db, ana):
+    """Review I8: integrations are global; another org's names and details stay hidden."""
+    from tests.test_flow_logs import _org_admin
+    from tests.test_overlays import _as
+    integ = _integration(db, name="Intune – Cliente A")
+    _record(db, integ, host="ANA-NB", compliant=False, detail="noncompliant", seen=datetime.utcnow())
+    ana.peer.posture_report = json.dumps({"hostname": "ana-nb"})
+    db.commit()
+    _as(client, _org_admin(db, "orgadmin", 1))
+    row = next(p for p in client.get("/api/peers").json() if p["id"] == ana.peer.id)
+    assert row["posture_mdm"] == [{"integration": "MDM/EDR", "provider": None, "compliant": False, "detail": None,
+                                   "matched_by": "hostname", "seen_at": row["posture_mdm"][0]["seen_at"],
+                                   "integration_id": None}]
+
+
+def test_changing_the_url_requires_the_secret_again(client, auth_headers, db, cfg):
+    """Review minor: a new base_url with the stored secret would send it anywhere."""
+    iid = client.post("/api/system/device-integrations", headers=auth_headers, json={
+        "provider": "sentinelone", "name": "S1", "config": {"base_url": "https://acme.sentinelone.net"},
+        "secret": "s3cret"}).json()["id"]
+    r = client.put(f"/api/system/device-integrations/{iid}", headers=auth_headers,
+                   json={"config": {"base_url": "https://evil.example.com"}})
+    assert r.status_code == 422
+    r = client.put(f"/api/system/device-integrations/{iid}", headers=auth_headers,
+                   json={"config": {"base_url": "https://acme2.sentinelone.net"}, "secret": "nuevo"})
+    assert r.status_code == 200 and r.json()["config"]["base_url"] == "https://acme2.sentinelone.net"
