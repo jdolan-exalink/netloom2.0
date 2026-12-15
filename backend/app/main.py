@@ -22,7 +22,7 @@ from app.routers.enrollment import router as enrollment_router
 from app.routers.gateways import router as gateways_router
 from app.routers.api_tokens import router as api_tokens_router
 from app.routers.sso import router as sso_router
-from app.routers import audit, auth, connection_logs, dashboard, groups, networks, onboarding, peers, policies, speedtest, system, users, version
+from app.routers import audit, auth, connection_logs, flow_logs, dashboard, groups, networks, onboarding, peers, policies, speedtest, system, users, version
 from app.routers.devices import router as devices_router
 from app.routers.client import router as client_router
 from app.routers.ip_groups import router as ip_groups_router
@@ -85,6 +85,12 @@ async def watch_alerts():
         await asyncio.sleep(max(15, settings.alert_interval))
         if await is_leader():
             await asyncio.to_thread(tick)
+
+
+async def watch_flows():
+    """Flow logs (docs/FLOW-LOGS.md): conntrack events → flow_logs, on the leader while enabled."""
+    from app.services import flow_log_service
+    await flow_log_service.run_collector(SessionLocal, is_leader)
 
 
 async def watch_leader():
@@ -151,7 +157,7 @@ async def lifespan(app: FastAPI):
         db.close()
     await asyncio.to_thread(_ensure_overlays_up)
 
-    watchers = [asyncio.create_task(w()) for w in (watch_leader, watch_routes, watch_routers, watch_alerts, watch_backups)]
+    watchers = [asyncio.create_task(w()) for w in (watch_leader, watch_routes, watch_routers, watch_alerts, watch_backups, watch_flows)]
     try:
         yield
     finally:
@@ -212,6 +218,8 @@ app.include_router(users.router)
 app.include_router(devices_router)
 app.include_router(client_router)
 app.include_router(connection_logs.router)
+app.include_router(flow_logs.router)
+app.include_router(flow_logs.settings_router)
 app.include_router(version.router)
 app.include_router(topology_router)
 app.include_router(access_router)

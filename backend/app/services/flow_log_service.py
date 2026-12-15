@@ -217,3 +217,142 @@ def purge(db: Session, retention_days: int, now: datetime | None = None) -> int:
     )).delete(synchronize_session=False)
     db.commit()
     return count
+
+
+# ── Collector loop (leader only, while enabled) ───────────────────────────────
+
+import asyncio  # noqa: E402
+import logging  # noqa: E402
+import time  # noqa: E402
+
+logger = logging.getLogger(__name__)
+
+STATUS: dict = {"running": False, "last_error": None}
+RESOLVER_TTL = 60.0
+PURGE_EVERY = 3600.0
+ACCT_SYSCTL = "/proc/sys/net/netfilter/nf_conntrack_acct"
+
+
+def conntrack_cmd() -> list[str]:
+    return ["conntrack", "-E", "-e", "NEW,DESTROY", "-o", "timestamp,id"]
+
+
+def _read_settings(session_factory) -> tuple[bool, int]:
+    with session_factory() as db:
+        cfg = db.query(ServerConfig).first()
+        if cfg is None:
+            return False, 7
+        return bool(cfg.flow_logs_enabled), int(cfg.flow_logs_retention_days or 7)
+
+
+def _enable_accounting() -> None:
+    """Byte counters on DESTROY need nf_conntrack_acct; without it flows are logged with no bytes."""
+    try:
+        with open(ACCT_SYSCTL) as fh:
+            if fh.read().strip() == "1":
+                return
+        with open(ACCT_SYSCTL, "w") as fh:
+            fh.write("1")
+    except OSError as exc:
+        logger.warning("Flow logs: could not enable %s (%s); bytes will be empty", ACCT_SYSCTL, exc)
+
+
+def _purge(session_factory, days: int) -> None:
+    with session_factory() as db:
+        purge(db, days)
+
+
+class _Writer:
+    def __init__(self, session_factory):
+        self.session_factory = session_factory
+        self.recorder = FlowRecorder()
+        self.resolver: Resolver | None = None
+        self.resolver_at = 0.0
+
+    def flush(self) -> None:
+        with self.session_factory() as db:
+            try:
+                if self.resolver is None or time.monotonic() - self.resolver_at >= RESOLVER_TTL:
+                    self.resolver, self.resolver_at = Resolver(db), time.monotonic()
+                self.recorder.flush(db, self.resolver)
+            except Exception:  # noqa: BLE001  never let one bad batch stop the collector
+                db.rollback()
+                logger.exception("Flow logs: could not write a batch")
+
+
+async def _still_wanted(session_factory, is_leader) -> bool:
+    enabled, _ = await asyncio.to_thread(_read_settings, session_factory)
+    return enabled and await is_leader()
+
+
+async def _run_process(session_factory, is_leader, flush_every: float, check_every: float) -> str | None:
+    """Run conntrack until it dies (→ error text) or the feature/leadership goes away (→ None)."""
+    proc = await asyncio.create_subprocess_exec(
+        *conntrack_cmd(), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+    STATUS.update(running=True, last_error=None)
+    writer = _Writer(session_factory)
+    last_flush = last_check = time.monotonic()
+    died = False
+    try:
+        while True:
+            try:
+                line = await asyncio.wait_for(proc.stdout.readline(), timeout=flush_every)
+            except asyncio.TimeoutError:
+                line = None
+            if line == b"":
+                died = True
+                break
+            if line:
+                writer.recorder.add(parse_event(line.decode("utf-8", "replace")))
+            now = time.monotonic()
+            if now - last_flush >= flush_every:
+                await asyncio.to_thread(writer.flush)
+                last_flush = now
+            if now - last_check >= check_every:
+                last_check = now
+                if not await _still_wanted(session_factory, is_leader):
+                    break
+    finally:
+        await asyncio.to_thread(writer.flush)
+        if proc.returncode is None:
+            try:
+                proc.kill()
+            except ProcessLookupError:
+                pass
+        code = await proc.wait()
+    STATUS["running"] = False
+    if not died:
+        return None
+    err = (await proc.stderr.read()).decode("utf-8", "replace").strip()
+    return f"conntrack terminó (código {code}){': ' + err if err else ''}"[:500]
+
+
+async def run_collector(session_factory, is_leader, *, flush_every: float = 2.0, check_every: float = 10.0,
+                        retry_after: float = 30.0, max_cycles: int | None = None) -> None:
+    """Background loop (main.watch_flows). Never raises except on cancellation."""
+    last_purge = None
+    cycles = 0
+    while max_cycles is None or cycles < max_cycles:
+        cycles += 1
+        try:
+            enabled, days = await asyncio.to_thread(_read_settings, session_factory)
+            if not (enabled and await is_leader()):
+                STATUS["running"] = False
+                await asyncio.sleep(check_every)
+                continue
+            if last_purge is None or time.monotonic() - last_purge >= PURGE_EVERY:
+                await asyncio.to_thread(_purge, session_factory, days)
+                last_purge = time.monotonic()
+            await asyncio.to_thread(_enable_accounting)
+            error = await _run_process(session_factory, is_leader, flush_every, check_every)
+            if error is None:
+                continue
+            STATUS["last_error"] = error
+            logger.warning("Flow logs: %s", error)
+        except asyncio.CancelledError:
+            STATUS["running"] = False
+            raise
+        except Exception as exc:  # noqa: BLE001
+            STATUS.update(running=False, last_error=f"{type(exc).__name__}: {exc}"[:500])
+            logger.exception("Flow logs collector failed")
+        await asyncio.sleep(retry_after)

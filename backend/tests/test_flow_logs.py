@@ -172,3 +172,171 @@ def test_org_delete_removes_flow_logs(client, db):
     _as(client, root)
     assert client.delete("/api/organizations/2").status_code in (200, 204)
     assert [r.org_id for r in db.query(FlowLog).all()] == [1]
+
+
+# ── Collector loop ───────────────────────────────────────────────────────────
+
+import asyncio  # noqa: E402
+
+from tests.conftest import TestingSessionLocal  # noqa: E402
+
+
+def _enable(db, on=True):
+    cfg = db.query(ServerConfig).first()
+    cfg.flow_logs_enabled = on
+    db.commit()
+
+
+async def _leader():
+    return True
+
+
+def _collect(monkeypatch, cmd, **kw):
+    monkeypatch.setattr(fl, "conntrack_cmd", lambda: cmd)
+    fl.STATUS.update(running=False, last_error=None)
+    opts = dict(flush_every=0.05, check_every=0.05, retry_after=0, max_cycles=1)
+    opts.update(kw)
+    asyncio.run(fl.run_collector(TestingSessionLocal, _leader, **opts))
+
+
+def test_collector_records_from_process(db, net, monkeypatch, tmp_path):
+    _enable(db)
+    script = tmp_path / "events.txt"
+    script.write_text(NEW_TCP + "\n" + DESTROY_TCP + "\n")
+    _collect(monkeypatch, ["sh", "-c", f"cat {script}; sleep 0.5"])
+    db.expire_all()
+    row = db.query(FlowLog).one()
+    assert row.bytes_in == 4000 and row.ended_at is not None
+
+
+def test_collector_process_dies_sets_error(db, net, monkeypatch):
+    _enable(db)
+    _collect(monkeypatch, ["sh", "-c", "echo boom >&2; exit 3"])
+    assert fl.STATUS["running"] is False
+    assert "boom" in fl.STATUS["last_error"] and "3" in fl.STATUS["last_error"]
+
+
+def test_collector_missing_binary_sets_error(db, net, monkeypatch):
+    _enable(db)
+    _collect(monkeypatch, ["/nonexistent/conntrack"])
+    assert fl.STATUS["running"] is False and fl.STATUS["last_error"]
+
+
+def test_collector_idle_when_disabled(db, net, monkeypatch, tmp_path):
+    witness = tmp_path / "ran"
+    _collect(monkeypatch, ["sh", "-c", f"touch {witness}"])
+    assert not witness.exists() and fl.STATUS["running"] is False
+
+
+def test_collector_idle_when_not_leader(db, net, monkeypatch, tmp_path):
+    _enable(db)
+    witness = tmp_path / "ran"
+    monkeypatch.setattr(fl, "conntrack_cmd", lambda: ["sh", "-c", f"touch {witness}"])
+
+    async def follower():
+        return False
+    asyncio.run(fl.run_collector(TestingSessionLocal, follower, check_every=0.01, retry_after=0, max_cycles=1))
+    assert not witness.exists()
+
+
+def test_collector_stops_when_disabled_midway(db, net, monkeypatch):
+    _enable(db)
+    calls = {"n": 0}
+    real = fl._read_settings
+
+    def flip(session_factory):
+        calls["n"] += 1
+        enabled, days = real(session_factory)
+        return (calls["n"] == 1 and enabled), days
+    monkeypatch.setattr(fl, "_read_settings", flip)
+    # Without the stop, `sleep 30` would keep the test waiting.
+    import time
+    t0 = time.monotonic()
+    _collect(monkeypatch, ["sh", "-c", "exec sleep 30"])
+    assert time.monotonic() - t0 < 10
+    assert fl.STATUS["running"] is False and fl.STATUS["last_error"] is None
+
+
+# ── API ──────────────────────────────────────────────────────────────────────
+
+def _flow(db, org_id, dst="10.10.10.5", port=22, proto="tcp", started=None, peer_name="laptop"):
+    row = FlowLog(org_id=org_id, peer_name=peer_name, protocol=proto, src_ip="10.8.0.2", src_port=4000,
+                  dst_ip=dst, dst_port=port, started_at=started, bytes_out=10, bytes_in=20)
+    db.add(row)
+    db.commit()
+    return row
+
+
+def _org_admin(db, name, org_id):
+    from app.models.user import User
+    from app.services.auth_service import hash_password
+    user = User(username=name, password_hash=hash_password("secret123"), is_admin=True, must_change_password=False,
+                role="admin", org_id=org_id, is_superadmin=False)
+    db.add(user)
+    db.commit()
+    return user
+
+
+def _superadmin(db):
+    user = _user(db, "root")
+    user.is_superadmin = True
+    db.commit()
+    return user
+
+
+def test_list_scoped_by_org(client, db, net):
+    a = _flow(db, 1, started=datetime(2026, 12, 1))
+    b = _flow(db, 2, started=datetime(2026, 12, 2))
+    _as(client, _org_admin(db, "otra-admin", 2))
+    assert [r["id"] for r in client.get("/api/flow-logs").json()] == [b.id]
+    _as(client, _superadmin(db))
+    assert [r["id"] for r in client.get("/api/flow-logs", headers={"X-Netloom-Org": "1"}).json()] == [a.id]
+    assert {r["id"] for r in client.get("/api/flow-logs").json()} == {a.id, b.id}
+
+
+def test_list_filters_and_order(client, db, net):
+    _as(client, _superadmin(db))
+    old = _flow(db, 1, started=datetime(2026, 12, 1))
+    new = _flow(db, 1, started=datetime(2026, 12, 10))
+    nostart = _flow(db, 1)
+    udp = _flow(db, 1, dst="192.168.5.5", port=53, proto="udp", started=datetime(2026, 12, 5))
+    assert [r["id"] for r in client.get("/api/flow-logs").json()] == [new.id, udp.id, old.id, nostart.id]
+    ids = lambda **p: [r["id"] for r in client.get("/api/flow-logs", params=p).json()]  # noqa: E731
+    assert ids(dst="192.168") == [udp.id]
+    assert ids(dst_port=53) == [udp.id]
+    assert ids(protocol="udp") == [udp.id]
+    assert ids(since="2026-12-04T00:00:00") == [new.id, udp.id]
+    assert ids(until="2026-12-04T00:00:00") == [old.id]
+    assert ids(limit=1, offset=1) == [udp.id]
+    row = client.get("/api/flow-logs", params={"dst_port": 53}).json()[0]
+    assert row["dst_ip"] == "192.168.5.5" and row["bytes_in"] == 20 and row["peer_name"] == "laptop"
+
+
+def test_export_csv(client, db, net):
+    _flow(db, 1, started=datetime(2026, 12, 1))
+    _flow(db, 2, dst="172.16.0.9", started=datetime(2026, 12, 2))
+    _as(client, _org_admin(db, "otra-admin", 2))
+    res = client.get("/api/flow-logs/export.csv")
+    assert res.status_code == 200 and res.headers["content-type"].startswith("text/csv")
+    lines = res.text.strip().splitlines()
+    assert lines[0].startswith("started_at,") and len(lines) == 2 and "172.16.0.9" in lines[1]
+
+
+def test_settings_superadmin_only(client, db, net):
+    _as(client, _org_admin(db, "otra-admin", 2))
+    assert client.get("/api/system/flow-logs").status_code == 403
+    assert client.put("/api/system/flow-logs", json={"enabled": True, "retention_days": 30}).status_code == 403
+
+
+def test_settings_get_put(client, db, net):
+    from app.models.audit import AuditLog
+    _as(client, _superadmin(db))
+    fl.STATUS.update(running=False, last_error="conntrack terminó (código 1)")
+    got = client.get("/api/system/flow-logs").json()
+    assert got == {"enabled": False, "retention_days": 7, "running": False, "last_error": "conntrack terminó (código 1)"}
+    assert client.put("/api/system/flow-logs", json={"enabled": True, "retention_days": 30}).status_code == 200
+    got = client.get("/api/system/flow-logs").json()
+    assert got["enabled"] is True and got["retention_days"] == 30
+    for bad in (0, 91):
+        assert client.put("/api/system/flow-logs", json={"enabled": True, "retention_days": bad}).status_code == 422
+    assert db.query(AuditLog).filter(AuditLog.action == "flow_logs.settings").count() == 1
