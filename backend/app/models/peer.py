@@ -23,7 +23,8 @@ class Peer(Base):
     name: Mapped[str] = mapped_column(String, nullable=False)
     peer_type: Mapped[str] = mapped_column(String, nullable=False)  # 'roadwarrior', 'managed', or 'branch_office'
     device_type: Mapped[str | None] = mapped_column(String, nullable=True)  # laptop, ios, android, router, server
-    user_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    user_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True,
+                                                active_history=True)  # old owner: client_events
     device_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("devices.id", ondelete="SET NULL"), nullable=True)
     private_key: Mapped[str] = mapped_column(String, nullable=False)  # "" when the device keeps it (key_source="client")
     # "server": NetLoom generated the pair; "client": the device generated it and only sent its public key.

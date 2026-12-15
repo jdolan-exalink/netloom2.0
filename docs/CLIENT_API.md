@@ -129,6 +129,7 @@ curl -fsS -k -A "$UA" -H "Authorization: Bearer $TOKEN" "$URL/config"
 | `POST /status` | bearer | Heartbeat, applied revision and device posture |
 | `POST /disconnect` | bearer | Mark the device disconnected |
 | `GET /settings` | none | Server version, minimum client version, NAT ports |
+| `GET /events` (WebSocket) | bearer or `?token=` | Real-time hints: config, mesh, session (see [Events](#real-time-events-get-events)) |
 | `POST /mesh/candidates` | bearer | Report this device's direct endpoints |
 | `GET /mesh` | bearer | Devices this one may link to directly |
 | `POST /mesh/status` | bearer | Report live direct / relayed links |
@@ -262,6 +263,53 @@ tunnel mode, device type and target VPN network.
 - Rejected key (invalid, expired, used up, revoked, or its VPN network is not available): `401`
   with the reason in `detail`, logged as `enroll_failed`. Bad `public_key`: `400`.
 
+### QR enrollment
+
+The dashboard (Devices → Add → *Phone with the NetLoom app (QR)*) creates a **single-use,
+expiring** enrollment key and shows it as a QR code plus a copyable link. The mobile app scans
+it, adds the server and calls `POST /enroll` with the key — nothing is typed.
+
+Dashboard API (admin of the organization; roles `admin` and `operator`):
+`POST /api/enrollment-keys/qr` with `{"name"?: str, "expires_in_hours": 1–720 (default 24),
+"overlay_id"?: int, "group_ids"?: [int], "device_type"?: "laptop" (default) | "server" | "router"}`.
+Returns the key (`201`, same fields as `POST /api/enrollment-keys` plus `uri`, `server`,
+`fingerprint`, `net`). The key always has `reusable=false`, `max_uses=1` and an expiry; the use is
+spent atomically in `/enroll`, so a second scan gets `401 La clave de alta ya se usó`.
+`409` if the server has no public endpoint configured or the TLS certificate cannot be read
+(no key is created then); `422` for a VPN network of another organization or a disabled one.
+
+**URI format, version 1** (one line, no spaces):
+
+```
+netloom://enroll?v=1&server=<host:port>&fp=<sha256>&key=<key>&net=<network>
+```
+
+| Param | Always present | Value |
+| --- | --- | --- |
+| `v` | yes | Format version, `1`. A client must refuse a `v` it does not know. |
+| `server` | yes | `host:port` of the client API over **HTTPS** (no scheme). `host` is a DNS name, an IPv4 address or a bracketed IPv6 address (`[2001:db8::1]`); `port` is the client API TLS port (default `7772`, or the one set in Settings). The base URL is `https://<server>/api/v1/client/`. |
+| `fp` | yes | SHA-256 of the client API certificate (DER encoding), 64 lowercase hex characters, no colons — the same value as `cert_sha256` in `install-info` and `openssl x509 -in certs/server.crt -noout -fingerprint -sha256` (without colons, lowercased). |
+| `key` | yes | The one-time enrollment key, `nlek_` followed by URL-safe base64 (`[A-Za-z0-9_-]`). |
+| `net` | yes (may be empty) | Name of the VPN network the device joins, for display only; empty for the default network. The server decides the network from the key, not from this value. |
+
+- Scheme `netloom`, host `enroll`, empty path. Parameters appear in the order above.
+- Every value is **percent-encoded** (RFC 3986: only `A–Z a–z 0–9 - . _ ~` stay as they are), so
+  `server` looks like `vpn.example.com%3A7772` and an IPv6 server like `%5B2001%3Adb8%3A%3A1%5D%3A7772`;
+  `net` is UTF-8 then percent-encoded (`Planta Sur` → `Planta%20Sur`). Parse with a standard
+  query parser and percent-decode every value; ignore unknown parameters (future additions).
+- Example:
+  `netloom://enroll?v=1&server=vpn.example.com%3A7772&fp=3f1c…9a0b&key=nlek_Xy3…&net=Planta%20Sur`
+
+What the client does with it:
+
+1. Validate: `v == 1`, `server` non-empty, `fp` is 64 hex chars, `key` starts with `nlek_`.
+2. Connect to `https://<server>` and **pin** the certificate: compare the SHA-256 of the
+   certificate the server presents (DER) with `fp` before sending anything; abort on mismatch.
+   Store `fp` as that server's pin for later connections.
+3. `POST /api/v1/client/enroll` with `{"key": <key>, "hostname": <device name>, "os": "android"|"ios",
+   "public_key": <device-generated WireGuard public key>}` and keep the returned refresh token.
+4. Forget the key: it is spent and will not work again. An expired key gets `401 La clave de alta venció`.
+
 ### `POST /rotate-key`
 
 ```json
@@ -387,6 +435,7 @@ logs a `disconnect` event. Response: `{"status": "ok", "timestamp": "…"}`.
   "relay_peer": true,
   "server_version": "2.1.0",
   "min_client_version": "2.0.0",
+  "events": "/api/v1/client/events",
   "sso": {"enabled": true, "label": "Google"}
 }
 ```
@@ -399,6 +448,8 @@ logs a `disconnect` event. Response: `{"status": "ok", "timestamp": "…"}`.
   hello (see below). Hubs older than 2.1 return only `client_retry_enabled`.
 - `sso`: show "Sign in with `label`" when `enabled` (see [Single sign-on](#single-sign-on)).
   Missing on older hubs: no SSO.
+- `events`: path of the [events WebSocket](#real-time-events-get-events). Missing on hubs
+  without it: keep polling only.
 
 ### Versions
 
@@ -447,6 +498,68 @@ leaving quarantine always gives the device a new configuration revision; other c
 failure in warn mode) show at the next `GET /config`. With minimum OS versions set, a report
 without `os` fails them. An unchanged report is evaluated once; send it with every heartbeat
 anyway.
+
+## Real-time events (`GET /events`)
+
+A WebSocket that tells a device **when** to re-read something, so it does not have to wait for
+the next poll. Events are hints, not data: after one, call the usual endpoint
+(`/config/delta`, `/mesh`, …). **Polling stays the fallback**: keep polling (it can be slower,
+e.g. every 60 s, while the socket is up) because an event can be lost (reconnects, a full
+queue, a hub failover).
+
+Discover it with `GET /settings` (`"events": "/api/v1/client/events"`), then connect to
+`wss://<server>:7772/api/v1/client/events`.
+
+**Authentication**: the same client access token, either as `Authorization: Bearer <token>`
+or, for browsers/WebViews that cannot set headers on a WebSocket, as `?token=<token>`. The
+query string is redacted from the server logs. Optional `?peer_id=N` limits the stream to one
+of your devices (recommended for agents: a user may have several devices).
+
+Close codes:
+
+| Code | Meaning |
+| --- | --- |
+| `4401` | Missing, invalid or expired token, inactive user, or the session was revoked. Refresh the token (or log in again) before reconnecting |
+| `4403` | `peer_id` is not one of your devices |
+| `4408` | Replaced: the same user opened more than 8 sockets on this server and this was the oldest. Do not reconnect it automatically |
+
+The server closes with `4401` as soon as the access token expires, even on a busy socket:
+reconnect with the refreshed token. Reconnect with a backoff (e.g. 1 s doubling up to 60 s) and poll once
+after each reconnect.
+
+Messages (JSON text frames, server to client; whatever the client sends is ignored):
+
+```json
+{"type": "hello", "peers": [{"peer_id": 7, "revision": 12}], "ping_interval": 25}
+{"type": "config_changed", "peer_id": 7, "revision": 13}
+{"type": "mesh_changed", "peer_id": 7}
+{"type": "session_revoked", "peer_id": 7, "reason": "device_revoked"}
+{"type": "ping", "ts": "2026-12-14T12:00:00+00:00"}
+```
+
+| Type | When | What to do |
+| --- | --- | --- |
+| `hello` | Right after connecting: your devices and their current revision | Compare with your revision; fetch `/config/delta` if behind |
+| `config_changed` | The device's `config_revision` went up (routes, permissions, network, enable…) | `GET /config/delta?client_revision=N` |
+| `mesh_changed` | Direct-link plan may have changed: a device you may link to reported new candidates, permissions changed, mesh or firewall was switched | `GET /mesh?peer_id=N` |
+| `session_revoked` | Device revoked (`device_revoked`), disabled (`device_disabled`), deleted (`device_deleted`) or given to another user (`device_reassigned`), user deactivated (`user_disabled`) or all sessions revoked (`sessions_revoked`, `peer_id: null`: password change or reset) | The server closes with `4401` (a socket watching several devices stays open until all are gone). Stop and re-authenticate |
+| `ping` | Every 25 s without other traffic | Nothing; no ping for ~60 s means the link is dead: reconnect |
+
+`POST /disconnect` (the user turned the tunnel off) does not send `session_revoked`: the socket
+stays open.
+
+After `sessions_revoked`, access tokens issued before that moment are refused everywhere in the
+client API (`401`) and by this socket (`4401`), not only refresh tokens: log in again.
+
+Every message carries the `peer_id` of one of **your** devices; other users' changes never
+reach your socket. Events are sent only after the change is committed.
+
+**High availability**: with PostgreSQL every node LISTENs on the `netloom_client_events`
+channel and changes made on any node (`pg_notify` in the same transaction) reach the sockets
+of every node. With SQLite (one node) delivery is in-process. Design note: a WebSocket was
+chosen over Server-Sent Events because every client platform (browsers/WebView, .NET, Python)
+has it built in and it shares the client API TLS port; SSE (`text/event-stream`) would carry the
+same JSON messages and could be added on the same bus if a client ever needs it.
 
 ## Mesh
 

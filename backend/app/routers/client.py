@@ -40,7 +40,7 @@ from app.services.auth_service import (
     verify_refresh_token,
     decode_token,
     revoke_refresh_token,
-    verify_token,
+    client_user_for_token,
 )
 from app.services import approval_service
 from app.services.audit_service import log as audit_log
@@ -115,12 +115,10 @@ def _get_current_client_user(
     )
     if not credentials:
         raise exc
-    payload = decode_token(credentials.credentials, CLIENT)
-    if payload is None:
-        raise exc
-    user = db.query(User).filter(User.id == int(payload["sub"]), User.is_active == True).first()
+    user = client_user_for_token(db, credentials.credentials)
     if not user:
         raise exc
+    payload = decode_token(credentials.credentials, CLIENT) or {}
     request.state.device_key = payload.get("dk")
     return user
 
@@ -892,7 +890,8 @@ def get_client_settings(
         "relay_peer": bool(settings.relay_enabled and settings.tls_enabled),
     }
     from app.version import VERSION
-    versions = {"server_version": VERSION, "min_client_version": min_client_version()}
+    versions = {"server_version": VERSION, "min_client_version": min_client_version(),
+                "events": "/api/v1/client/events"}  # WebSocket with real-time hints (client_events.py)
     from app.services import client_sso_service
     sso_on = client_sso_service.sso_available(cfg)
     versions["sso"] = {"enabled": sso_on, "label": (cfg.oidc_button_label or "SSO") if sso_on else None}

@@ -55,6 +55,27 @@ class EnrollmentKeyCreated(EnrollmentKeyResponse):
     key: str  # shown once
 
 
+class EnrollmentQrCreate(BaseModel):
+    """A single-use key for the mobile app's QR scan: always one use, always expiring."""
+    name: str = Field("Alta por QR", min_length=1, max_length=80)
+    expires_in_hours: int = Field(24, ge=1, le=24 * 30)
+    group_ids: list[int] = []
+    device_type: Literal["server", "laptop", "router"] = "laptop"
+    overlay_id: int | None = Field(None, ge=1)
+
+    @field_validator("name")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        return EnrollmentKeyCreate._strip(v)
+
+
+class EnrollmentQrCreated(EnrollmentKeyCreated):
+    uri: str  # netloom://enroll?v=1&server=…&fp=…&key=…&net=… (docs/CLIENT_API.md, "QR enrollment")
+    server: str  # host:port of the client API (HTTPS)
+    fingerprint: str  # SHA-256 of the client API certificate (DER), 64 lowercase hex
+    net: str  # VPN network name, "" for the default network
+
+
 class ClientEnrollRequest(BaseModel):
     key: str = Field(..., min_length=10, max_length=200)
     hostname: str = Field(..., min_length=1, max_length=63)

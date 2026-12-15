@@ -414,6 +414,8 @@
     },
     "addMachine": "Servidor o equipo sin persona",
     "addMachineHint": "Genera una clave de alta y el comando para instalar el agente en Linux.",
+    "addQr": "Teléfono con la app NetLoom (QR)",
+    "addQrHint": "Muestra un QR de un solo uso para agregar este servidor desde la app móvil.",
     "enroll": {
       "title": "Alta con clave",
       "intro": "Para servidores y equipos que no son de una persona: el equipo se une solo con la clave y queda con los accesos de los grupos que elijas.",
