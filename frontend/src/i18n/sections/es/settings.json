@@ -244,5 +244,18 @@
     "confirmTitle": "¿Activar la API sin cifrar en el puerto {{port}}?",
     "confirmDesc": "Es peligroso: usuario, contraseña, tokens y las claves privadas de WireGuard de los clientes viajan en texto plano y cualquiera en la red puede leerlos. Activalo solo mientras migrás clientes 1.x y apagalo después.",
     "enableAnyway": "Activar igual"
+  },
+  "directorySync": {
+    "title": "Sincronización con el directorio",
+    "desc": "Crea a las personas de los grupos mapeados, actualiza sus grupos y desactiva a quienes se deshabilitan o salen de los grupos en AD, sin esperar a que inicien sesión.",
+    "enable": "Sincronizar con Active Directory",
+    "every": "Cada cuántos minutos",
+    "saveEvery": "Guardar intervalo",
+    "runNow": "Sincronizar ahora",
+    "saveError": "No se pudo guardar",
+    "runError": "No se pudo sincronizar",
+    "last": "Última sincronización: {{when}}.",
+    "summary": "{{created}} creadas · {{updated}} con grupos actualizados · {{disabled}} desactivadas · {{enabled}} reactivadas",
+    "rules": "Nunca toca cuentas locales ni superadministradores. Si el directorio no devuelve a nadie o se desactivaría a más de la mitad, no aplica nada y avisa."
   }
 }
