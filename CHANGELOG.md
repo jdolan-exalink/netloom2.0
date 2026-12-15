@@ -11,6 +11,15 @@ Newest first.
 - `/api/v1/client/config` metadata also carries `vpn_domain` (same value as `dns_domain`).
 
 ### Added
+- **Directory sync with Active Directory** (Settings → Active Directory → Directory sync): every
+  N minutes (15–1440, default 60) the leader reads the members (nested too) of the mapped AD
+  groups and creates the missing people with their groups, updates groups, and disables people
+  who are disabled in AD or left every mapped group (with "require membership"): sessions revoked
+  and devices off, like "Disable" in Users. Only people it disabled are re-enabled; local
+  accounts, superadmins and `admin` are never touched. Brake: if AD returns nobody or more than
+  half of the AD people would be disabled, nothing is applied and a `directory_sync_failed` alert
+  opens. "Sync now" in the panel; API `GET/PUT /api/system/directory-sync`,
+  `POST /api/system/directory-sync/run`. Migration `e61f0a1b2c3d`.
 - One product version: `GET /api/v1/client/settings` returns `server_version` and
   `min_client_version` (default `2.0.0` in `backend/app/version.py`, override with
   `NETLOOM_MIN_CLIENT_VERSION`); clients below the minimum ask the user to update (#41).
