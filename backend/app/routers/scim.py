@@ -91,3 +91,53 @@ async def patch_user(scim_id: str, request: Request, t: ScimToken = Depends(toke
 def delete_user(scim_id: str, t: ScimToken = Depends(token), db: Session = Depends(get_db)):
     scim_service.delete_user(db, t.org_id, scim_id)
     return Response(status_code=204)
+
+
+@router.get("/Groups")
+def list_groups(startIndex: int = 1, count: int | None = None, filter: str | None = None,  # noqa: A002, N803
+                t: ScimToken = Depends(token), db: Session = Depends(get_db)):
+    return scim(scim_service.list_groups(db, t.org_id, filter, startIndex, count))
+
+
+@router.get("/Groups/{gid}")
+def get_group(gid: str, t: ScimToken = Depends(token), db: Session = Depends(get_db)):
+    return scim(scim_service.group_resource(db, scim_service.get_group(db, t.org_id, gid)))
+
+
+@router.post("/Groups")
+async def create_group(request: Request, t: ScimToken = Depends(token), db: Session = Depends(get_db)):
+    g = scim_service.create_group(db, t.org_id, await _body(request))
+    return scim(scim_service.group_resource(db, g), 201)
+
+
+@router.put("/Groups/{gid}")
+async def replace_group(gid: str, request: Request, t: ScimToken = Depends(token), db: Session = Depends(get_db)):
+    g = scim_service.replace_group(db, t.org_id, gid, await _body(request))
+    return scim(scim_service.group_resource(db, g))
+
+
+@router.patch("/Groups/{gid}")
+async def patch_group(gid: str, request: Request, t: ScimToken = Depends(token), db: Session = Depends(get_db)):
+    g = scim_service.patch_group(db, t.org_id, gid, await _body(request))
+    return scim(scim_service.group_resource(db, g))
+
+
+@router.delete("/Groups/{gid}")
+def delete_group(gid: str, t: ScimToken = Depends(token), db: Session = Depends(get_db)):
+    scim_service.delete_group(db, t.org_id, gid)
+    return Response(status_code=204)
+
+
+@router.get("/ServiceProviderConfig")
+def service_provider_config(t: ScimToken = Depends(token)):
+    return scim(scim_service.service_provider_config())
+
+
+@router.get("/ResourceTypes")
+def resource_types(t: ScimToken = Depends(token)):
+    return scim(scim_service.resource_types())
+
+
+@router.get("/Schemas")
+def schemas(t: ScimToken = Depends(token)):
+    return scim(scim_service.schemas())

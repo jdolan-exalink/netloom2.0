@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.models.group import PeerGroup  # noqa: F401 — used by the groups half
+from app.models.group import PeerGroup
 from app.models.scim import ScimGroup, ScimGroupMember, ScimToken
 from app.models.user import User
 from app.models.user_group import UserGroup
@@ -314,3 +314,175 @@ def refresh_groups(db: Session, user_ids: list[int]) -> None:
     db.commit()
     if changed:
         _apply(db)
+
+
+# ── Groups ───────────────────────────────────────────────────────────────────
+
+def group_resource(db: Session, g: ScimGroup) -> dict:
+    members = (db.query(User).join(ScimGroupMember, ScimGroupMember.user_id == User.id)
+               .filter(ScimGroupMember.scim_group_id == g.id).order_by(User.id).all())
+    out = {"schemas": [GROUP_SCHEMA], "id": g.id, "displayName": g.display_name,
+           "members": [{"value": u.scim_id, "display": u.username} for u in members if u.scim_id],
+           "meta": {"resourceType": "Group", "location": f"/api/scim/v2/Groups/{g.id}"}}
+    if g.external_id:
+        out["externalId"] = g.external_id
+    return out
+
+
+def get_group(db: Session, org_id: int, gid: str) -> ScimGroup:
+    g = db.query(ScimGroup).filter(ScimGroup.id == gid, ScimGroup.org_id == org_id).first()
+    if g is None:
+        raise ScimError(404, "Resource not found")
+    return g
+
+
+def list_groups(db: Session, org_id: int, flt: str | None, start: int, count: int | None) -> dict:
+    q = db.query(ScimGroup).filter(ScimGroup.org_id == org_id)
+    f = _parse_filter(flt, {"displayname": "displayName", "externalid": "externalId"})
+    if f and f[0] == "displayName":
+        q = q.filter(func.lower(ScimGroup.display_name) == f[1].strip().lower())
+    elif f:
+        q = q.filter(ScimGroup.external_id == f[1])
+    return page([group_resource(db, g) for g in q.order_by(ScimGroup.created_at, ScimGroup.id).all()], start, count)
+
+
+def _member_ids(db: Session, org_id: int, values) -> set[int]:
+    """User ids of the SCIM ids given, in this organization; unknown ones are ignored."""
+    ids = [str(v.get("value")) for v in (values or []) if isinstance(v, dict) and v.get("value")]
+    if not ids:
+        return set()
+    return {uid for (uid,) in db.query(User.id).filter(User.scim_id.in_(ids), User.org_id == org_id)}
+
+
+def _members(db: Session, g: ScimGroup) -> set[int]:
+    return {uid for (uid,) in db.query(ScimGroupMember.user_id).filter(ScimGroupMember.scim_group_id == g.id)}
+
+
+def _set_members(db: Session, g: ScimGroup, wanted: set[int]) -> set[int]:
+    """Make the group's members `wanted`; returns every user whose membership changed."""
+    current = _members(db, g)
+    for uid in current - wanted:
+        db.query(ScimGroupMember).filter_by(scim_group_id=g.id, user_id=uid).delete()
+    for uid in wanted - current:
+        db.add(ScimGroupMember(scim_group_id=g.id, user_id=uid))
+    db.commit()
+    return current ^ wanted
+
+
+def _namesake(db: Session, org_id: int, name: str) -> int | None:
+    g = db.query(PeerGroup).filter(PeerGroup.org_id == org_id, func.lower(PeerGroup.name) == name.strip().lower()).first()
+    return g.id if g else None
+
+
+def create_group(db: Session, org_id: int, body: dict) -> ScimGroup:
+    name = str(body.get("displayName") or "").strip()
+    if not name:
+        raise ScimError(400, "displayName is required", "invalidValue")
+    if db.query(ScimGroup).filter(ScimGroup.org_id == org_id, func.lower(ScimGroup.display_name) == name.lower()).first():
+        raise ScimError(409, "displayName already exists", "uniqueness")
+    g = ScimGroup(id=str(uuid.uuid4()), org_id=org_id, display_name=name, external_id=body.get("externalId"),
+                  peer_group_id=_namesake(db, org_id, name))
+    db.add(g)
+    db.commit()
+    changed = _set_members(db, g, _member_ids(db, org_id, body.get("members")))
+    _audit(db, "scim.group.create", group=name, linked=g.peer_group_id)
+    refresh_groups(db, list(changed))
+    return g
+
+
+def replace_group(db: Session, org_id: int, gid: str, body: dict) -> ScimGroup:
+    g = get_group(db, org_id, gid)
+    if body.get("displayName"):
+        g.display_name = str(body["displayName"]).strip()
+    if "externalId" in body:
+        g.external_id = body.get("externalId")
+    db.commit()
+    refresh_groups(db, list(_set_members(db, g, _member_ids(db, org_id, body.get("members")))))
+    return g
+
+
+MEMBER_PATH = re.compile(r'^members\[\s*value\s+eq\s+"([^"]+)"\s*\]$', re.IGNORECASE)
+
+
+def patch_group(db: Session, org_id: int, gid: str, body: dict) -> ScimGroup:
+    g = get_group(db, org_id, gid)
+    wanted = _members(db, g)
+    for op in body.get("Operations") or []:
+        kind = str(op.get("op", "")).lower()
+        path, value = (op.get("path") or "").strip(), op.get("value")
+        if kind not in ("add", "replace", "remove"):
+            raise ScimError(400, f"Unsupported op {op.get('op')}", "invalidSyntax")
+        m = MEMBER_PATH.match(path)
+        if m:  # remove members[value eq "id"]
+            wanted -= _member_ids(db, org_id, [{"value": m.group(1)}])
+        elif path.lower() == "members":
+            ids = _member_ids(db, org_id, value if isinstance(value, list) else [value])
+            if kind == "add":
+                wanted |= ids
+            elif kind == "replace":
+                wanted = ids
+            else:
+                wanted = set() if not value else wanted - ids
+        elif path.lower() == "displayname" or (not path and isinstance(value, dict)):
+            name = value if path else value.get("displayName")
+            if name:
+                g.display_name = str(name).strip()
+            if not path and isinstance(value, dict) and "members" in value:
+                wanted = _member_ids(db, org_id, value["members"])
+        elif path.lower() == "externalid":
+            g.external_id = None if kind == "remove" else value
+    db.commit()
+    refresh_groups(db, list(_set_members(db, g, wanted)))
+    return g
+
+
+def delete_group(db: Session, org_id: int, gid: str) -> None:
+    g = get_group(db, org_id, gid)
+    members = list(_members(db, g))
+    name = g.display_name
+    db.query(ScimGroupMember).filter(ScimGroupMember.scim_group_id == g.id).delete()
+    db.delete(g)
+    db.commit()
+    _audit(db, "scim.group.delete", group=name)
+    refresh_groups(db, members)
+
+
+def link_group(db: Session, g: ScimGroup, peer_group_id: int | None) -> None:
+    g.peer_group_id = peer_group_id
+    db.commit()
+    _audit(db, "scim.group.link", group=g.display_name, linked=peer_group_id)
+    refresh_groups(db, list(_members(db, g)))
+
+
+# ── Discovery ────────────────────────────────────────────────────────────────
+
+def service_provider_config() -> dict:
+    return {
+        "schemas": ["urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig"],
+        "patch": {"supported": True}, "bulk": {"supported": False, "maxOperations": 0, "maxPayloadSize": 0},
+        "filter": {"supported": True, "maxResults": 1000}, "changePassword": {"supported": False},
+        "sort": {"supported": False}, "etag": {"supported": False},
+        "authenticationSchemes": [{"type": "oauthbearertoken", "name": "Bearer token", "primary": True,
+                                   "description": "Token nls_ generado en Ajustes → SSO"}],
+    }
+
+
+def resource_types() -> dict:
+    types = [{"schemas": ["urn:ietf:params:scim:schemas:core:2.0:ResourceType"], "id": n, "name": n,
+              "endpoint": f"/{n}s", "schema": s} for n, s in (("User", USER_SCHEMA), ("Group", GROUP_SCHEMA))]
+    return page(types, 1, None)
+
+
+def schemas() -> dict:
+    user = {"id": USER_SCHEMA, "name": "User", "attributes": [
+        {"name": n, "type": t, "multiValued": mv, "required": req, "mutability": "readWrite", "returned": "default",
+         "uniqueness": u} for n, t, mv, req, u in (("userName", "string", False, True, "server"),
+                                                   ("active", "boolean", False, False, "none"),
+                                                   ("emails", "complex", True, False, "none"),
+                                                   ("externalId", "string", False, False, "none"))]}
+    group = {"id": GROUP_SCHEMA, "name": "Group", "attributes": [
+        {"name": "displayName", "type": "string", "multiValued": False, "required": True, "mutability": "readWrite",
+         "returned": "default", "uniqueness": "none"},
+        {"name": "members", "type": "complex", "multiValued": True, "required": False, "mutability": "readWrite",
+         "returned": "default", "uniqueness": "none"}]}
+    return page([user, group], 1, None)

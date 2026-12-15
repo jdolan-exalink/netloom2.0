@@ -155,3 +155,151 @@ def test_superadmins_are_never_touched(client, db, token):
     patch(client, token, uid, {"op": "replace", "path": "active", "value": False})
     db.refresh(u)
     assert u.is_active
+
+
+# ── Task 2: groups, discovery, panel API ─────────────────────────────────────
+from app.models.group import PeerGroup  # noqa: E402
+from app.models.scim import ScimGroup  # noqa: E402
+from app.models.user_group import UserGroup  # noqa: E402
+from tests.test_overlays import _as, _user as _panel_user  # noqa: E402
+
+GROUP_SCHEMA = "urn:ietf:params:scim:schemas:core:2.0:Group"
+
+
+def groups_of(db, scim_id):
+    u = db.query(User).filter_by(scim_id=scim_id).one()
+    return {db.get(PeerGroup, ug.group_id).name for ug in db.query(UserGroup).filter_by(user_id=u.id)}
+
+
+def new_group(client, raw, name, *members):
+    return client.post(f"{BASE}/Groups", headers=H(raw), json={
+        "schemas": [GROUP_SCHEMA], "displayName": name, "members": [{"value": m} for m in members]})
+
+
+def gpatch(client, raw, gid, *ops):
+    return client.patch(f"{BASE}/Groups/{gid}", json={"schemas": [PATCH_SCHEMA], "Operations": list(ops)},
+                        headers=H(raw))
+
+
+@pytest.fixture
+def soporte(db):
+    g = PeerGroup(name="Soporte")
+    db.add(g)
+    db.commit()
+    return g
+
+
+def test_a_group_with_a_netloom_namesake_links_itself_and_gives_its_members_the_group(client, db, token, soporte,
+                                                                                         applied):
+    ana = new_user(client, token).json()["id"]
+    r = new_group(client, token, "soporte", ana)
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert body["displayName"] == "soporte" and body["members"][0]["value"] == ana
+    assert db.query(ScimGroup).one().peer_group_id == soporte.id
+    assert groups_of(db, ana) == {"Soporte"} and applied
+
+
+def test_an_unlinked_group_gives_nothing_until_an_admin_links_it(client, db, token, soporte):
+    ana = new_user(client, token).json()["id"]
+    gid = new_group(client, token, "VPN-Planta", ana).json()["id"]
+    assert groups_of(db, ana) == set()
+    admin = _panel_user(db, "root")
+    _as(client, admin)
+    r = client.patch(f"/api/system/scim/groups/{gid}", json={"peer_group_id": soporte.id})
+    assert r.status_code == 200, r.text
+    assert groups_of(db, ana) == {"Soporte"}
+    client.patch(f"/api/system/scim/groups/{gid}", json={"peer_group_id": None})
+    assert groups_of(db, ana) == set()
+
+
+def test_patch_members_like_entra_and_okta(client, db, token, soporte):
+    ana = new_user(client, token).json()["id"]
+    beto = new_user(client, token, "beto@corp.com").json()["id"]
+    gid = new_group(client, token, "Soporte").json()["id"]
+    r = gpatch(client, token, gid, {"op": "Add", "path": "members", "value": [{"value": ana}, {"value": beto}]})
+    assert r.status_code in (200, 204), r.text
+    assert groups_of(db, ana) == {"Soporte"} and groups_of(db, beto) == {"Soporte"}
+    gpatch(client, token, gid, {"op": "Remove", "path": f'members[value eq "{ana}"]'})
+    assert groups_of(db, ana) == set() and groups_of(db, beto) == {"Soporte"}
+    gpatch(client, token, gid, {"op": "replace", "path": "displayName", "value": "Soporte N2"})
+    gpatch(client, token, gid, {"op": "remove", "path": "members", "value": [{"value": beto}]})
+    assert groups_of(db, beto) == set()
+    assert client.get(f"{BASE}/Groups/{gid}", headers=H(token)).json()["displayName"] == "Soporte N2"
+
+
+def test_put_group_replaces_members_and_delete_removes_access(client, db, token, soporte):
+    ana = new_user(client, token).json()["id"]
+    beto = new_user(client, token, "beto@corp.com").json()["id"]
+    gid = new_group(client, token, "Soporte", ana).json()["id"]
+    r = client.put(f"{BASE}/Groups/{gid}", headers=H(token), json={
+        "schemas": [GROUP_SCHEMA], "displayName": "Soporte", "members": [{"value": beto}]})
+    assert r.status_code == 200
+    assert groups_of(db, ana) == set() and groups_of(db, beto) == {"Soporte"}
+    assert client.delete(f"{BASE}/Groups/{gid}", headers=H(token)).status_code == 204
+    assert groups_of(db, beto) == set()
+    assert client.get(f"{BASE}/Groups/{gid}", headers=H(token)).status_code == 404
+
+
+def test_group_filter_and_list(client, db, token):
+    gid = new_group(client, token, "Soporte").json()["id"]
+    new_group(client, token, "Ventas")
+    r = client.get(f"{BASE}/Groups", params={"filter": 'displayName eq "soporte"'}, headers=H(token)).json()
+    assert [g["id"] for g in r["Resources"]] == [gid]
+    assert client.get(f"{BASE}/Groups", headers=H(token)).json()["totalResults"] == 2
+
+
+def test_groups_never_reach_local_accounts_or_other_organizations(client, db, token, soporte):
+    db.add(Organization(id=2, name="Otra", slug="otra"))
+    db.commit()
+    _, other = scim_service.create_token(db, org_id=2, name="Okta")
+    ana = new_user(client, token).json()["id"]
+    # another organization's token cannot put ana in its groups, nor see this organization's groups
+    r = new_group(client, other, "Soporte", ana)  # unknown members (of another organization) are ignored
+    assert r.status_code == 201 and r.json()["members"] == []
+    assert groups_of(db, ana) == set()
+    mine = new_group(client, token, "Soporte", ana).json()["id"]
+    assert client.get(f"{BASE}/Groups/{mine}", headers=H(other)).status_code == 404
+    assert gpatch(client, other, mine, {"op": "add", "path": "members", "value": [{"value": ana}]}).status_code == 404
+    # a local account in the group never gets its groups replaced
+    local = User(username="loc", password_hash="x", auth_source="local")
+    db.add(local)
+    db.commit()
+    local.scim_id = "fake-local"
+    db.commit()
+    gpatch(client, token, mine, {"op": "add", "path": "members", "value": [{"value": "fake-local"}]})
+    assert db.query(UserGroup).filter_by(user_id=local.id).count() == 0
+
+
+def test_discovery_endpoints(client, token):
+    spc = client.get(f"{BASE}/ServiceProviderConfig", headers=H(token)).json()
+    assert spc["patch"]["supported"] is True and spc["filter"]["supported"] is True and spc["bulk"]["supported"] is False
+    types = client.get(f"{BASE}/ResourceTypes", headers=H(token)).json()
+    assert {t["name"] for t in types["Resources"]} == {"User", "Group"}
+    schemas = client.get(f"{BASE}/Schemas", headers=H(token)).json()
+    assert schemas["totalResults"] == 2
+
+
+def test_panel_tokens_create_once_list_and_revoke(client, db, applied):
+    admin = _panel_user(db, "root")
+    _as(client, admin)
+    r = client.post("/api/system/scim/tokens", json={"name": "Entra", "org_id": 1})
+    assert r.status_code == 201, r.text
+    raw = r.json()["token"]
+    assert raw.startswith("nls_")
+    listed = client.get("/api/system/scim/tokens").json()
+    assert listed[0]["name"] == "Entra" and "token" not in listed[0] and listed[0]["prefix"] == raw[:12]
+    client.cookies.clear()
+    assert client.get(f"{BASE}/Users", headers=H(raw)).status_code == 200
+    _as(client, admin)
+    assert client.delete(f"/api/system/scim/tokens/{listed[0]['id']}").status_code == 204
+    client.cookies.clear()
+    assert client.get(f"{BASE}/Users", headers=H(raw)).status_code == 401
+
+
+def test_panel_lists_scim_groups_with_their_link(client, db, token, soporte):
+    new_group(client, token, "Soporte")
+    admin = _panel_user(db, "root")
+    _as(client, admin)
+    rows = client.get("/api/system/scim/groups").json()
+    assert rows[0]["display_name"] == "Soporte" and rows[0]["peer_group_id"] == soporte.id and rows[0]["members"] == 0
