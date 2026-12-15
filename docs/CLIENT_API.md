@@ -95,6 +95,7 @@ curl -fsS -k -A "$UA" -H "Authorization: Bearer $TOKEN" "$URL/config"
 | `POST /status` | bearer | Heartbeat and applied revision |
 | `POST /disconnect` | bearer | Mark the device disconnected |
 | `GET /settings` | none | Server version, minimum client version, NAT ports |
+| `GET /events` (WebSocket) | bearer or `?token=` | Real-time hints: config, mesh, session (see [Events](#real-time-events-get-events)) |
 | `POST /mesh/candidates` | bearer | Report this device's direct endpoints |
 | `GET /mesh` | bearer | Devices this one may link to directly |
 | `POST /mesh/status` | bearer | Report live direct / relayed links |
@@ -356,7 +357,8 @@ logs a `disconnect` event. Response: `{"status": "ok", "timestamp": "…"}`.
   "relay_port": 7773,
   "relay_peer": true,
   "server_version": "2.1.0",
-  "min_client_version": "2.0.0"
+  "min_client_version": "2.0.0",
+  "events": "/api/v1/client/events"
 }
 ```
 
@@ -366,11 +368,75 @@ logs a `disconnect` event. Response: `{"status": "ok", "timestamp": "…"}`.
 - `stun_port`: `null` if STUN is disabled. `relay_port` and `relay_peer`: `null`/`false` unless the
   relay **and** TLS are enabled. `relay_peer: true` means the relay accepts the peer id in its
   hello (see below). Hubs older than 2.1 return only `client_retry_enabled`.
+- `events`: path of the [events WebSocket](#real-time-events-get-events). Missing on hubs
+  without it: keep polling only.
 
 ### Versions
 
 Server and clients share **MAJOR.MINOR**; the patch number is free in each repo. See
 [Versions and compatibility](../README.md#versions-and-compatibility).
+
+## Real-time events (`GET /events`)
+
+A WebSocket that tells a device **when** to re-read something, so it does not have to wait for
+the next poll. Events are hints, not data: after one, call the usual endpoint
+(`/config/delta`, `/mesh`, …). **Polling stays the fallback**: keep polling (it can be slower,
+e.g. every 60 s, while the socket is up) because an event can be lost (reconnects, a full
+queue, a hub failover).
+
+Discover it with `GET /settings` (`"events": "/api/v1/client/events"`), then connect to
+`wss://<server>:7772/api/v1/client/events`.
+
+**Authentication**: the same client access token, either as `Authorization: Bearer <token>`
+or, for browsers/WebViews that cannot set headers on a WebSocket, as `?token=<token>`. The
+query string is redacted from the server logs. Optional `?peer_id=N` limits the stream to one
+of your devices (recommended for agents: a user may have several devices).
+
+Close codes:
+
+| Code | Meaning |
+| --- | --- |
+| `4401` | Missing, invalid or expired token, inactive user, or the session was revoked. Refresh the token (or log in again) before reconnecting |
+| `4403` | `peer_id` is not one of your devices |
+| `4408` | Replaced: the same user opened more than 8 sockets on this server and this was the oldest. Do not reconnect it automatically |
+
+The server closes with `4401` as soon as the access token expires, even on a busy socket:
+reconnect with the refreshed token. Reconnect with a backoff (e.g. 1 s doubling up to 60 s) and poll once
+after each reconnect.
+
+Messages (JSON text frames, server to client; whatever the client sends is ignored):
+
+```json
+{"type": "hello", "peers": [{"peer_id": 7, "revision": 12}], "ping_interval": 25}
+{"type": "config_changed", "peer_id": 7, "revision": 13}
+{"type": "mesh_changed", "peer_id": 7}
+{"type": "session_revoked", "peer_id": 7, "reason": "device_revoked"}
+{"type": "ping", "ts": "2026-12-14T12:00:00+00:00"}
+```
+
+| Type | When | What to do |
+| --- | --- | --- |
+| `hello` | Right after connecting: your devices and their current revision | Compare with your revision; fetch `/config/delta` if behind |
+| `config_changed` | The device's `config_revision` went up (routes, permissions, network, enable…) | `GET /config/delta?client_revision=N` |
+| `mesh_changed` | Direct-link plan may have changed: a device you may link to reported new candidates, permissions changed, mesh or firewall was switched | `GET /mesh?peer_id=N` |
+| `session_revoked` | Device revoked (`device_revoked`), disabled (`device_disabled`), deleted (`device_deleted`) or given to another user (`device_reassigned`), user deactivated (`user_disabled`) or all sessions revoked (`sessions_revoked`, `peer_id: null`: password change or reset) | The server closes with `4401` (a socket watching several devices stays open until all are gone). Stop and re-authenticate |
+| `ping` | Every 25 s without other traffic | Nothing; no ping for ~60 s means the link is dead: reconnect |
+
+`POST /disconnect` (the user turned the tunnel off) does not send `session_revoked`: the socket
+stays open.
+
+After `sessions_revoked`, access tokens issued before that moment are refused everywhere in the
+client API (`401`) and by this socket (`4401`), not only refresh tokens: log in again.
+
+Every message carries the `peer_id` of one of **your** devices; other users' changes never
+reach your socket. Events are sent only after the change is committed.
+
+**High availability**: with PostgreSQL every node LISTENs on the `netloom_client_events`
+channel and changes made on any node (`pg_notify` in the same transaction) reach the sockets
+of every node. With SQLite (one node) delivery is in-process. Design note: a WebSocket was
+chosen over Server-Sent Events because every client platform (browsers/WebView, .NET, Python)
+has it built in and it shares the client API TLS port; SSE (`text/event-stream`) would carry the
+same JSON messages and could be added on the same bus if a client ever needs it.
 
 ## Mesh
 

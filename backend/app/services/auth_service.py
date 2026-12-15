@@ -78,8 +78,9 @@ def insecure_secret_reason(secret: str) -> str | None:
 
 
 def create_access_token(user_id: int, audience: str = DASHBOARD) -> str:
-    expire = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_expire_minutes)
-    payload = {"sub": str(user_id), "exp": expire, "aud": audience}
+    now = datetime.now(timezone.utc)
+    expire = now + timedelta(minutes=settings.access_token_expire_minutes)
+    payload = {"sub": str(user_id), "exp": expire, "iat": now.timestamp(), "aud": audience}
     return jwt.encode(payload, settings.secret_key, algorithm=ALGORITHM)
 
 
@@ -92,6 +93,44 @@ def verify_token(token: str, audience: str) -> int | None:
         return int(user_id)
     except JWTError:
         return None
+
+
+def decode_token(token: str, audience: str) -> dict | None:
+    """The token's claims if its signature, audience and expiry are valid, else None."""
+    try:
+        payload = jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM], audience=audience)
+        int(payload["sub"])
+        return payload
+    except (JWTError, KeyError, TypeError, ValueError):
+        return None
+
+
+def token_predates_revocation(user: User, payload: dict) -> bool:
+    """True if ``payload`` was issued before the user's sessions were revoked
+    (``revoke_all_user_tokens``: password change or reset, deactivation...). ``iat`` carries
+    microseconds, so a token issued right after the revocation is not refused. Tokens from
+    before ``iat`` was added count as issued at 0."""
+    cutoff = user.sessions_revoked_at
+    if cutoff is None:
+        return False
+    if cutoff.tzinfo is None:
+        cutoff = cutoff.replace(tzinfo=timezone.utc)
+    try:
+        issued = float(payload.get("iat") or 0)
+    except (TypeError, ValueError):
+        issued = 0.0
+    return issued < cutoff.timestamp()
+
+
+def client_user_for_token(db: Session, token: str) -> User | None:
+    """The active user behind a client access token, or None (invalid, expired, revoked)."""
+    payload = decode_token(token, CLIENT)
+    if payload is None:
+        return None
+    user = db.query(User).filter(User.id == int(payload["sub"]), User.is_active == True).first()  # noqa: E712
+    if user is None or token_predates_revocation(user, payload):
+        return None
+    return user
 
 
 def generate_refresh_token() -> str:
@@ -170,6 +209,12 @@ def revoke_all_user_tokens(db: Session, user_id: int) -> int:
         )
         .update({"revoked_at": datetime.now(timezone.utc)})
     )
+    # Client access tokens issued before now stop working too (checked on every client call
+    # and by the events socket); dashboard cookies are not affected.
+    db.query(User).filter(User.id == user_id).update(
+        {"sessions_revoked_at": datetime.now(timezone.utc)}, synchronize_session="fetch")
+    from app.services import client_events
+    client_events.emit(db, client_events.SESSION_REVOKED, user_id, reason="sessions_revoked")
     db.commit()
     return count
 

@@ -11,6 +11,14 @@ Newest first.
 - `/api/v1/client/config` metadata also carries `vpn_domain` (same value as `dns_domain`).
 
 ### Added
+- **Real-time events for clients**: WebSocket `GET /api/v1/client/events` (bearer token or
+  `?token=`, redacted from the logs) with `config_changed`, `mesh_changed`, `session_revoked`
+  and a `ping` every 25 s, scoped to the caller's devices. Fan-out in-process and, with
+  PostgreSQL, across nodes with `LISTEN/NOTIFY`. `GET /settings` advertises it in `events`;
+  polling stays the fallback. See [docs/CLIENT_API.md](docs/CLIENT_API.md#real-time-events-get-events).
+  At most 8 sockets per user and server (a new one closes the oldest with `4408`).
+- Revoking a user's sessions (password change or reset) now also refuses client access tokens
+  issued before it, not only refresh tokens (`users.sessions_revoked_at`, migration `c41d2e3f4a5b`).
 - **QR enrollment** for the mobile app: Devices → Add → *Phone with the NetLoom app (QR)* creates a
   single-use enrollment key that expires (24 h by default, configurable) and shows it as a QR code
   drawn in the browser plus a copyable `netloom://enroll?v=1&server=…&fp=…&key=…&net=…` link.

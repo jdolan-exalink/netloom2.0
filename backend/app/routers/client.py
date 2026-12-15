@@ -36,7 +36,7 @@ from app.services.auth_service import (
     create_refresh_token,
     verify_refresh_token,
     revoke_refresh_token,
-    verify_token,
+    client_user_for_token,
 )
 from app.services.audit_service import log as audit_log
 from app.services.connection_log_service import log_connection
@@ -106,10 +106,7 @@ def _get_current_client_user(
     )
     if not credentials:
         raise exc
-    user_id = verify_token(credentials.credentials, CLIENT)
-    if user_id is None:
-        raise exc
-    user = db.query(User).filter(User.id == user_id, User.is_active == True).first()
+    user = client_user_for_token(db, credentials.credentials)
     if not user:
         raise exc
     return user
@@ -707,7 +704,8 @@ def get_client_settings(
         "relay_peer": bool(settings.relay_enabled and settings.tls_enabled),
     }
     from app.version import VERSION
-    versions = {"server_version": VERSION, "min_client_version": min_client_version()}
+    versions = {"server_version": VERSION, "min_client_version": min_client_version(),
+                "events": "/api/v1/client/events"}  # WebSocket with real-time hints (client_events.py)
     if not cfg:
         return {"client_retry_enabled": False, **nat, **versions}
     return {"client_retry_enabled": cfg.client_retry_enabled, **nat, **versions}
