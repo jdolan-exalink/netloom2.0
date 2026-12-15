@@ -79,6 +79,33 @@ def _free_username(db: Session, email: str) -> str:
     return name
 
 
+def provision_vpn_user(db: Session, email: str, subject: str, org_id: int):
+    """Create the VPN account of a verified SSO email whose domain an organization owns, at its
+    first sign-in from the app: no dashboard access, no local password, the organization's
+    default access (the "All" group)."""
+    from app.models.user import User
+    from app.services.auth_service import NO_LOCAL_PASSWORD
+    from app.services.membership import grant_default_all_group
+
+    user = User(
+        username=_free_username(db, email),
+        email=email,
+        password_hash=NO_LOCAL_PASSWORD,
+        is_active=True,
+        is_admin=False,
+        is_superadmin=False,
+        must_change_password=False,
+        onboarding_completed=True,
+        auth_source=SSO_SOURCE,
+        oidc_subject=subject,
+        org_id=org_id,
+    )
+    db.add(user)
+    db.flush()
+    grant_default_all_group(db, user.id, org_id)
+    return user
+
+
 def provision_sso_user(db: Session, email: str, subject: str, org_id: int):
     """Create the dashboard account of a verified SSO email whose domain an organization owns.
 

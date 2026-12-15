@@ -129,6 +129,8 @@ export interface SsoSettings {
   mfa_required: boolean;
   /** Read-only: what to register at the identity provider. */
   redirect_uri: string;
+  /** Unknown people of an organization's email domain become VPN users at their first SSO sign-in from the app. */
+  oidc_client_autoprovision: boolean;
 }
 
 /** Partial update. `oidc_client_secret`: omit to keep the saved one, "" to clear it. */
@@ -139,6 +141,7 @@ export interface SsoUpdate {
   oidc_client_secret?: string;
   oidc_button_label?: string | null;
   mfa_required?: boolean;
+  oidc_client_autoprovision?: boolean;
 }
 
 export interface ADGroupMapping {
