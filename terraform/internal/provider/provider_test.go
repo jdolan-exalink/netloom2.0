@@ -39,16 +39,21 @@ func preCheck(t *testing.T) {
 }
 
 func config(netName, netDesc, policyAction, groupDesc string) string {
+	desc := ""
+	if groupDesc != "" {
+		desc = fmt.Sprintf("description = %q", groupDesc)
+	}
 	return fmt.Sprintf(`
 resource "netloom_network" "planta" {
   name        = %[1]q
   subnet      = "10.77.10.0/24"
   description = %[2]q
+  open_to_all = false
 }
 
 resource "netloom_group" "soporte" {
-  name        = "tf-soporte"
-  description = %[4]q
+  name = "tf-soporte"
+  %[4]s
 }
 
 resource "netloom_group" "ventas" {
@@ -75,11 +80,25 @@ resource "netloom_user_group" "admin_soporte" {
   group_id = netloom_group.soporte.id
 }
 
+resource "netloom_user_group" "admin_ventas" {
+  user_id  = data.netloom_user.admin.id
+  group_id = netloom_group.ventas.id
+}
+
 resource "netloom_enrollment_key" "servers" {
   name             = "tf-servers"
   reusable         = true
   expires_in_hours = 0
   group_ids        = [netloom_group.soporte.id]
+}
+
+resource "netloom_enrollment_key" "single" {
+  name = "tf-single"
+}
+
+resource "netloom_enrollment_key" "two_days" {
+  name             = "tf-two-days"
+  expires_in_hours = 48
 }
 
 data "netloom_group" "soporte" {
@@ -91,11 +110,12 @@ data "netloom_network" "planta" {
   name       = netloom_network.planta.name
   depends_on = [netloom_network.planta]
 }
-`, netName, netDesc, policyAction, groupDesc)
+`, netName, netDesc, policyAction, desc)
 }
 
 func TestAccEverything(t *testing.T) {
 	var netID, keyID string
+	t.Cleanup(func() { noPendingApplies(t) })
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { preCheck(t) },
 		ProtoV6ProviderFactories: factories,
@@ -107,6 +127,7 @@ func TestAccEverything(t *testing.T) {
 					resource.TestCheckResourceAttr("netloom_network.planta", "subnet", "10.77.10.0/24"),
 					resource.TestCheckResourceAttr("netloom_network.planta", "network_type", "lan"),
 					resource.TestCheckResourceAttr("netloom_network.planta", "nat_enabled", "true"),
+					resource.TestCheckResourceAttr("netloom_network.planta", "open_to_all", "false"),
 					resource.TestCheckResourceAttr("netloom_group_network.soporte_planta", "action", "allow"),
 					resource.TestCheckResourceAttr("netloom_policy.soporte_ventas", "direction", "both"),
 					resource.TestCheckResourceAttr("netloom_policy.soporte_ventas", "enabled", "true"),
@@ -116,19 +137,22 @@ func TestAccEverything(t *testing.T) {
 					resource.TestMatchResourceAttr("netloom_enrollment_key.servers", "key", keyPattern),
 					resource.TestCheckNoResourceAttr("netloom_enrollment_key.servers", "expires_at"),
 					resource.TestCheckResourceAttr("netloom_enrollment_key.servers", "group_ids.#", "1"),
+					resource.TestCheckResourceAttr("netloom_enrollment_key.single", "max_uses", "1"),
+					resource.TestCheckResourceAttr("netloom_enrollment_key.single", "reusable", "false"),
 					keep("netloom_network.planta", &netID),
 					keep("netloom_enrollment_key.servers", &keyID),
-					userInGroup(t),
+					userInGroups(t, "netloom_group.soporte", "netloom_group.ventas"),
+					allCannotReach(t),
 				),
 			},
-			// In-place updates keep the IDs.
+			// In-place updates keep the IDs; removing the description clears it.
 			{
-				Config: config("tf-planta-2", "PLC y SCADA", "deny", "nivel 1"),
+				Config: config("tf-planta-2", "PLC y SCADA", "deny", ""),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("netloom_network.planta", "name", "tf-planta-2"),
 					resource.TestCheckResourceAttr("netloom_network.planta", "description", "PLC y SCADA"),
 					resource.TestCheckResourceAttr("netloom_policy.soporte_ventas", "action", "deny"),
-					resource.TestCheckResourceAttr("netloom_group.soporte", "description", "nivel 1"),
+					resource.TestCheckNoResourceAttr("netloom_group.soporte", "description"),
 					sameAs("netloom_network.planta", &netID),
 					sameAs("netloom_enrollment_key.servers", &keyID),
 				),
@@ -142,6 +166,8 @@ func TestAccEverything(t *testing.T) {
 				ResourceName: "netloom_enrollment_key.servers", ImportState: true, ImportStateVerify: true,
 				ImportStateVerifyIgnore: []string{"key"}, // only known at creation
 			},
+			{ResourceName: "netloom_enrollment_key.single", ImportState: true, ImportStateVerify: true, ImportStateVerifyIgnore: []string{"key"}},
+			{ResourceName: "netloom_enrollment_key.two_days", ImportState: true, ImportStateVerify: true, ImportStateVerifyIgnore: []string{"key"}},
 			// Deleted outside Terraform: the next plan recreates it.
 			{
 				PreConfig: func() {
@@ -150,7 +176,7 @@ func TestAccEverything(t *testing.T) {
 						t.Fatal(err)
 					}
 				},
-				Config: config("tf-planta-2", "PLC y SCADA", "deny", "nivel 1"),
+				Config: config("tf-planta-2", "PLC y SCADA", "deny", ""),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("netloom_network.planta", "name", "tf-planta-2"),
 					keep("netloom_network.planta", &netID),
@@ -158,6 +184,88 @@ func TestAccEverything(t *testing.T) {
 			},
 		},
 	})
+}
+
+// Mistakes are caught at plan time or refused, never half-applied.
+func TestAccRefusals(t *testing.T) {
+	t.Cleanup(func() { noPendingApplies(t) })
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { preCheck(t) },
+		ProtoV6ProviderFactories: factories,
+		Steps: []resource.TestStep{
+			{
+				Config: `
+resource "netloom_network" "x" {
+  name           = "x"
+  subnet         = "10.78.0.0/24"
+  backup_peer_id = 5
+}`,
+				ExpectError: regexp.MustCompile(`gateway_peer_id`),
+			},
+			{
+				Config: `
+resource "netloom_enrollment_key" "x" {
+  name     = "x"
+  max_uses = 5
+}`,
+				ExpectError: regexp.MustCompile(`reusable`),
+			},
+			{
+				Config: `
+provider "netloom" { organization = "999" }
+resource "netloom_group" "x" { name = "tf-x" }`,
+				ExpectError: regexp.MustCompile(`404`),
+			},
+			{
+				Config: `
+resource "netloom_group" "a" { name = "tf-a" }
+resource "netloom_group" "b" { name = "tf-b" }
+resource "netloom_policy" "p1" {
+  source_group_id = netloom_group.a.id
+  dest_group_id   = netloom_group.b.id
+}
+resource "netloom_policy" "p2" {
+  source_group_id = netloom_group.a.id
+  dest_group_id   = netloom_group.b.id
+  action          = "deny"
+  depends_on      = [netloom_policy.p1]
+}`,
+				ExpectError: regexp.MustCompile(`ya existe una política`),
+			},
+		},
+	})
+}
+
+// noPendingApplies: with NETLOOM_ACC_SERVER_LOG set, every change must have been applied to
+// WireGuard for real (no 503 "saved, apply pending"), so the normal path is what was tested.
+func noPendingApplies(t *testing.T) {
+	logPath := os.Getenv("NETLOOM_ACC_SERVER_LOG")
+	if logPath == "" {
+		return
+	}
+	data, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Errorf("server log: %v", err)
+		return
+	}
+	if n := regexp.MustCompile(`" 503`).FindAll(data, -1); len(n) > 0 {
+		t.Errorf("el servidor respondió 503 (aplicación pendiente) %d veces: WireGuard no se aplicó", len(n))
+	}
+}
+
+func allCannotReach(t *testing.T) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		id, _ := strconv.ParseInt(s.RootModule().Resources["netloom_network.planta"].Primary.ID, 10, 64)
+		n, err := accClient(t).GetNetwork(context.Background(), id)
+		if err != nil {
+			return err
+		}
+		open, err := accClient(t).OpenToAll(context.Background(), n)
+		if err != nil || open {
+			return fmt.Errorf("All sigue llegando a la red (open=%v, err=%v)", open, err)
+		}
+		return nil
+	}
 }
 
 var keyPattern = regexp.MustCompile(`^nlek_`)
@@ -182,13 +290,15 @@ func sameAs(name string, want *string) resource.TestCheckFunc {
 	}
 }
 
-func userInGroup(t *testing.T) resource.TestCheckFunc {
+func userInGroups(t *testing.T, groups ...string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		u, _ := strconv.ParseInt(s.RootModule().Resources["data.netloom_user.admin"].Primary.ID, 10, 64)
-		g, _ := strconv.ParseInt(s.RootModule().Resources["netloom_group.soporte"].Primary.ID, 10, 64)
-		ok, err := accClient(t).HasUserGroup(context.Background(), u, g)
-		if err != nil || !ok {
-			return fmt.Errorf("admin no quedó en el grupo: %v", err)
+		for _, name := range groups {
+			g, _ := strconv.ParseInt(s.RootModule().Resources[name].Primary.ID, 10, 64)
+			ok, err := accClient(t).HasUserGroup(context.Background(), u, g)
+			if err != nil || !ok {
+				return fmt.Errorf("admin no quedó en %s: %v", name, err)
+			}
 		}
 		return nil
 	}

@@ -15,6 +15,7 @@ resource "netloom_network" "planta" {
   name        = "Planta"
   subnet      = "10.10.10.0/24"
   description = "PLCs and SCADA"
+  open_to_all = false # only the groups granted below
 }
 
 resource "netloom_group" "soporte" {

@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
@@ -52,11 +53,15 @@ func (r *enrollmentKeyResource) Schema(_ context.Context, _ resource.SchemaReque
 	resp.Schema = schema.Schema{
 		Description: "An enrollment key for servers and routers (netloom-agent, cloud-init). Keys cannot be edited: any change creates a new key and revokes the old one. The key itself is only known when created; an imported key has no `key`.",
 		Attributes: map[string]schema.Attribute{
-			"id":   schema.StringAttribute{Computed: true, PlanModifiers: keepID},
-			"name": schema.StringAttribute{Required: true, PlanModifiers: rs, Validators: []validator.String{stringvalidator.LengthBetween(1, 80)}},
+			"id": schema.StringAttribute{Computed: true, PlanModifiers: keepID},
+			"name": schema.StringAttribute{Required: true, PlanModifiers: rs, Validators: []validator.String{
+				stringvalidator.LengthBetween(1, 80), stringvalidator.RegexMatches(trimmed, "sin espacios al principio ni al final")}},
 			"reusable": schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(false), PlanModifiers: rb,
 				Description: "Usable by more than one machine (autoscaling groups)."},
-			"max_uses": schema.Int64Attribute{Optional: true, PlanModifiers: replaceInt, Validators: []validator.Int64{int64validator.Between(1, 10000)}},
+			"max_uses": schema.Int64Attribute{Optional: true, Computed: true,
+				PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown(), int64planmodifier.RequiresReplace()},
+				Validators:    []validator.Int64{int64validator.Between(1, 10000)},
+				Description:   "Machines that can use it. A key that is not reusable is always 1; empty on a reusable key = no limit."},
 			"expires_in_hours": schema.Int64Attribute{Optional: true, Computed: true, Default: int64default.StaticInt64(24), PlanModifiers: replaceInt,
 				Validators:  []validator.Int64{int64validator.Between(0, 24*365)},
 				Description: "Hours until it expires; 0 = never. Default 24."},
@@ -74,6 +79,19 @@ func (r *enrollmentKeyResource) Schema(_ context.Context, _ resource.SchemaReque
 			"key_prefix": schema.StringAttribute{Computed: true, PlanModifiers: keepID},
 			"expires_at": schema.StringAttribute{Computed: true, PlanModifiers: keepID},
 		},
+	}
+}
+
+// ValidateConfig: the API forces max_uses = 1 on a key that is not reusable.
+func (r *enrollmentKeyResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var m enrollmentKeyModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() || m.Reusable.IsUnknown() || m.MaxUses.IsNull() || m.MaxUses.IsUnknown() {
+		return
+	}
+	if !m.Reusable.ValueBool() && m.MaxUses.ValueInt64() != 1 {
+		resp.Diagnostics.AddAttributeError(path.Root("max_uses"), "max_uses inválido",
+			"una clave que no es reutilizable sirve para un solo equipo: poné reusable = true o sacá max_uses")
 	}
 }
 
@@ -159,11 +177,8 @@ func (r *enrollmentKeyResource) Read(ctx context.Context, req resource.ReadReque
 	}
 	state.fill(k)
 	if state.ExpiresInHours.IsNull() {
-		// Imported: the original lifetime is not stored; use the default to avoid a forced replace.
-		state.ExpiresInHours = types.Int64Value(24)
-		if k.ExpiresAt == nil {
-			state.ExpiresInHours = types.Int64Value(0)
-		}
+		// Imported: the lifetime it was created with, from its dates.
+		state.ExpiresInHours = types.Int64Value(k.LifetimeHours())
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }

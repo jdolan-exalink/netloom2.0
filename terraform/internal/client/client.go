@@ -338,6 +338,16 @@ type GroupInput struct {
 	Description *string `json:"description"`
 }
 
+// clearing returns the input with an empty description instead of null: the group PATCH
+// ignores nulls, so null would never clear it.
+func (in GroupInput) clearing() GroupInput {
+	if in.Description == nil {
+		empty := ""
+		in.Description = &empty
+	}
+	return in
+}
+
 func (c *Client) CreateGroup(ctx context.Context, in GroupInput) (*Group, error) {
 	var g Group
 	err := c.do(ctx, http.MethodPost, "/api/groups", in, &g)
@@ -375,7 +385,7 @@ func (c *Client) ListGroups(ctx context.Context) ([]Group, error) {
 
 func (c *Client) UpdateGroup(ctx context.Context, id int64, in GroupInput) (*Group, error) {
 	var g Group
-	err := c.do(ctx, http.MethodPatch, fmt.Sprintf("/api/groups/%d", id), in, &g)
+	err := c.do(ctx, http.MethodPatch, fmt.Sprintf("/api/groups/%d", id), in.clearing(), &g)
 	if IsApplyPending(err) {
 		return reread(c.GetGroup(ctx, id))(err)
 	}
@@ -449,8 +459,20 @@ type PolicyInput struct {
 }
 
 func (c *Client) CreatePolicy(ctx context.Context, in PolicyInput) (*Policy, error) {
+	// The API upserts on (source, destination, direction): check first, so two resources never
+	// end up sharing (and deleting) one policy.
+	existing, err := c.ListPolicies(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, q := range existing {
+		if q.SourceGroupID == in.SourceGroupID && sameID(q.DestGroupID, in.DestGroupID) &&
+			sameID(q.DestIPGroupID, in.DestIPGroupID) && q.Direction == in.Direction {
+			return nil, fmt.Errorf("ya existe una política con ese origen, destino y dirección (ID %d): importala con terraform import", q.ID)
+		}
+	}
 	var p Policy
-	err := c.do(ctx, http.MethodPost, "/api/policies", in, &p)
+	err = c.do(ctx, http.MethodPost, "/api/policies", in, &p)
 	if IsApplyPending(err) {
 		all, lerr := c.ListPolicies(ctx)
 		if lerr != nil {
@@ -529,14 +551,29 @@ type User struct {
 	IsAdmin  bool    `json:"is_admin"`
 }
 
-func (c *Client) ListUsers(ctx context.Context) ([]User, error) {
+// SearchUsers finds people by username or email (the list is paged: never rely on page one).
+func (c *Client) SearchUsers(ctx context.Context, q string) ([]User, error) {
 	var out []User
-	return out, c.do(ctx, http.MethodGet, "/api/v1/users", nil, &out)
+	v := url.Values{"search": {q}, "limit": {"1000"}}
+	return out, c.do(ctx, http.MethodGet, "/api/v1/users?"+v.Encode(), nil, &out)
 }
 
+// Check makes one authenticated, organization-scoped call. Run at configure time so that a wrong
+// organization or URL (404 on every call) is never read as "every object was deleted".
+func (c *Client) Check(ctx context.Context) error {
+	if err := c.do(ctx, http.MethodGet, "/api/groups", nil, &[]Group{}); err != nil {
+		var e *APIError
+		if errors.As(err, &e) && e.Status == http.StatusNotFound {
+			return fmt.Errorf("NetLoom respondió 404 (%s): revisá la URL y la organización", e.Detail)
+		}
+		return err
+	}
+	return nil
+}
+
+// AddUserGroup adds one group and keeps the person's others (POST /groups would replace them).
 func (c *Client) AddUserGroup(ctx context.Context, userID, groupID int64) error {
-	body := map[string]any{"group_ids": []int64{groupID}}
-	return c.do(ctx, http.MethodPost, fmt.Sprintf("/api/v1/users/%d/groups", userID), body, nil)
+	return c.do(ctx, http.MethodPut, fmt.Sprintf("/api/v1/users/%d/groups/%d", userID, groupID), nil, nil)
 }
 
 func (c *Client) HasUserGroup(ctx context.Context, userID, groupID int64) (bool, error) {
@@ -572,7 +609,24 @@ type EnrollmentKey struct {
 	OverlayID   *int64  `json:"overlay_id"`
 	Preapproved bool    `json:"preapproved"`
 	ExpiresAt   *string `json:"expires_at"`
+	CreatedAt   string  `json:"created_at"`
 	Status      string  `json:"status"`
+}
+
+// LifetimeHours is the key's lifetime as it was created (0: never expires), for import.
+func (k EnrollmentKey) LifetimeHours() int64 {
+	if k.ExpiresAt == nil {
+		return 0
+	}
+	parse := func(s string) (time.Time, error) {
+		return time.Parse("2006-01-02T15:04:05", strings.TrimSuffix(strings.SplitN(s, ".", 2)[0], "Z"))
+	}
+	c, err1 := parse(k.CreatedAt)
+	e, err2 := parse(*k.ExpiresAt)
+	if err1 != nil || err2 != nil || !e.After(c) {
+		return 24
+	}
+	return int64(e.Sub(c).Round(time.Hour) / time.Hour)
 }
 
 type EnrollmentKeyInput struct {
@@ -611,4 +665,64 @@ func (c *Client) GetEnrollmentKey(ctx context.Context, id int64) (*EnrollmentKey
 
 func (c *Client) RevokeEnrollmentKey(ctx context.Context, id int64) error {
 	return c.do(ctx, http.MethodDelete, fmt.Sprintf("/api/enrollment-keys/%d", id), nil, nil)
+}
+
+// ---- the automatic "All → network" access ------------------------------------------------------
+
+// allGroup is the organization's "All" group: every new network gets an allow from it.
+func (c *Client) allGroup(ctx context.Context, orgID int64) (*Group, error) {
+	groups, err := c.ListGroups(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range groups {
+		if groups[i].Name == "All" && (groups[i].OrgID == orgID || groups[i].OrgID == 0) {
+			return &groups[i], nil
+		}
+	}
+	return nil, notFound("grupo All")
+}
+
+// OpenToAll reports whether everyone in the organization reaches the network (All → allow).
+func (c *Client) OpenToAll(ctx context.Context, n *Network) (bool, error) {
+	all, err := c.allGroup(ctx, n.OrgID)
+	if IsNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	a, err := c.GetGroupNetwork(ctx, all.ID, n.ID)
+	if IsNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return a.Action == "allow", nil
+}
+
+// SetOpenToAll adds or removes the All → network allow.
+func (c *Client) SetOpenToAll(ctx context.Context, n *Network, open bool) error {
+	all, err := c.allGroup(ctx, n.OrgID)
+	if err != nil {
+		return err
+	}
+	current, err := c.GetGroupNetwork(ctx, all.ID, n.ID)
+	if err != nil && !IsNotFound(err) {
+		return err
+	}
+	if current != nil && current.Action == "allow" && open {
+		return nil
+	}
+	if current != nil {
+		if err := c.RemoveGroupNetwork(ctx, all.ID, n.ID); err != nil && !IsApplyPending(err) {
+			return err
+		}
+	}
+	if open {
+		_, err := c.AssignGroupNetwork(ctx, all.ID, n.ID, "allow")
+		return err
+	}
+	return nil
 }

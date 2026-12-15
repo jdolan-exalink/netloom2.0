@@ -206,10 +206,23 @@ func TestSavedButNotAppliedGroupIsFound(t *testing.T) {
 }
 
 func TestSavedButNotAppliedPolicyIsTheNewestMatch(t *testing.T) {
-	var calls []string
-	s := pendingServer(t, `[{"id": 2, "source_group_id": 3, "dest_group_id": 4, "direction": "both", "action": "allow", "enabled": true},
-	  {"id": 9, "source_group_id": 3, "dest_group_id": 4, "direction": "both", "action": "deny", "enabled": true},
-	  {"id": 11, "source_group_id": 3, "dest_ip_group_id": 4, "direction": "both", "action": "deny", "enabled": true}]`, &calls)
+	before := `[{"id": 2, "source_group_id": 3, "dest_group_id": 4, "direction": "outbound", "action": "allow", "enabled": true},
+	  {"id": 11, "source_group_id": 3, "dest_ip_group_id": 4, "direction": "both", "action": "deny", "enabled": true}]`
+	after := strings.Replace(before, "[", `[{"id": 9, "source_group_id": 3, "dest_group_id": 4, "direction": "both", "action": "deny", "enabled": true},`, 1)
+	posted := false
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			if posted {
+				_, _ = io.WriteString(w, after)
+			} else {
+				_, _ = io.WriteString(w, before)
+			}
+			return
+		}
+		posted = true
+		w.WriteHeader(503)
+		_, _ = io.WriteString(w, `{"detail": "pendiente", "saved": true}`)
+	}))
 	defer s.Close()
 	c, _ := New(Config{URL: s.URL, Token: "t"})
 	four := int64(4)
@@ -243,3 +256,100 @@ func TestOtherServerErrorsAreNotPending(t *testing.T) {
 		t.Fatalf("%+v %v", n, err)
 	}
 }
+
+// ---- review fixes ----
+
+func recorder(t *testing.T, routes map[string]string, calls *[]string) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key := r.Method + " " + r.URL.RequestURI()
+		*calls = append(*calls, key)
+		reply, ok := routes[key]
+		if !ok {
+			w.WriteHeader(404)
+			_, _ = io.WriteString(w, `{"detail": "Not Found"}`)
+			return
+		}
+		_, _ = io.WriteString(w, reply)
+	}))
+}
+
+func TestAddingAUserToAGroupKeepsTheirOtherGroups(t *testing.T) {
+	var calls []string
+	s := recorder(t, map[string]string{"PUT /api/v1/users/3/groups/7": `[]`}, &calls)
+	defer s.Close()
+	c, _ := New(Config{URL: s.URL, Token: "t"})
+	if err := c.AddUserGroup(context.Background(), 3, 7); err != nil {
+		t.Fatalf("%v %v", err, calls)
+	}
+}
+
+func TestUsersAreSearchedNotJustTheFirstPage(t *testing.T) {
+	var calls []string
+	s := recorder(t, map[string]string{"GET /api/v1/users?limit=1000&search=ana%40example.com": `[{"id": 4, "username": "ana"}]`}, &calls)
+	defer s.Close()
+	c, _ := New(Config{URL: s.URL, Token: "t"})
+	users, err := c.SearchUsers(context.Background(), "ana@example.com")
+	if err != nil || len(users) != 1 {
+		t.Fatalf("%v %v %v", users, err, calls)
+	}
+}
+
+func TestCheckFailsOnAWrongOrganizationOrURL(t *testing.T) {
+	var calls []string
+	s := recorder(t, map[string]string{"GET /api/groups": `[]`}, &calls)
+	defer s.Close()
+	ok, _ := New(Config{URL: s.URL, Token: "t"})
+	if err := ok.Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	// A 404 here is not "everything was deleted": it is a bad organization or URL.
+	bad, _ := New(Config{URL: s.URL + "/wrong", Token: "t"})
+	if err := bad.Check(context.Background()); err == nil || IsNotFound(err) {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func TestCreatingAPolicyThatAlreadyExistsFailsInsteadOfAdoptingIt(t *testing.T) {
+	var calls []string
+	s := recorder(t, map[string]string{
+		"GET /api/policies": `[{"id": 5, "source_group_id": 3, "dest_group_id": 4, "direction": "both", "action": "allow", "enabled": true}]`,
+	}, &calls)
+	defer s.Close()
+	c, _ := New(Config{URL: s.URL, Token: "t"})
+	four := int64(4)
+	_, err := c.CreatePolicy(context.Background(), PolicyInput{SourceGroupID: 3, DestGroupID: &four, Direction: "both", Action: "deny", Enabled: true})
+	if err == nil || !strings.Contains(err.Error(), "5") {
+		t.Fatalf("err %v", err)
+	}
+	for _, call := range calls {
+		if strings.HasPrefix(call, "POST") {
+			t.Fatalf("it posted anyway: %v", calls)
+		}
+	}
+}
+
+func TestClearingAGroupDescriptionSendsEmpty(t *testing.T) {
+	var got seen
+	s := server(t, 200, `{"id": 2, "name": "g"}`, &got)
+	defer s.Close()
+	c, _ := New(Config{URL: s.URL, Token: "t"})
+	if _, err := c.UpdateGroup(context.Background(), 2, GroupInput{Name: "g"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got.body, `"description":""`) {
+		t.Fatalf("body %s", got.body)
+	}
+}
+
+func TestEnrollmentKeyLifetimeIsDerived(t *testing.T) {
+	k := EnrollmentKey{CreatedAt: "2026-12-15T10:00:00", ExpiresAt: ptr("2026-12-17T10:00:00.123")}
+	if h := k.LifetimeHours(); h != 48 {
+		t.Fatalf("hours %d", h)
+	}
+	if h := (EnrollmentKey{CreatedAt: "2026-12-15T10:00:00"}).LifetimeHours(); h != 0 {
+		t.Fatalf("never expires: %d", h)
+	}
+}
+
+func ptr(s string) *string { return &s }

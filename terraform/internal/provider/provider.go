@@ -79,6 +79,12 @@ func (p *netloomProvider) Configure(ctx context.Context, req provider.ConfigureR
 		resp.Diagnostics.AddError("No se pudo configurar el provider de NetLoom", err.Error())
 		return
 	}
+	// One scoped call up front: a wrong organization or URL answers 404 everywhere, which reads
+	// would otherwise take for "deleted" and drop from the state.
+	if err := c.Check(ctx); err != nil {
+		resp.Diagnostics.AddError("No se pudo conectar con NetLoom", err.Error())
+		return
+	}
 	resp.ResourceData = c
 	resp.DataSourceData = c
 }

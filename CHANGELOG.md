@@ -10,7 +10,8 @@ Newest first.
 - **Terraform provider** (`terraform/`): networks, groups, group → network access, firewall
   policies, people in groups and enrollment keys as code, with import and data sources to look
   up networks, groups and people by name. It authenticates with an API token. Acceptance tests
-  run in CI against a real server. See [docs/TERRAFORM.md](docs/TERRAFORM.md).
+  run in CI against a real server. See [docs/TERRAFORM.md](docs/TERRAFORM.md). New in the API:
+  `PUT /api/v1/users/{id}/groups/{group_id}` adds one group and keeps the others.
 - **MDM/EDR integration**: a new posture requirement, "Managed device". A device passes if
   Microsoft Intune, CrowdStrike Falcon or SentinelOne (synced every 15 minutes), or any tool
   posting to the new webhook `POST /api/v1/device-compliance`, says it is compliant. Devices are

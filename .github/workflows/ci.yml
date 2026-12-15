@@ -116,7 +116,8 @@ jobs:
       - name: Acceptance tests
         run: |
           export NETLOOM_TOKEN="$(sudo cat "$RUNNER_TEMP/token")"
-          TF_ACC=1 NETLOOM_URL=http://127.0.0.1:7799 go test ./internal/provider -run TestAcc -count=1 -v
+          TF_ACC=1 NETLOOM_URL=http://127.0.0.1:7799 NETLOOM_ACC_SERVER_LOG="$RUNNER_TEMP/server.log" \
+            go test ./internal/provider -run TestAcc -count=1 -v
       - name: Server log
         if: failure()
         run: sudo tail -100 "$RUNNER_TEMP/server.log"

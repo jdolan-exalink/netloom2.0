@@ -5,8 +5,8 @@ set -eu
 DATA=$(mktemp -d)
 export NETLOOM_DB_PATH="$DATA/netloom.db" NETLOOM_SECRET_KEY=acceptance-tests-only-0123456789abcdef \
   NETLOOM_ADMIN_PASSWORD=acceptance-Tests-1 NETLOOM_TLS_ENABLED=false NETLOOM_STUN_ENABLED=false \
-  NETLOOM_RELAY_ENABLED=false NETLOOM_WG_CONFIG_PATH="$DATA/wg"
-mkdir -p "$DATA/wg"
+  NETLOOM_RELAY_ENABLED=false NETLOOM_WG_CONFIG_PATH=/etc/wireguard NETLOOM_WG_INTERFACE=nltf0
+mkdir -p /etc/wireguard  # wg-quick reads <iface>.conf from here: needs root (CI runs it with sudo)
 cd backend
 python -m alembic upgrade head >/dev/null
 PYTHONPATH=. python ../terraform/acc/bootstrap.py > "${TOKEN_FILE:?}"

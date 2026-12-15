@@ -163,7 +163,7 @@ func (d *userDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	all, err := d.c.ListUsers(ctx)
+	all, err := d.c.SearchUsers(ctx, m.Username.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("No se pudieron leer las personas", err.Error())
 		return

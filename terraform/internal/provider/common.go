@@ -2,6 +2,7 @@ package provider
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -10,6 +11,9 @@ import (
 
 	"github.com/jdolan-exalink/netloom2.0/terraform/internal/client"
 )
+
+// trimmed: the API strips surrounding spaces, which would make the result differ from the plan.
+var trimmed = regexp.MustCompile(`^\S(.*\S)?$`)
 
 func clientFrom(data any, diags *diag.Diagnostics) *client.Client {
 	if data == nil {
