@@ -1,0 +1,316 @@
+"""SCIM 2.0 provisioning logic, without HTTP (docs/superpowers/specs/2026-12-15-scim-design.md).
+
+Identity providers (Entra ID, Okta, JumpCloud, OneLogin, Authentik) push people and groups.
+Rules: never touch local or AD accounts or superadmins; a token only reaches its organization;
+`active=false` and DELETE disable the person and their devices; only what SCIM disabled is
+re-enabled; a person's NetLoom groups are the ones linked to their SCIM groups.
+"""
+import hashlib
+import logging
+import re
+import secrets
+import uuid
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from app.models.group import PeerGroup  # noqa: F401 — used by the groups half
+from app.models.scim import ScimGroup, ScimGroupMember, ScimToken
+from app.models.user import User
+from app.models.user_group import UserGroup
+
+logger = logging.getLogger(__name__)
+TOKEN_PREFIX = "nls_"
+PREFIX_LEN = len(TOKEN_PREFIX) + 8
+LAST_USED_RESOLUTION = timedelta(minutes=1)
+SOURCE = "scim"
+
+
+class ScimError(Exception):
+    def __init__(self, status: int, detail: str, scim_type: str | None = None):
+        super().__init__(detail)
+        self.status, self.detail, self.scim_type = status, detail, scim_type
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _hash(raw: str) -> str:
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+# ── Tokens ───────────────────────────────────────────────────────────────────
+
+def create_token(db: Session, org_id: int, name: str) -> tuple[ScimToken, str]:
+    raw = TOKEN_PREFIX + secrets.token_urlsafe(32)
+    t = ScimToken(org_id=org_id, name=name, prefix=raw[:PREFIX_LEN], token_hash=_hash(raw))
+    db.add(t)
+    db.commit()
+    return t, raw
+
+
+def revoke_token(db: Session, token: ScimToken) -> None:
+    token.revoked_at = token.revoked_at or _now()
+    db.commit()
+
+
+def authenticate(db: Session, authorization: str | None) -> ScimToken | None:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        return None
+    raw = authorization[7:].strip()
+    if not raw.startswith(TOKEN_PREFIX):
+        return None
+    t = db.query(ScimToken).filter(ScimToken.token_hash == _hash(raw)).first()
+    if t is None or t.revoked_at is not None:
+        return None
+    now = _now()
+    if t.last_used_at is None or now - t.last_used_at >= LAST_USED_RESOLUTION:
+        t.last_used_at = now
+        db.commit()
+    return t
+
+
+# ── Helpers ──────────────────────────────────────────────────────────────────
+
+def as_bool(value) -> bool:
+    """Entra sends "True"/"False" as text."""
+    if isinstance(value, str):
+        return value.strip().lower() in ("true", "1", "yes")
+    return bool(value)
+
+
+def _primary_email(body: dict) -> str | None:
+    emails = body.get("emails") or []
+    if isinstance(emails, list) and emails:
+        chosen = next((e for e in emails if isinstance(e, dict) and as_bool(e.get("primary"))), emails[0])
+        if isinstance(chosen, dict) and chosen.get("value"):
+            return str(chosen["value"]).strip().lower()
+    name = str(body.get("userName") or "")
+    return name.strip().lower() if "@" in name else None
+
+
+def _touchable(u: User) -> bool:
+    return u.auth_source == SOURCE and not u.is_superadmin and u.username != "admin"
+
+
+def _audit(db: Session, action: str, user: User | None = None, **details) -> None:
+    from app.services.audit_service import log as audit_log
+    audit_log(db, action, target_type="user" if user else None, target_id=user.id if user else None,
+              details={"source": SOURCE, **({"username": user.username} if user else {}), **details})
+
+
+def _apply(db: Session) -> None:
+    from app.services import sync_service
+    try:
+        sync_service.apply_permission_changes(db)
+    except Exception:  # noqa: BLE001 — saved; the next apply retries
+        logger.exception("SCIM: could not apply permissions")
+
+
+def _set_active(db: Session, u: User, active: bool) -> bool:
+    """Disable (sessions, devices) or re-enable what SCIM disabled. True if it changed."""
+    from app.routers.users import _set_owned_peers_enabled
+    from app.services.auth_service import revoke_all_user_tokens
+
+    if not _touchable(u):
+        return False
+    if not active and u.is_active:
+        u.is_active, u.disabled_by_sync = False, True
+        db.commit()
+        revoke_all_user_tokens(db, u.id)
+        _set_owned_peers_enabled(db, u.id, False)
+        db.commit()
+        _audit(db, "scim.user.disable", u)
+        return True
+    if active and not u.is_active and u.disabled_by_sync:
+        u.is_active, u.disabled_by_sync = True, False
+        _set_owned_peers_enabled(db, u.id, True)
+        db.commit()
+        _audit(db, "scim.user.enable", u)
+        return True
+    return False
+
+
+# ── Users ────────────────────────────────────────────────────────────────────
+
+USER_SCHEMA = "urn:ietf:params:scim:schemas:core:2.0:User"
+GROUP_SCHEMA = "urn:ietf:params:scim:schemas:core:2.0:Group"
+LIST_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:ListResponse"
+
+
+def user_resource(u: User) -> dict:
+    out = {"schemas": [USER_SCHEMA], "id": u.scim_id, "userName": u.username, "active": bool(u.is_active),
+           "meta": {"resourceType": "User", "location": f"/api/scim/v2/Users/{u.scim_id}"}}
+    if u.scim_external_id:
+        out["externalId"] = u.scim_external_id
+    if u.email:
+        out["emails"] = [{"value": u.email, "type": "work", "primary": True}]
+    return out
+
+
+def get_user(db: Session, org_id: int, scim_id: str) -> User:
+    u = db.query(User).filter(User.scim_id == scim_id, User.org_id == org_id).first()
+    if u is None:
+        raise ScimError(404, "Resource not found")
+    return u
+
+
+FILTER = re.compile(r'^\s*(\w+)\s+eq\s+"([^"]*)"\s*$', re.IGNORECASE)
+
+
+def _parse_filter(flt: str | None, allowed: dict[str, str]) -> tuple[str, str] | None:
+    if not flt:
+        return None
+    m = FILTER.match(flt)
+    if not m or m.group(1).lower() not in allowed:
+        raise ScimError(400, f"Unsupported filter: {flt}", "invalidFilter")
+    return allowed[m.group(1).lower()], m.group(2)
+
+
+def page(items: list, start: int, count: int | None) -> dict:
+    start = max(1, start or 1)
+    chunk = items[start - 1:] if count is None else items[start - 1:start - 1 + max(0, count)]
+    return {"schemas": [LIST_SCHEMA], "totalResults": len(items), "startIndex": start, "itemsPerPage": len(chunk),
+            "Resources": chunk}
+
+
+def list_users(db: Session, org_id: int, flt: str | None, start: int, count: int | None) -> dict:
+    q = db.query(User).filter(User.org_id == org_id, User.scim_id.isnot(None))
+    f = _parse_filter(flt, {"username": "userName", "externalid": "externalId"})
+    if f and f[0] == "userName":
+        q = q.filter(func.lower(User.username) == f[1].strip().lower())
+    elif f:
+        q = q.filter(User.scim_external_id == f[1])
+    return page([user_resource(u) for u in q.order_by(User.id).all()], start, count)
+
+
+def _check_email(db: Session, email: str | None, me: int | None) -> None:
+    if email and db.query(User).filter(func.lower(User.email) == email, User.id != (me or 0)).first():
+        raise ScimError(409, "Another account already uses that email", "uniqueness")
+
+
+def create_user(db: Session, org_id: int, body: dict) -> User:
+    from app.services.auth_service import NO_LOCAL_PASSWORD
+
+    name = str(body.get("userName") or "").strip().lower()
+    if not name:
+        raise ScimError(400, "userName is required", "invalidValue")
+    email = _primary_email(body)
+    existing = db.query(User).filter(func.lower(User.username) == name).first()
+    if existing is not None:
+        # Re-link only a person SCIM itself provisioned and deleted, in this organization.
+        if not (_touchable(existing) and existing.org_id == org_id and existing.scim_id is None):
+            raise ScimError(409, "userName already exists", "uniqueness")
+        _check_email(db, email, existing.id)
+        existing.scim_id, existing.scim_external_id = str(uuid.uuid4()), body.get("externalId")
+        existing.email = email or existing.email
+        db.commit()
+        _set_active(db, existing, as_bool(body.get("active", True)))
+        _audit(db, "scim.user.create", existing, relinked=True)
+        return existing
+    _check_email(db, email, None)
+    u = User(username=name, email=email, password_hash=NO_LOCAL_PASSWORD, auth_source=SOURCE, org_id=org_id,
+             is_active=as_bool(body.get("active", True)), is_admin=False, must_change_password=False,
+             scim_id=str(uuid.uuid4()), scim_external_id=body.get("externalId"))
+    if not u.is_active:
+        u.disabled_by_sync = True
+    db.add(u)
+    db.commit()
+    _audit(db, "scim.user.create", u)
+    return u
+
+
+def _set_attr(db: Session, u: User, attr: str, value) -> None:
+    attr = attr.lower()
+    if attr == "active":
+        _set_active(db, u, as_bool(value))
+    elif attr == "username" and value:
+        name = str(value).strip().lower()
+        if name != u.username:
+            if db.query(User).filter(func.lower(User.username) == name, User.id != u.id).first():
+                raise ScimError(409, "userName already exists", "uniqueness")
+            u.username = name
+    elif attr == "externalid":
+        u.scim_external_id = value
+    elif attr.startswith("emails"):
+        email = _primary_email({"emails": value if isinstance(value, list) else [{"value": value, "primary": True}]})
+        _check_email(db, email, u.id)
+        u.email = email
+    # other attributes (name, displayName, title…) are accepted and ignored
+
+
+def replace_user(db: Session, org_id: int, scim_id: str, body: dict) -> User:
+    u = get_user(db, org_id, scim_id)
+    if _touchable(u):
+        for attr in ("userName", "externalId"):
+            if attr in body:
+                _set_attr(db, u, attr, body[attr])
+        if "emails" in body:
+            _set_attr(db, u, "emails", body["emails"])
+        db.commit()
+        _set_active(db, u, as_bool(body.get("active", True)))
+    return u
+
+
+def patch_user(db: Session, org_id: int, scim_id: str, body: dict) -> User:
+    u = get_user(db, org_id, scim_id)
+    if not _touchable(u):
+        return u
+    for op in body.get("Operations") or []:
+        kind = str(op.get("op", "")).lower()
+        if kind not in ("add", "replace", "remove"):
+            raise ScimError(400, f"Unsupported op {op.get('op')}", "invalidSyntax")
+        path, value = op.get("path"), op.get("value")
+        if kind == "remove":
+            if path and path.lower() == "externalid":
+                u.scim_external_id = None
+            continue
+        if path:
+            _set_attr(db, u, path.split("[")[0] if not path.lower().startswith("emails") else path, value)
+        elif isinstance(value, dict):
+            for k, v in value.items():
+                _set_attr(db, u, k.split("[")[0] if not k.lower().startswith("emails") else k, v)
+    db.commit()
+    return u
+
+
+def delete_user(db: Session, org_id: int, scim_id: str) -> None:
+    u = get_user(db, org_id, scim_id)
+    if not _touchable(u):
+        raise ScimError(404, "Resource not found")
+    _set_active(db, u, False)
+    db.query(ScimGroupMember).filter(ScimGroupMember.user_id == u.id).delete()
+    u.scim_id = None
+    db.commit()
+    _audit(db, "scim.user.delete", u)
+    refresh_groups(db, [u.id])
+
+
+# ── NetLoom groups of SCIM people ────────────────────────────────────────────
+
+def refresh_groups(db: Session, user_ids: list[int]) -> None:
+    """A SCIM person's NetLoom groups = the ones linked to their SCIM groups."""
+    from app.services.sync_service import clear_default_user_peer_groups
+
+    changed = False
+    for uid in set(user_ids):
+        u = db.get(User, uid)
+        if u is None or not _touchable(u):
+            continue
+        wanted = {gid for (gid,) in db.query(ScimGroup.peer_group_id)
+                  .join(ScimGroupMember, ScimGroupMember.scim_group_id == ScimGroup.id)
+                  .filter(ScimGroupMember.user_id == uid, ScimGroup.peer_group_id.isnot(None),
+                          ScimGroup.org_id == u.org_id)}
+        current = {ug.group_id for ug in db.query(UserGroup).filter(UserGroup.user_id == uid)}
+        if wanted == current:
+            continue
+        clear_default_user_peer_groups(db, uid)
+        db.query(UserGroup).filter(UserGroup.user_id == uid).delete()
+        for gid in wanted:
+            db.add(UserGroup(user_id=uid, group_id=gid))
+        changed = True
+    db.commit()
+    if changed:
+        _apply(db)

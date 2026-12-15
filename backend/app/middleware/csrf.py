@@ -30,7 +30,7 @@ class CSRFMiddleware(BaseHTTPMiddleware):
         if request.method not in SAFE_METHODS and request.url.path.startswith("/api/"):
             # Skip CSRF check on login (no session cookie yet), health, and client API
             skip_paths = {"/api/auth/login", "/api/system/health"}
-            skip_prefixes = ("/api/v1/client",)
+            skip_prefixes = ("/api/v1/client", "/api/scim/")  # SCIM: bearer token only, no cookies
             if (
                 request.url.path not in skip_paths
                 and not request.url.path.startswith(skip_prefixes)

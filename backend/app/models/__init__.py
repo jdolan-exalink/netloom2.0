@@ -18,6 +18,7 @@ from app.models.enrollment_key import EnrollmentKey
 from app.models.dns_record import DnsRecord
 from app.models.alert import Alert
 from app.models.api_token import ApiToken
+from app.models.scim import ScimGroup, ScimGroupMember, ScimToken
 
 __all__ = [
     "Organization",
@@ -45,5 +46,5 @@ __all__ = [
     "EnrollmentKey",
     "DnsRecord",
     "Alert",
-    "ApiToken",
+    "ApiToken", "ScimToken", "ScimGroup", "ScimGroupMember",
 ]
