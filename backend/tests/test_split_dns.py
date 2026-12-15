@@ -75,3 +75,76 @@ def test_groups_of_another_organization_are_rejected(client, admin, db):
     db.commit()
     r = client.post("/api/dns/forwards", json={"domain": "corp.local", "servers": ["10.0.0.1"], "group_ids": [g.id]})
     assert r.status_code == 422
+
+
+# ── Task 2: resolution on the hub ────────────────────────────────────────────
+
+def _zone(*forwards):
+    return dns_service.Zone("netloom", {"hub.netloom": ["100.169.0.1"]}, forwards=tuple(forwards))
+
+
+def _fwd(domain, servers, ips=None):
+    return dns_service.Forward(domain, tuple(servers), None if ips is None else frozenset(ips))
+
+
+def test_forward_for_picks_the_longest_domain_that_applies():
+    z = _zone(_fwd("corp.local", ["10.0.0.53"]), _fwd("ventas.corp.local", ["10.0.1.53"], {"100.169.0.12"}))
+    assert dns_service.forward_for(z, "x.corp.local", "100.169.0.99") == ["10.0.0.53"]
+    assert dns_service.forward_for(z, "corp.local", "100.169.0.99") == ["10.0.0.53"]
+    assert dns_service.forward_for(z, "a.ventas.corp.local", "100.169.0.12") == ["10.0.1.53"]
+    # not in the group: the broader rule still applies
+    assert dns_service.forward_for(z, "a.ventas.corp.local", "100.169.0.99") == ["10.0.0.53"]
+    assert dns_service.forward_for(z, "notcorp.local", "100.169.0.12") is None
+    assert dns_service.forward_for(z, "example.com", "100.169.0.12") is None
+
+
+def test_the_zone_carries_the_rules_of_its_organization_with_group_members(db):
+    _cfg(db, dns_enabled=True)
+    ana = _peer(db, "ana", "100.169.0.12/32")
+    beto = _peer(db, "beto", "100.169.0.13/32")
+    owner = User(username="caro", password_hash="x")
+    db.add(owner)
+    db.commit()
+    caro = _peer(db, "caro", "100.169.0.14/32", user_id=owner.id)
+    soporte = PeerGroup(name="Soporte")
+    db.add(soporte)
+    db.commit()
+    db.add_all([PeerGroupMember(peer_id=ana.id, group_id=soporte.id), UserGroup(user_id=owner.id, group_id=soporte.id)])
+    db.add(Organization(id=2, name="Otra", slug="otra"))
+    db.commit()
+    db.add_all([
+        DnsForward(domain="corp.local", servers="10.0.0.53", group_ids=f"[{soporte.id}]"),
+        DnsForward(domain="todos.local", servers="10.0.0.54,10.0.0.55"),
+        DnsForward(domain="pausado.local", servers="10.0.0.56", enabled=False),
+        DnsForward(domain="ajeno.local", servers="10.0.0.57", org_id=2),
+    ])
+    db.commit()
+    z = dns_service.build_zone(db)
+    by = {f.domain: f for f in z.forwards}
+    assert set(by) == {"corp.local", "todos.local"}
+    assert by["corp.local"].peer_ips == frozenset({"100.169.0.12", "100.169.0.14"})  # ana (own) + caro (owner)
+    assert by["todos.local"].peer_ips is None and by["todos.local"].servers == ("10.0.0.54", "10.0.0.55")
+    assert "100.169.0.13" not in by["corp.local"].peer_ips and beto
+
+
+def test_resolve_forwards_to_the_rule_servers_or_the_upstreams(monkeypatch):
+    sent = []
+    monkeypatch.setattr(dns, "forward", lambda msg, servers, **kw: sent.append(list(servers)) or b"reply")
+    z = _zone(_fwd("corp.local", ["10.0.0.53"], {"100.169.0.12"}))
+    assert dns.resolve(query("intranet.corp.local"), z, "100.169.0.12", lambda: ["1.1.1.1"]) == b"reply"
+    assert dns.resolve(query("intranet.corp.local"), z, "100.169.0.99", lambda: ["1.1.1.1"]) == b"reply"
+    assert dns.resolve(query("example.com"), z, "100.169.0.12", lambda: ["1.1.1.1"]) == b"reply"
+    assert sent == [["10.0.0.53"], ["1.1.1.1"], ["1.1.1.1"]]
+    assert rcode(dns.resolve(query("hub.netloom"), z, "100.169.0.12", lambda: [])) == 0  # zone answers first
+
+
+def test_a_rule_whose_servers_do_not_answer_is_servfail_not_the_internet():
+    """The rule's servers never fall back to the upstreams: internal names do not leak out."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.bind(("127.0.0.1", 0))  # bound, never answers
+    try:
+        z = _zone(_fwd("corp.local", ["127.0.0.1"]))
+        reply = dns.resolve(query("x.corp.local"), z, "100.169.0.12", lambda: ["127.0.0.1"], timeout=0.2, port=s.getsockname()[1])
+        assert rcode(reply) == 2
+    finally:
+        s.close()
