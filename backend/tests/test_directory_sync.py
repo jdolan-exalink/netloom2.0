@@ -25,7 +25,8 @@ def env(db, monkeypatch):
     applied = []
     monkeypatch.setattr(sync_service, "apply_permission_changes", lambda db: applied.append(1))
     cfg = ServerConfig(private_key="k", public_key="p", listen_port=51820, address="100.169.0.1/16", endpoint="vpn",
-                       ad_enabled=True, ad_require_membership=True)
+                       ad_enabled=True, ad_require_membership=True, ad_server="dc.corp.local",
+                       ad_base_dn="DC=corp,DC=local", ad_bind_dn="CORP\\svc-vpn")
     soporte, ventas = PeerGroup(name="Soporte"), PeerGroup(name="Ventas")
     db.add_all([cfg, soporte, ventas])
     db.commit()
@@ -156,3 +157,94 @@ def test_brake_when_more_than_half_would_be_disabled(db, env):
     r = ds.reconcile(db, _people(2), NOW)  # 4 of 6 would go
     assert r.error and "mitad" in r.error
     assert db.query(User).filter(User.is_active == False).count() == 0  # noqa: E712
+
+
+# ── Task 2: LDAP, run, API ───────────────────────────────────────────────────
+from datetime import timedelta  # noqa: E402
+
+from app.services import alert_service  # noqa: E402
+from tests.test_overlays import _as, _user as _panel_user  # noqa: E402
+
+
+class FakeConn:
+    """ldap3 connection stand-in: paged_search answers per group DN in the filter."""
+
+    def __init__(self, members):
+        self.members, self.filters = members, []
+        self.extend = type("E", (), {"standard": type("S", (), {"paged_search": self.paged_search})()})()
+
+    def paged_search(self, search_base, search_filter, attributes=None, paged_size=500, generator=False):
+        self.filters.append(search_filter)
+        for dn, rows in self.members.items():
+            if dn.replace("=", "\\3d").replace(",", "\\2c") in search_filter or dn in search_filter:
+                return [{"type": "searchResEntry", "attributes": r} for r in rows]
+        return []
+
+    def unbind(self):
+        pass
+
+
+def test_fetch_ad_reads_nested_members_and_disabled_accounts(db, env):
+    conn = FakeConn({
+        SOPORTE_DN: [{"sAMAccountName": "Ana", "userAccountControl": 512},
+                     {"sAMAccountName": "beto", "userAccountControl": 514}],
+        VENTAS_DN: [{"sAMAccountName": "ana", "userAccountControl": 512}],
+    })
+    people = {p.username: p for p in ds.fetch_ad(db, connect=lambda config: conn)}
+    assert set(people) == {"ana", "beto"}
+    assert {g["dn"] for g in people["ana"].groups} == {SOPORTE_DN, VENTAS_DN}
+    assert people["beto"].disabled and not people["ana"].disabled
+    assert all("1.2.840.113556.1.4.1941" in f for f in conn.filters)  # nested groups
+
+
+def test_run_stores_the_result_and_audits(db, env):
+    r = ds.run(db, NOW, fetch=lambda db: [du("ana", SOPORTE_DN)])
+    db.refresh(env.cfg)
+    assert r.created == 1 and env.cfg.ad_sync_last_at == NOW
+    assert json.loads(env.cfg.ad_sync_last_result)["created"] == 1
+
+
+def test_a_directory_error_is_stored_and_alerts(db, env):
+    def boom(db):
+        raise RuntimeError("Cannot connect to AD server")
+    env.cfg.ad_sync_enabled = True
+    db.commit()
+    r = ds.run(db, NOW, fetch=boom)
+    assert r.error and "Cannot connect" in r.error
+    state = alert_service.SystemState(now=NOW, directory_sync_error=ds.last_error(db))
+    keys = [a.key for a in alert_service.evaluate(state)]
+    assert "directory_sync_failed" in keys
+
+
+def test_run_if_due_respects_the_interval(db, env):
+    calls = []
+    fetch = lambda db: calls.append(1) or [du("ana", SOPORTE_DN)]  # noqa: E731
+    assert ds.run_if_due(db, NOW, fetch=fetch) is None  # off
+    env.cfg.ad_sync_enabled, env.cfg.ad_sync_interval_minutes = True, 30
+    db.commit()
+    assert ds.run_if_due(db, NOW, fetch=fetch) is not None
+    assert ds.run_if_due(db, NOW + timedelta(minutes=29), fetch=fetch) is None
+    assert ds.run_if_due(db, NOW + timedelta(minutes=30), fetch=fetch) is not None
+    assert len(calls) == 2
+
+
+def test_api_settings_and_run_now(client, db, env, monkeypatch):
+    admin = _panel_user(db, "root")
+    _as(client, admin)
+    monkeypatch.setattr(ds, "fetch_ad", lambda db, connect=None: [du("ana", SOPORTE_DN)])
+    body = client.get("/api/system/directory-sync").json()
+    assert body["enabled"] is False and body["interval_minutes"] == 60 and body["last_result"] is None
+    r = client.put("/api/system/directory-sync", json={"enabled": True, "interval_minutes": 15})
+    assert r.status_code == 200 and r.json()["enabled"] is True and r.json()["interval_minutes"] == 15
+    assert client.put("/api/system/directory-sync", json={"interval_minutes": 5}).status_code == 422
+    r = client.post("/api/system/directory-sync/run")
+    assert r.status_code == 200, r.text
+    assert r.json()["created"] == 1 and client.get("/api/system/directory-sync").json()["last_result"]["created"] == 1
+
+
+def test_run_now_needs_ad_enabled(client, db, env):
+    admin = _panel_user(db, "root")
+    _as(client, admin)
+    env.cfg.ad_enabled = False
+    db.commit()
+    assert client.post("/api/system/directory-sync/run").status_code == 409

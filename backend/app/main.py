@@ -78,6 +78,11 @@ async def watch_alerts():
     def tick():
         with SessionLocal() as db:
             try:
+                from app.services import directory_sync_service
+                directory_sync_service.run_if_due(db)  # AD sync on its own interval (docs: sync-directorio)
+            except Exception:
+                logging.getLogger(__name__).exception("Directory sync failed")
+            try:
                 alert_service.run_once(db)
             except Exception:
                 logging.getLogger(__name__).exception("Alert evaluation failed")

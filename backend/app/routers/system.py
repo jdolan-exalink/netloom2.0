@@ -1,5 +1,7 @@
 import shutil
 from datetime import datetime
+from pydantic import BaseModel, Field
+from app.services.audit_service import log as audit_log
 from pathlib import Path
 
 import psutil
@@ -496,6 +498,66 @@ def regenerate_tls_cert(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to regenerate certificate: {str(e)}",
         )
+
+
+# ============================================================================
+# Directory sync with AD (docs/superpowers/specs/2026-12-15-sync-directorio-design.md)
+# ============================================================================
+
+
+class DirectorySyncSettings(BaseModel):
+    enabled: bool
+    interval_minutes: int
+    last_at: datetime | None = None
+    last_result: dict | None = None
+
+
+class DirectorySyncUpdate(BaseModel):
+    enabled: bool | None = None
+    interval_minutes: int | None = Field(default=None, ge=15, le=1440)
+
+
+def _directory_sync(cfg: ServerConfig) -> DirectorySyncSettings:
+    from app.services import directory_sync_service
+    return DirectorySyncSettings(enabled=bool(cfg.ad_sync_enabled), interval_minutes=cfg.ad_sync_interval_minutes or 60,
+                                 last_at=cfg.ad_sync_last_at, last_result=directory_sync_service.last_result(cfg))
+
+
+def _server_cfg(db: Session) -> ServerConfig:
+    cfg = db.query(ServerConfig).first()
+    if not cfg:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Server not initialised")
+    return cfg
+
+
+@router.get("/directory-sync", response_model=DirectorySyncSettings)
+def get_directory_sync(db: Session = Depends(get_db), _: User = Depends(require_admin)):
+    return _directory_sync(_server_cfg(db))
+
+
+@router.put("/directory-sync", response_model=DirectorySyncSettings)
+def update_directory_sync(body: DirectorySyncUpdate, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    cfg = _server_cfg(db)
+    changes = body.model_dump(exclude_unset=True, exclude_none=True)
+    if "enabled" in changes:
+        cfg.ad_sync_enabled = changes["enabled"]
+    if "interval_minutes" in changes:
+        cfg.ad_sync_interval_minutes = changes["interval_minutes"]
+    db.commit()
+    audit_log(db, "directory.sync.settings", user_id=admin.id, details=changes)
+    return _directory_sync(cfg)
+
+
+@router.post("/directory-sync/run")
+def run_directory_sync(db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    """Sync now (same rules and brake as the periodic run)."""
+    from dataclasses import asdict
+
+    from app.services import directory_sync_service
+    cfg = _server_cfg(db)
+    if not cfg.ad_enabled:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Active Directory no está habilitado")
+    return asdict(directory_sync_service.run(db))
 
 
 # ============================================================================

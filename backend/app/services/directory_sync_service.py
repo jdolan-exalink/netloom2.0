@@ -142,3 +142,116 @@ def reconcile(db: Session, people: list[DirectoryUser], now: datetime | None = N
         except Exception:  # noqa: BLE001 — saved; the next apply retries
             logger.exception("Directory sync: could not apply permissions")
     return result
+
+
+# ── Reading the AD ───────────────────────────────────────────────────────────
+
+NESTED = "1.2.840.113556.1.4.1941"  # LDAP_MATCHING_RULE_IN_CHAIN: members of nested groups too
+ACCOUNTDISABLE = 0x2
+
+
+def _connect(config: dict):
+    import ldap3
+
+    from app.services.ad_service import _convert_bind_username_to_dn
+
+    if not config.get("bind_dn") or not config.get("bind_password"):
+        raise RuntimeError("La sincronización necesita el usuario de servicio (bind) de Active Directory")
+    user = _convert_bind_username_to_dn(config["bind_dn"], config.get("base_dn"))
+    last = None
+    for host in [config["server"], config.get("server_backup")]:
+        if not host:
+            continue
+        try:
+            server = ldap3.Server(host, use_ssl=config["use_ssl"], get_info=ldap3.NONE, connect_timeout=10)
+            return ldap3.Connection(server, user=user, password=config["bind_password"], auto_bind=True,
+                                    receive_timeout=30)
+        except Exception as e:  # noqa: BLE001 — try the backup server
+            last = e
+    raise RuntimeError(f"No se pudo conectar al AD: {last}")
+
+
+def fetch_ad(db: Session, connect=_connect) -> list[DirectoryUser]:
+    """Members (nested too) of every enabled mapped group, with their disabled flag."""
+    from ldap3.utils.conv import escape_filter_chars
+
+    from app.models.group import ADGroupMapping
+    from app.services.ad_service import get_ad_config
+
+    config = get_ad_config(db)
+    if not config:
+        raise RuntimeError("Active Directory no está configurado")
+    mappings = db.query(ADGroupMapping).filter(ADGroupMapping.enabled == True).order_by(ADGroupMapping.id).all()  # noqa: E712
+    groups = {m.ad_group_dn: m.ad_group_name for m in mappings if m.ad_group_dn}
+    conn = connect(config)
+    people: dict[str, DirectoryUser] = {}
+    try:
+        for dn, name in groups.items():
+            flt = f"(&(objectCategory=person)(objectClass=user)(memberOf:{NESTED}:={escape_filter_chars(dn)}))"
+            for entry in conn.extend.standard.paged_search(config["base_dn"], flt,
+                                                           attributes=["sAMAccountName", "userAccountControl"],
+                                                           paged_size=500, generator=False):
+                if entry.get("type") != "searchResEntry":
+                    continue
+                attrs = entry.get("attributes") or {}
+                sam = attrs.get("sAMAccountName")
+                if isinstance(sam, list):
+                    sam = sam[0] if sam else None
+                if not sam:
+                    continue
+                uac = attrs.get("userAccountControl") or 0
+                person = people.setdefault(str(sam).lower(), DirectoryUser(username=str(sam).lower()))
+                person.disabled = person.disabled or bool(int(uac) & ACCOUNTDISABLE)
+                person.groups.append({"dn": dn, "name": name})
+    finally:
+        conn.unbind()
+    return list(people.values())
+
+
+# ── Running it ───────────────────────────────────────────────────────────────
+
+def run(db: Session, now: datetime | None = None, fetch=None) -> SyncResult:
+    """One sync: read the directory, reconcile, remember the result (shown in the panel)."""
+    from app.services.audit_service import log as audit_log
+
+    now = now or _utcnow()
+    fetch = fetch or fetch_ad
+    try:
+        people = fetch(db)
+    except Exception as e:  # noqa: BLE001 — the result carries it; the alert shows it
+        logger.warning("Directory sync: %s", e)
+        result = SyncResult(at=now.isoformat(timespec="seconds"), error=f"No se pudo leer el directorio: {e}")
+    else:
+        result = reconcile(db, people, now)
+    cfg = db.query(ServerConfig).first()
+    if cfg:
+        cfg.ad_sync_last_at = now
+        cfg.ad_sync_last_result = json.dumps(asdict(result))
+        db.commit()
+    audit_log(db, "directory.sync", details=asdict(result))
+    return result
+
+
+def run_if_due(db: Session, now: datetime | None = None, fetch=None) -> SyncResult | None:
+    now = now or _utcnow()
+    cfg = db.query(ServerConfig).first()
+    if not cfg or not cfg.ad_enabled or not cfg.ad_sync_enabled:
+        return None
+    if cfg.ad_sync_last_at and now - cfg.ad_sync_last_at < timedelta(minutes=cfg.ad_sync_interval_minutes or 60):
+        return None
+    return run(db, now, fetch)
+
+
+def last_result(cfg: ServerConfig | None) -> dict | None:
+    try:
+        return json.loads(cfg.ad_sync_last_result) if cfg and cfg.ad_sync_last_result else None
+    except ValueError:
+        return None
+
+
+def last_error(db: Session) -> str | None:
+    """The last sync's error while the sync is on (for the alert)."""
+    cfg = db.query(ServerConfig).first()
+    if not cfg or not cfg.ad_enabled or not cfg.ad_sync_enabled:
+        return None
+    return (last_result(cfg) or {}).get("error")

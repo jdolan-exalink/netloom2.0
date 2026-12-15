@@ -67,6 +67,7 @@ class SystemState:
     disk_free_ratio: float | None = None
     last_backup_at: datetime | None = None
     installed_at: datetime | None = None
+    directory_sync_error: str | None = None  # last AD directory sync error, while the sync is on
     track_backups: bool = True  # False on PostgreSQL: backups are pg_dump, outside NetLoom's view
     # Automatic daily backups (None when disabled/unsupported): the newest attempt's error, and
     # seconds since the last success (or since the scheduler was enabled, if none yet).
@@ -98,6 +99,12 @@ def evaluate(state: SystemState) -> list[DesiredAlert]:
     """Pure: the alerts that should be open for this snapshot."""
     now = state.now
     out: list[DesiredAlert] = []
+
+    if state.directory_sync_error:
+        out.append(DesiredAlert(
+            key="directory_sync_failed", kind="directory_sync_failed", severity="warning",
+            subject="Active Directory", message=f"La sincronización con el directorio falló: {state.directory_sync_error}",
+        ))
 
     for p in state.peers:
         if not p.enabled or p.peer_type == "server":
@@ -295,9 +302,11 @@ def collect_state(db: Session, now: datetime | None = None) -> SystemState:
         overlays_up[ov.interface_name] = watched_state(ov.interface_name, config_path(ov.interface_name))
         overlay_names[ov.interface_name] = ov.name
 
+    from app.services import directory_sync_service
     return SystemState(
         now=now,
         peers=peers,
+        directory_sync_error=directory_sync_service.last_error(db),
         wg_up=wg_up,
         overlays_up=overlays_up,
         overlay_names=overlay_names,
