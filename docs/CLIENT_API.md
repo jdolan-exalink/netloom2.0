@@ -325,6 +325,20 @@ logs a `disconnect` event. Response: `{"status": "ok", "timestamp": "…"}`.
 Server and clients share **MAJOR.MINOR**; the patch number is free in each repo. See
 [Versions and compatibility](../README.md#versions-and-compatibility).
 
+## Split DNS
+
+`GET /config` carries `dns_routes`: domains this device resolves with other DNS servers
+(Gateways → Internal DNS → Per-domain forwarding), already filtered by the device's groups:
+
+```json
+"dns_routes": [{"domain": "corp.local", "servers": ["10.10.10.53", "10.10.10.54"]}]
+```
+
+When the internal DNS is on, the device's DNS is the hub, which already forwards those domains:
+nothing to do. An app may also set them natively (Windows NRPT, systemd-resolved per-link
+domains) so only those names go to the tunnel. A rule whose servers do not answer gives SERVFAIL;
+never fall back to public resolvers for them.
+
 ## Mesh
 
 Direct WireGuard links between devices; the server only coordinates and never carries mesh

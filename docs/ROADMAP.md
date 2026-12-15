@@ -8,7 +8,7 @@ Actualizado: 2026-12-14 · Versión actual: **2.1.0** · Historial completo en [
 |---|---|
 | 2.0 | API de clientes solo por HTTPS 7772 con certificado autofirmado y huella fijada; interfaz nueva (es/en); mapa automático; matriz de accesos; mesh MVP con fallback por el hub y agente Linux; revisiones por equipo con confirmación; sincronización de túneles en MikroTik y OPNsense |
 | 2.1 | Reglas por puerto y protocolo; claves de alta para equipos sin persona; claves WireGuard generadas en el equipo y rotación; firewall local del agente para el mesh; STUN (UDP 3478/3479) y relay WireGuard sobre TLS (TCP 7773); DNS interno y salida a internet por un sitio; métricas Prometheus y alertas; tokens de API y `netloomctl`; roles, verificación en dos pasos y SSO (OIDC) en el panel; agentes Windows y macOS (solo hub); PostgreSQL y HA activo/pasivo; varias redes VPN (wg1, wg2…); organizaciones (multitenant); backups automáticos verificados; CI en cada PR |
-| Sin publicar | Versión única de producto: el hub informa su versión y la mínima de cliente; cada latido guarda la versión del cliente |
+| Sin publicar | Versión única de producto: el hub informa su versión y la mínima de cliente; cada latido guarda la versión del cliente; split DNS por dominio y grupo |
 
 Todo lo que estaba pendiente en el roadmap de la 2.0 preview (puertos por regla, CI, claves fuera
 de la base, NAT simétrico con STUN y relay, roles/MFA/SSO, métricas, multitenancy, HA, PostgreSQL)
@@ -28,7 +28,6 @@ alta, rotación de claves, STUN y relay TCP del lado del cliente, y redes extra.
 - **Aprobación de equipos** antes de que entren a la red.
 - **Postura del dispositivo** (posture checks): SO actualizado, disco cifrado, antivirus.
 - **Failover de rutas** entre sitios que publican la misma red.
-- **DNS por grupo y split DNS** por dominio.
 - **Clientes macOS, Linux e iOS** (además de Windows y Android).
 - **Sincronización de directorio** (usuarios y grupos de AD/Entra/Google sin esperar al login).
 

@@ -11,6 +11,13 @@ Newest first.
 - `/api/v1/client/config` metadata also carries `vpn_domain` (same value as `dns_domain`).
 
 ### Added
+- **Split DNS** (Gateways → Internal DNS → Per-domain forwarding): the hub's internal DNS sends
+  questions for a domain and its subdomains (`corp.local`) to other servers (1–3 IPs), for the
+  devices of some groups (own or owner's groups) or the whole organization; the longest domain
+  wins, and if those servers fail the answer is SERVFAIL (internal names never go to the
+  internet). Per organization and VPN network. `GET /api/v1/client/config` carries `dns_routes`
+  for apps that want native split DNS ([docs/CLIENT_API.md](docs/CLIENT_API.md#split-dns)).
+  Migration `d51e2f3a4b5c`.
 - One product version: `GET /api/v1/client/settings` returns `server_version` and
   `min_client_version` (default `2.0.0` in `backend/app/version.py`, override with
   `NETLOOM_MIN_CLIENT_VERSION`); clients below the minimum ask the user to update (#41).
