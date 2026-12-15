@@ -30,7 +30,7 @@ alta, rotación de claves, STUN y relay TCP del lado del cliente, y redes extra.
 - **Failover de rutas** entre sitios que publican la misma red.
 - **DNS por grupo y split DNS** por dominio.
 - **Clientes macOS, Linux e iOS** (además de Windows y Android).
-- **Sincronización de directorio por SCIM** (Entra ID, Okta, JumpCloud…) y Google Workspace; la de Active Directory está hecha (sin publicar).
+- **Sincronización de directorio con Google Workspace**; la de Active Directory y el aprovisionamiento SCIM (Entra ID, Okta, JumpCloud…) están hechos (sin publicar).
 
 ## Riesgos y decisiones abiertas
 

@@ -11,6 +11,12 @@ Newest first.
 - `/api/v1/client/config` metadata also carries `vpn_domain` (same value as `dns_domain`).
 
 ### Added
+- **SCIM 2.0 provisioning** (Settings → SSO → SCIM provisioning, `docs/SCIM.md`): Entra ID,
+  Okta, JumpCloud, OneLogin and Authentik create, update and deprovision people and groups at
+  `/api/scim/v2` with an `nls_` token per organization. `active=false` or DELETE disables the
+  person, revokes sessions and switches devices off; only people SCIM disabled are re-enabled.
+  Pushed groups are linked to NetLoom groups (automatically by name). Local, AD and superadmin
+  accounts are never touched. Migration `f71a2b3c4d5e`.
 - **Directory sync with Active Directory** (Settings → Active Directory → Directory sync): every
   N minutes (15–1440, default 60) the leader reads the members (nested too) of the mapped AD
   groups and creates the missing people with their groups, updates groups, and disables people
