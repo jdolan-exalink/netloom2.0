@@ -78,13 +78,23 @@ def reconcile(db: Session, people: list[DirectoryUser], now: datetime | None = N
 
     planned = {u.id: plan(by_name.get(u.username.lower())) for u in ad_users if not _protected(u)}
     active_ad = [u for u in ad_users if not _protected(u) and u.is_active]
-    going = [u for u in active_ad if planned[u.id][1]]
+    current_groups = {u.id: {g for (g,) in db.query(UserGroup.group_id).filter(UserGroup.user_id == u.id)}
+                      for u in active_ad}
+
+    def loses_access(u: User) -> bool:  # disabled, or every group gone
+        mappings, disable = planned[u.id]
+        if disable:
+            return True
+        wanted = ad_mapping_service.groups_for_mappings(db, mappings, u.org_id)
+        return bool(current_groups[u.id]) and not wanted
+
+    going = [u for u in active_ad if loses_access(u)]
     if not people and db.query(ad_mapping_service.ADGroupMapping).filter_by(enabled=True).count():
         result.error = "El directorio no devolvió a nadie de los grupos mapeados: no se aplicó nada"
         return result
     if len(going) > BRAKE_MIN and len(going) * 2 > len(active_ad):
-        result.error = (f"Se desactivarían {len(going)} de {len(active_ad)} personas de AD (más de la mitad): "
-                        "no se aplicó nada")
+        result.error = (f"Se desactivarían o quedarían sin grupos {len(going)} de {len(active_ad)} personas de AD "
+                        "(más de la mitad): no se aplicó nada")
         return result
 
     changed = False
@@ -165,14 +175,50 @@ def _connect(config: dict):
         try:
             server = ldap3.Server(host, use_ssl=config["use_ssl"], get_info=ldap3.NONE, connect_timeout=10)
             return ldap3.Connection(server, user=user, password=config["bind_password"], auto_bind=True,
-                                    receive_timeout=30)
+                                    receive_timeout=30, raise_exceptions=True)
         except Exception as e:  # noqa: BLE001 — try the backup server
             last = e
     raise RuntimeError(f"No se pudo conectar al AD: {last}")
 
 
+def _first(value):
+    """ldap3 without schema info returns every attribute as a list."""
+    if isinstance(value, (list, tuple)):
+        return value[0] if value else None
+    return value
+
+
+def _search(conn, base: str, flt: str, attributes=None, scope: str = "SUBTREE") -> list[dict]:
+    """A complete search or an exception: a time limit or a cut page must never look like
+    "these people are not in the group" (they would be disabled)."""
+    entries = conn.extend.standard.paged_search(base, flt, search_scope=scope, attributes=attributes or [],
+                                                paged_size=500, generator=False)
+    result = getattr(conn, "result", None) or {}
+    if result.get("result") not in (None, 0):
+        raise RuntimeError(f"La búsqueda en el AD falló: {result.get('description') or result.get('result')}")
+    return [e for e in entries if e.get("type") == "searchResEntry"]
+
+
+def _group_dn(conn, base_dn: str, dn: str | None, name: str | None) -> str:
+    """The group's current DN: the mapped one, or found by name if it moved (as the login does)."""
+    from ldap3.utils.conv import escape_filter_chars
+
+    if dn:
+        try:
+            if _search(conn, dn, "(objectClass=group)", scope="BASE"):
+                return dn
+        except Exception:  # noqa: BLE001 — noSuchObject: try by name
+            pass
+    if name:
+        found = _search(conn, base_dn, f"(&(objectClass=group)(cn={escape_filter_chars(name)}))")
+        if len(found) == 1 and found[0].get("dn"):
+            return found[0]["dn"]
+    raise RuntimeError(f"No se encontró en el AD el grupo mapeado «{name or dn}»")
+
+
 def fetch_ad(db: Session, connect=_connect) -> list[DirectoryUser]:
-    """Members (nested too) of every enabled mapped group, with their disabled flag."""
+    """Members (nested too) of every enabled mapped group, with their disabled flag.
+    Any failed search, or a mapped group that no longer exists, aborts the whole run."""
     from ldap3.utils.conv import escape_filter_chars
 
     from app.models.group import ADGroupMapping
@@ -182,27 +228,26 @@ def fetch_ad(db: Session, connect=_connect) -> list[DirectoryUser]:
     if not config:
         raise RuntimeError("Active Directory no está configurado")
     mappings = db.query(ADGroupMapping).filter(ADGroupMapping.enabled == True).order_by(ADGroupMapping.id).all()  # noqa: E712
-    groups = {m.ad_group_dn: m.ad_group_name for m in mappings if m.ad_group_dn}
     conn = connect(config)
     people: dict[str, DirectoryUser] = {}
     try:
-        for dn, name in groups.items():
+        seen: set[str] = set()
+        for m in mappings:
+            dn = _group_dn(conn, config["base_dn"], m.ad_group_dn, m.ad_group_name)
+            if dn in seen:
+                continue
+            seen.add(dn)
             flt = f"(&(objectCategory=person)(objectClass=user)(memberOf:{NESTED}:={escape_filter_chars(dn)}))"
-            for entry in conn.extend.standard.paged_search(config["base_dn"], flt,
-                                                           attributes=["sAMAccountName", "userAccountControl"],
-                                                           paged_size=500, generator=False):
-                if entry.get("type") != "searchResEntry":
-                    continue
+            for entry in _search(conn, config["base_dn"], flt, ["sAMAccountName", "userAccountControl"]):
                 attrs = entry.get("attributes") or {}
-                sam = attrs.get("sAMAccountName")
-                if isinstance(sam, list):
-                    sam = sam[0] if sam else None
+                sam = _first(attrs.get("sAMAccountName"))
                 if not sam:
                     continue
-                uac = attrs.get("userAccountControl") or 0
+                uac = int(_first(attrs.get("userAccountControl")) or 0)
                 person = people.setdefault(str(sam).lower(), DirectoryUser(username=str(sam).lower()))
-                person.disabled = person.disabled or bool(int(uac) & ACCOUNTDISABLE)
-                person.groups.append({"dn": dn, "name": name})
+                person.disabled = person.disabled or bool(uac & ACCOUNTDISABLE)
+                # both the mapped DN and the name, so matching_mappings finds it as the login does
+                person.groups.append({"dn": m.ad_group_dn or dn, "name": m.ad_group_name})
     finally:
         conn.unbind()
     return list(people.values())
@@ -222,7 +267,12 @@ def run(db: Session, now: datetime | None = None, fetch=None) -> SyncResult:
         logger.warning("Directory sync: %s", e)
         result = SyncResult(at=now.isoformat(timespec="seconds"), error=f"No se pudo leer el directorio: {e}")
     else:
-        result = reconcile(db, people, now)
+        try:
+            result = reconcile(db, people, now)
+        except Exception as e:  # noqa: BLE001 — stored, so the alert shows it
+            logger.exception("Directory sync: could not apply")
+            db.rollback()
+            result = SyncResult(at=now.isoformat(timespec="seconds"), error=f"No se pudo aplicar la sincronización: {e}")
     cfg = db.query(ServerConfig).first()
     if cfg:
         cfg.ad_sync_last_at = now

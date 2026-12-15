@@ -167,16 +167,31 @@ from tests.test_overlays import _as, _user as _panel_user  # noqa: E402
 
 
 class FakeConn:
-    """ldap3 connection stand-in: paged_search answers per group DN in the filter."""
+    """ldap3 connection stand-in, shaped like ldap3 without schema info (attributes are lists).
 
-    def __init__(self, members):
-        self.members, self.filters = members, []
+    `groups` maps DN -> cn of the groups that exist; members are answered per group DN in the
+    IN_CHAIN filter; `fail` makes the search of that group DN end with an LDAP error."""
+
+    def __init__(self, members, groups=None, fail=None):
+        self.members, self.filters, self.fail = members, [], fail
+        self.groups = groups if groups is not None else {dn: dn.split(",")[0][3:] for dn in members}
+        self.result = {"result": 0, "description": "success"}
         self.extend = type("E", (), {"standard": type("S", (), {"paged_search": self.paged_search})()})()
 
-    def paged_search(self, search_base, search_filter, attributes=None, paged_size=500, generator=False):
+    def paged_search(self, search_base, search_filter, search_scope="SUBTREE", attributes=None, paged_size=500,
+                     generator=False):
         self.filters.append(search_filter)
+        self.result = {"result": 0, "description": "success"}
+        if search_scope == "BASE":  # does the group exist at that DN?
+            return [{"type": "searchResEntry", "dn": search_base, "attributes": {}}] if search_base in self.groups else []
+        if search_filter.startswith("(&(objectClass=group)(cn="):
+            return [{"type": "searchResEntry", "dn": dn, "attributes": {}}
+                    for dn, cn in self.groups.items() if f"(cn={cn})" in search_filter]
         for dn, rows in self.members.items():
             if dn.replace("=", "\\3d").replace(",", "\\2c") in search_filter or dn in search_filter:
+                if self.fail == dn:
+                    self.result = {"result": 3, "description": "timeLimitExceeded"}
+                    return [{"type": "searchResEntry", "attributes": rows[0]}]
                 return [{"type": "searchResEntry", "attributes": r} for r in rows]
         return []
 
@@ -186,15 +201,16 @@ class FakeConn:
 
 def test_fetch_ad_reads_nested_members_and_disabled_accounts(db, env):
     conn = FakeConn({
-        SOPORTE_DN: [{"sAMAccountName": "Ana", "userAccountControl": 512},
-                     {"sAMAccountName": "beto", "userAccountControl": 514}],
-        VENTAS_DN: [{"sAMAccountName": "ana", "userAccountControl": 512}],
+        SOPORTE_DN: [{"sAMAccountName": ["Ana"], "userAccountControl": ["512"]},
+                     {"sAMAccountName": ["beto"], "userAccountControl": ["514"]}],
+        VENTAS_DN: [{"sAMAccountName": ["ana"], "userAccountControl": ["512"]}],
     })
     people = {p.username: p for p in ds.fetch_ad(db, connect=lambda config: conn)}
     assert set(people) == {"ana", "beto"}
     assert {g["dn"] for g in people["ana"].groups} == {SOPORTE_DN, VENTAS_DN}
     assert people["beto"].disabled and not people["ana"].disabled
-    assert all("1.2.840.113556.1.4.1941" in f for f in conn.filters)  # nested groups
+    members = [f for f in conn.filters if "memberOf" in f]
+    assert len(members) == 2 and all("1.2.840.113556.1.4.1941" in f for f in members)  # nested groups
 
 
 def test_run_stores_the_result_and_audits(db, env):
@@ -248,3 +264,89 @@ def test_run_now_needs_ad_enabled(client, db, env):
     env.cfg.ad_enabled = False
     db.commit()
     assert client.post("/api/system/directory-sync/run").status_code == 409
+
+
+# ── Final review fixes ───────────────────────────────────────────────────────
+
+def test_a_failed_group_search_aborts_the_run(db, env):
+    """#2: a partial answer (time limit) must not look like "these people left the group"."""
+    conn = FakeConn({SOPORTE_DN: [{"sAMAccountName": ["ana"], "userAccountControl": ["512"]},
+                                  {"sAMAccountName": ["beto"], "userAccountControl": ["512"]}]}, fail=SOPORTE_DN)
+    with pytest.raises(RuntimeError, match="timeLimitExceeded"):
+        ds.fetch_ad(db, connect=lambda config: conn)
+
+
+def test_a_moved_group_is_found_by_name(db, env):
+    """#3: the group's OU changed; the login still matches it by name, so must the sync."""
+    moved = "CN=Soporte,OU=Nuevo,DC=corp,DC=local"
+    conn = FakeConn({moved: [{"sAMAccountName": ["ana"], "userAccountControl": ["512"]}]},
+                    groups={moved: "VPN-Soporte", VENTAS_DN: "VPN-Ventas"})
+    people = ds.fetch_ad(db, connect=lambda config: conn)
+    assert [p.username for p in people] == ["ana"]
+
+
+def test_a_mapped_group_that_does_not_exist_aborts_the_run(db, env):
+    conn = FakeConn({}, groups={VENTAS_DN: "Ventas"})
+    with pytest.raises(RuntimeError, match="Soporte"):
+        ds.fetch_ad(db, connect=lambda config: conn)
+
+
+def test_the_brake_counts_people_who_would_lose_every_group(db, env):
+    """#4: with membership not required nobody is disabled, but losing every group is losing access."""
+    env.cfg.ad_require_membership = False
+    db.commit()
+    ds.reconcile(db, [du(f"p{i}", SOPORTE_DN) for i in range(5)], NOW)
+    r = ds.reconcile(db, [du("p0", SOPORTE_DN)], NOW)
+    assert r.error and "mitad" in r.error
+    assert all(db.query(UserGroup).filter_by(user_id=u.id).count() for u in db.query(User).filter(User.username.like("p%")))
+
+
+def test_an_admin_enabling_by_hand_takes_the_person_from_the_sync(client, db, env):
+    """#5: otherwise a later manual disable would be undone by the next sync."""
+    ds.reconcile(db, [du("ana", SOPORTE_DN)], NOW)
+    ds.reconcile(db, [du("ana", SOPORTE_DN, disabled=True), du("x1", SOPORTE_DN), du("x2", SOPORTE_DN)], NOW)
+    ana = db.query(User).filter_by(username="ana").one()
+    assert not ana.is_active and ana.disabled_by_sync
+    admin = _panel_user(db, "root")
+    _as(client, admin)
+    assert client.post(f"/api/v1/users/{ana.id}/enable").status_code == 200
+    assert client.post(f"/api/v1/users/{ana.id}/disable").status_code == 200
+    db.refresh(ana)
+    assert not ana.disabled_by_sync
+    ds.reconcile(db, [du("ana", SOPORTE_DN), du("x1", SOPORTE_DN), du("x2", SOPORTE_DN)], NOW)
+    db.refresh(ana)
+    assert not ana.is_active
+
+
+def test_an_admin_can_keep_off_someone_the_sync_disabled(client, db, env):
+    ds.reconcile(db, [du("ana", SOPORTE_DN)], NOW)
+    ds.reconcile(db, [du("ana", SOPORTE_DN, disabled=True), du("x1", SOPORTE_DN), du("x2", SOPORTE_DN)], NOW)
+    ana = db.query(User).filter_by(username="ana").one()
+    admin = _panel_user(db, "root")
+    _as(client, admin)
+    assert client.post(f"/api/v1/users/{ana.id}/disable").status_code == 200
+    db.refresh(ana)
+    assert not ana.is_active and not ana.disabled_by_sync
+
+
+def test_dashboard_ad_login_stores_the_canonical_account_name(client, db, env, monkeypatch):
+    """#6: the sync matches by sAMAccountName; the dashboard login stored what was typed."""
+    from app.services import ad_service
+    monkeypatch.setattr(ad_service, "authenticate_ad", lambda db, u, p: {
+        "username": "ana", "ad_groups": [{"dn": SOPORTE_DN, "name": "Soporte"}]})
+    client.post("/api/auth/login", json={"username": "Ana@Corp.Local", "password": "x", "auth_method": "ad"})
+    assert db.query(User).filter_by(username="ana").count() == 1
+    assert db.query(User).filter_by(username="Ana@Corp.Local").count() == 0
+
+
+def test_an_error_while_applying_is_stored_and_alerts(db, env, monkeypatch):
+    """#7: only reading the directory was guarded."""
+    env.cfg.ad_sync_enabled = True
+    db.commit()
+
+    def boom(*a, **k):
+        raise RuntimeError("db exploded")
+    monkeypatch.setattr(ds, "reconcile", boom)
+    r = ds.run(db, NOW, fetch=lambda db: [du("ana", SOPORTE_DN)])
+    assert r.error and "db exploded" in r.error
+    assert ds.last_error(db) and env.cfg.ad_sync_last_at == NOW
