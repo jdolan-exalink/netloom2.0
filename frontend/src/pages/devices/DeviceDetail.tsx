@@ -233,6 +233,9 @@ export function DeviceDetail({ peer, groups, now, onAction, embedded }: Props) {
             <Meta label={t("devices.detail.meta.owner")} value={who} />
             <Meta label={t("devices.detail.meta.os")} value={peer.os ?? "—"} />
             {peer.client_version && <Meta label={t("devices.detail.meta.clientVersion")} value={peer.client_version} mono />}
+            {peer.client_version && (
+              <Meta label={t("devices.detail.meta.postQuantum")} value={peer.pq_protected ? t("devices.detail.meta.yes") : t("devices.detail.meta.no")} />
+            )}
             <Meta label={t("devices.detail.meta.ip")} value={peer.assigned_ip.split("/")[0]} mono />
             <Meta label={t("devices.detail.meta.dns")} value={peer.dns ?? t("devices.detail.meta.noDns")} mono />
             {isSite && peer.remote_subnets.length > 0 && (

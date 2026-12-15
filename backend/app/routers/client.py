@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -674,9 +675,7 @@ def get_full_config(
     # session opened with its approved key (another computer, or a request under review, gets none).
     device_key = _device_key(request)
     approval_status = approval_service.session_status(db, peer, device_key)
-    entitled = not approval_service.is_new_pending(peer) and (
-        not approval_service.approval_required(db) or approval_service.bound(peer, device_key)
-    )
+    entitled = _entitled(db, peer, request)
     allowed_ips = compile_client_allowed_ips(db, peer.id) if entitled else []
     revision = peer.config_revision
     # Peers of an extra overlay talk to its interface (own key, endpoint and port).
@@ -699,6 +698,7 @@ def get_full_config(
             public_key=server_cfg.public_key,
             endpoint=server_cfg.endpoint,
             listen_port=server_cfg.listen_port,
+            preshared_key=peer.preshared_key if entitled else None,  # what the hub uses
         ),
         interface=WireGuardInterfaceConfig(
             tunnel_address=peer.assigned_ip,
@@ -819,6 +819,58 @@ def report_client_disconnect(
     return {"status": "ok", "timestamp": datetime.now(timezone.utc).isoformat()}
 
 
+def _entitled(db: Session, peer: Peer, request: Request) -> bool:
+    """Routes and key material only for an approved device; with device approval on, only for the
+    session opened with its approved key (another computer, or a request under review, gets none)."""
+    device_key = _device_key(request)
+    return not approval_service.is_new_pending(peer) and (
+        not approval_service.approval_required(db) or approval_service.bound(peer, device_key)
+    )
+
+
+def _psk_heartbeat(db: Session, peer: Peer, declares: bool, request: Request, user: User) -> None:
+    """Post-quantum preshared key (docs/POST-QUANTUM.md), after the heartbeat's own commit.
+
+    psk_capable follows what the app declares now (mesh keys need both ends to apply them); the
+    hub key, once issued, stays: 2.1 apps apply server.preshared_key too. A new key is set on the
+    hub first, with one `wg set`, and only then saved and announced, so the app never holds a key
+    the hub does not use. Sites, routers and devices waiting for approval never get one.
+    """
+    from app.services import client_events, mesh_service, wg_service
+    from app.services.sync_service import refresh_revisions
+
+    eligible = (peer.peer_type == "roadwarrior" and not peer.is_system and peer.revoked_at is None
+                and peer.is_enabled and _entitled(db, peer, request))
+    if declares and not eligible:
+        return
+    flipped = peer.psk_capable != declares
+    if declares and not peer.preshared_key:
+        import base64
+        import secrets
+        psk = base64.b64encode(secrets.token_bytes(32)).decode()
+        iface = peer.overlay.interface_name if getattr(peer, "overlay", None) else settings.wg_interface
+        try:
+            wg_service.set_peer_psk(iface, peer.public_key, psk)
+        except Exception:  # noqa: BLE001  nothing saved: the next heartbeat tries again
+            logging.getLogger(__name__).exception("Could not set the preshared key of peer %s", peer.id)
+            return
+        peer.preshared_key = psk
+        peer.psk_capable = True
+        db.commit()
+        refresh_revisions(db)  # new revision: the app's config now carries the key
+        audit_log(db, "peer.psk_enabled", user_id=user.id, target_type="peer", target_id=peer.id,
+                  details={"reason": "app declared post-quantum (psk) support"},
+                  ip_address=request.client.host if request.client else None)
+    elif flipped:
+        peer.psk_capable = declares
+        db.commit()
+    else:
+        return
+    if mesh_service.mesh_enabled(db):
+        client_events.emit(db, client_events.MESH_CHANGED, None)  # both ends re-read /mesh together
+        db.commit()
+
+
 @router.post("/status", status_code=status.HTTP_200_OK)
 def report_client_status(
     body: ClientStatusRequest,
@@ -855,6 +907,7 @@ def report_client_status(
     db.commit()
     if evaluate_posture:
         posture_service.refresh(db, [peer])
+    _psk_heartbeat(db, peer, "psk" in body.capabilities, request, user)
 
     # A heartbeat every ~10 s must not write an audit row each time (~8,600 per device a
     # day): only state changes are audited — a status other than "connected", a newly
@@ -989,6 +1042,7 @@ def report_mesh_candidates(
 @router.get("/mesh", response_model=None)
 def get_mesh_peers(
     peer_id: int,
+    request: Request,
     user: User = Depends(_get_current_client_user),
     db: Session = Depends(get_db),
 ):
@@ -997,6 +1051,9 @@ def get_mesh_peers(
 
     peer = _own_peer(db, user, peer_id)
     peers = mesh_service.peers_for(db, peer, wg_service.get_peer_statuses())
+    if not _entitled(db, peer, request):
+        for p in peers:
+            p.preshared_key = None  # key material only for the approved device (docs/POST-QUANTUM.md)
     return MeshResponse(
         enabled=mesh_service.mesh_enabled(db),
         peers=[MeshPeerOut(**p.__dict__) for p in peers],

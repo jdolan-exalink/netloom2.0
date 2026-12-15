@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Optional
+from typing import Annotated, Optional
 from pydantic import BaseModel, Field
 
 
@@ -41,6 +41,8 @@ class WireGuardServerConfig(BaseModel):
     public_key: str
     endpoint: str
     listen_port: int = 51820
+    # Post-quantum: mixed into the hub tunnel's handshake; only for apps that declared "psk".
+    preshared_key: Optional[str] = None
 
 
 class WireGuardPeerConfig(BaseModel):
@@ -114,3 +116,5 @@ class ClientStatusRequest(BaseModel):
     bytes_sent: Optional[int] = None
     bytes_received: Optional[int] = None
     posture: Optional[ClientPosture] = None
+    # What the app can do; "psk": it applies WireGuard preshared keys (docs/POST-QUANTUM.md).
+    capabilities: list[Annotated[str, Field(max_length=64)]] = Field(default_factory=list, max_length=16)

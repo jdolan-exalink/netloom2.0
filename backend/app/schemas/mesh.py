@@ -33,6 +33,7 @@ class MeshPeerOut(BaseModel):
     endpoints: list[str]
     persistent_keepalive: int
     inbound: Inbound = Inbound(all=True)
+    preshared_key: str | None = None  # post-quantum: both ends declared "psk"
 
 
 class MeshResponse(BaseModel):

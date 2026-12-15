@@ -113,6 +113,7 @@ class PeerResponse(BaseModel):
     device_type: str | None
     os: str | None = None
     client_version: str | None = None
+    pq_protected: bool = False  # the hub tunnel uses a preshared key delivered over post-quantum TLS
     description: str | None = None
     public_key: str
     key_source: str = "server"
@@ -179,6 +180,7 @@ class PeerResponse(BaseModel):
             device_type=peer.device_type,
             os=getattr(peer, 'os', None),
             client_version=getattr(peer, 'client_version', None),
+            pq_protected=bool(getattr(peer, 'psk_capable', False) and getattr(peer, 'preshared_key', None)),
             description=getattr(peer, 'description', None),
             public_key=peer.public_key,
             key_source=getattr(peer, "key_source", "server") or "server",

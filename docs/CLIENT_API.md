@@ -35,6 +35,10 @@ Admins get both values, plus the client API URL, from `GET /api/enrollment-keys/
 (dashboard API, admin only): `client_api_url`, `cert_sha256`, `spki_pin`, `platforms`.
 The relay on 7773 uses the same certificate.
 
+The hub negotiates the hybrid post-quantum key exchange `X25519MLKEM768` (OpenSSL 3.5) when the
+client offers it; apps should prefer it, because the [preshared keys](#post-quantum-preshared-keys)
+travel over this channel.
+
 ## Authentication
 
 - Every endpoint except `login`, `refresh`, `enroll`, `settings` and the agent downloads needs
@@ -404,11 +408,15 @@ patching from the delta.
   "applied_revision": 42,
   "last_handshake": "2026-12-14T12:00:00Z",
   "bytes_sent": 1024,
-  "bytes_received": 2048
+  "bytes_received": 2048,
+  "capabilities": ["psk"]
 }
 ```
 
 - `peer_id` must be one of the caller's peers, else `404 Peer not found`.
+- `capabilities` (optional, up to 16 strings): what the app can do. `psk`: it applies WireGuard
+  preshared keys (see [Post-quantum preshared keys](#post-quantum-preshared-keys)). Unknown values
+  are ignored.
 - `tunnel_status`: `connected`, `disconnected` or `connecting`.
 - Updates presence (`last_seen_at`, used by the 409 rule) and `client_version` from the
   User-Agent.
@@ -513,6 +521,28 @@ failure in warn mode) show at the next `GET /config`. With minimum OS versions s
 without `os` fails them. An unchanged report is evaluated once; send it with every heartbeat
 anyway.
 
+## Post-quantum preshared keys
+
+WireGuard's key exchange (Curve25519) could be broken by a future quantum computer, which would
+decrypt traffic recorded today. WireGuard mixes an optional **preshared key** into the handshake;
+NetLoom delivers it only over the client API's hybrid post-quantum TLS (`X25519MLKEM768`), so a
+recording of the tunnel stays protected. See [POST-QUANTUM.md](POST-QUANTUM.md).
+
+1. Send `"capabilities": ["psk"]` in every heartbeat, but only if the app applies preshared keys
+   **and** its TLS offers `X25519MLKEM768`.
+2. The first such heartbeat gives the device a key and a new configuration revision (a
+   `config_changed` event). From then on `GET /config` carries it in `server.preshared_key`: write
+   it as `PresharedKey` of the hub peer. The hub starts using it at once, so the tunnel may pause
+   for a few seconds until the app applies the new revision.
+3. Direct links: `GET /mesh` carries `preshared_key` for each peer whose app also declared `psk`
+   in its latest heartbeat. When a device starts or stops declaring it, every device gets
+   `mesh_changed`, so both ends switch together.
+4. A device waiting for approval, or a session whose key is not the approved one, gets no key.
+   A new device key (rotation, regenerate, approved new computer) drops the key; the next
+   heartbeat with `psk` issues a fresh one.
+
+Devices that never declare `psk` (routers, agents, older apps) keep working without a key.
+
 ## Real-time events (`GET /events`)
 
 A WebSocket that tells a device **when** to re-read something, so it does not have to wait for
@@ -611,11 +641,16 @@ When mesh is off in Settings, `GET /mesh` returns `enabled: false` and no peers.
       "tunnel_ip": "100.169.0.15",
       "endpoints": ["203.0.113.7:40211", "192.168.1.30:51821"],
       "persistent_keepalive": 5,
-      "inbound": { "all": true, "rules": [] }
+      "inbound": { "all": true, "rules": [] },
+      "preshared_key": "…"
     }
   ]
 }
 ```
+
+`preshared_key` is set only when both devices declared `psk`: apply it to that peer
+(`wg set <if> peer <key> preshared-key <file>`). It is the same on both ends and changes when
+either device's key is rotated.
 
 A device is offered only if it is enabled, not revoked, not a site, in the **same organization**
 and the **same VPN network**, reported candidates in the last 5 minutes and has at least one

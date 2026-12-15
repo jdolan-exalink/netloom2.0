@@ -8,6 +8,7 @@ from sqlalchemy.sql.expression import false as sa_false
 
 from app.models.organization import org_id_column
 from app.database import Base
+from sqlalchemy import event
 
 if TYPE_CHECKING:
     from app.models.user import User
@@ -77,6 +78,8 @@ class Peer(Base):
     last_config_downloaded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # When config was last downloaded
     os: Mapped[str | None] = mapped_column(String, nullable=True)  # Detected client OS: windows, macos, linux, android, ios
     client_version: Mapped[str | None] = mapped_column(String, nullable=True)  # From the client's User-Agent (NETLoom/x.y.z)
+    # The app declared it applies WireGuard preshared keys (docs/POST-QUANTUM.md): only then it gets one.
+    psk_capable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
     description: Mapped[str | None] = mapped_column(String, nullable=True)  # User notes/description
 
     user: Mapped["User | None"] = relationship("User", back_populates="peers", foreign_keys=[user_id])
@@ -118,3 +121,14 @@ class PeerOverride(Base):
 
     peer: Mapped["Peer"] = relationship("Peer")
     network: Mapped["Network"] = relationship("Network")
+
+
+@event.listens_for(Peer.public_key, "set", active_history=True)
+def _new_key_drops_psk(target, value, oldvalue, initiator):  # noqa: ARG001
+    """rotate-key, regenerate-keys or an approved new key: the old PSK (known to the old
+    computer) must not stay with the new one. The next "psk" heartbeat issues a fresh one."""
+    from sqlalchemy.orm.base import NO_VALUE, NEVER_SET
+    if oldvalue in (NO_VALUE, NEVER_SET, None) or oldvalue == value:
+        return
+    target.preshared_key = None
+    target.psk_capable = False

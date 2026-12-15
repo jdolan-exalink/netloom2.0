@@ -51,6 +51,13 @@ def _run(cmd: list[str], input_data: str | None = None) -> subprocess.CompletedP
     )
 
 
+def set_peer_psk(interface: str, public_key: str, psk: str) -> None:
+    """Give one peer of a live interface its preshared key (no full apply: docs/POST-QUANTUM.md)."""
+    result = _run(["wg", "set", interface, "peer", public_key, "preshared-key", "/dev/stdin"], input_data=psk + "\n")
+    if result.returncode != 0:
+        raise RuntimeError(f"wg set {interface} preshared-key: {result.stderr.strip()}")
+
+
 class ApplyError(RuntimeError):
     """Desired configuration is saved, but live application failed."""
 
