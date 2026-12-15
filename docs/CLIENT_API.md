@@ -334,8 +334,8 @@ Server and clients share **MAJOR.MINOR**; the patch number is free in each repo.
 "dns_routes": [{"domain": "corp.local", "servers": ["10.10.10.53", "10.10.10.54"]}]
 ```
 
-When the internal DNS is on, the device's DNS is the hub, which already forwards those domains:
-nothing to do. An app may also set them natively (Windows NRPT, systemd-resolved per-link
+When the internal DNS is on and the device uses the hub as DNS (no DNS of its own), the hub
+already forwards those domains: nothing to do. An app may also set them natively (Windows NRPT, systemd-resolved per-link
 domains) so only those names go to the tunnel. A rule whose servers do not answer gives SERVFAIL;
 never fall back to public resolvers for them.
 

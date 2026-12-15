@@ -14,8 +14,9 @@ Newest first.
 - **Split DNS** (Gateways → Internal DNS → Per-domain forwarding): the hub's internal DNS sends
   questions for a domain and its subdomains (`corp.local`) to other servers (1–3 IPs), for the
   devices of some groups (own or owner's groups) or the whole organization; the longest domain
-  wins, and if those servers fail the answer is SERVFAIL (internal names never go to the
-  internet). Per organization and VPN network. `GET /api/v1/client/config` carries `dns_routes`
+  wins, and if those servers fail the answer is SERVFAIL (the rule's names are not sent to the
+  public resolvers). Per organization and VPN network: the Default organization on wg0, each
+  organization on its own VPN network; organization admins can only point at their own networks. `GET /api/v1/client/config` carries `dns_routes`
   for apps that want native split DNS ([docs/CLIENT_API.md](docs/CLIENT_API.md#split-dns)).
   Migration `d51e2f3a4b5c`.
 - One product version: `GET /api/v1/client/settings` returns `server_version` and

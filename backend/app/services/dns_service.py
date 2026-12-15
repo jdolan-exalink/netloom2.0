@@ -71,6 +71,26 @@ def forward_for(zone: Zone, name: str, src_ip: str) -> list[str] | None:
     return list(best.servers) if best else None
 
 
+def hub_addresses(db: Session) -> set[str]:
+    """Every address the hub's DNS listens on (wg0 and the extra overlays)."""
+    from app.models.overlay import Overlay
+
+    cfg = db.query(ServerConfig).first()
+    out = {hub_ip(cfg)} if cfg else set()
+    out.update(str(ipaddress.ip_interface(o.address).ip) for o in db.query(Overlay).all())
+    return out
+
+
+def forward_server_problem(db: Session, server: str) -> str | None:
+    """Why `server` cannot be a split DNS server: the hub itself (loop) or not routable."""
+    ip = ipaddress.ip_address(server)
+    if ip.is_loopback or ip.is_unspecified or ip.is_multicast or ip.is_link_local:
+        return f"«{server}» no es una dirección a la que el hub pueda reenviar"
+    if server in hub_addresses(db):
+        return f"«{server}» es el propio DNS del hub"
+    return None
+
+
 def routes_for(db: Session, peer: Peer) -> list[dict]:
     """The split DNS rules that apply to this device (its organization, enabled, and one of its
     groups or no groups), for GET /api/v1/client/config."""
@@ -79,6 +99,10 @@ def routes_for(db: Session, peer: Peer) -> list[dict]:
     from app.models.dns_forward import DnsForward
     from app.services.membership import effective_groups
 
+    from app.models.organization import DEFAULT_ORG_ID
+
+    if peer.overlay_id is None and peer.org_id != DEFAULT_ORG_ID:
+        return []  # its listener (wg0) applies the Default organization's rules only
     rules = db.query(DnsForward).filter(DnsForward.org_id == peer.org_id, DnsForward.enabled == True)  # noqa: E712
     rules = rules.order_by(DnsForward.domain).all()
     mine = effective_groups(db).get(peer.id, set()) if rules else set()
@@ -105,9 +129,10 @@ def build_forwards(db: Session, org_id: int, overlay_id: int | None = None) -> t
     out = []
     for r in rules:
         wanted = set(json.loads(r.group_ids or "[]"))
-        ips = None
-        if wanted:
-            ips = frozenset(str(ipaddress.ip_interface(ip).ip) for pid, ip in peers if groups.get(pid, set()) & wanted)
+        # No groups = the organization's devices on this listener; never "anyone who asks": wg0 is
+        # shared with other organizations' devices (docs/MULTITENANT.md).
+        ips = frozenset(str(ipaddress.ip_interface(ip).ip) for pid, ip in peers
+                        if not wanted or groups.get(pid, set()) & wanted)
         out.append(Forward(r.domain, tuple(s for s in r.servers.split(",") if s), ips))
     return tuple(out)
 

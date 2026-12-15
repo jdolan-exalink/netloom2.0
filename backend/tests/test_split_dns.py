@@ -123,7 +123,9 @@ def test_the_zone_carries_the_rules_of_its_organization_with_group_members(db):
     by = {f.domain: f for f in z.forwards}
     assert set(by) == {"corp.local", "todos.local"}
     assert by["corp.local"].peer_ips == frozenset({"100.169.0.12", "100.169.0.14"})  # ana (own) + caro (owner)
-    assert by["todos.local"].peer_ips is None and by["todos.local"].servers == ("10.0.0.54", "10.0.0.55")
+    # whole organization = its devices on this listener (wg0 is shared with other organizations)
+    assert by["todos.local"].peer_ips == frozenset({"100.169.0.12", "100.169.0.13", "100.169.0.14"})
+    assert by["todos.local"].servers == ("10.0.0.54", "10.0.0.55")
     assert "100.169.0.13" not in by["corp.local"].peer_ips and beto
 
 
@@ -176,3 +178,100 @@ def test_client_config_carries_the_rules_that_apply_to_the_device(client, db, mo
         {"domain": "corp.local", "servers": ["10.0.0.53"]},
         {"domain": "todos.local", "servers": ["10.0.0.55", "10.0.0.56"]},
     ]
+
+
+
+# ── Final review fixes ───────────────────────────────────────────────────────
+from app.models.network import Network  # noqa: E402
+from app.models.overlay import Overlay  # noqa: E402
+
+
+def _org2(db):
+    db.add(Organization(id=2, name="Otra", slug="otra"))
+    db.commit()
+
+
+def test_a_whole_org_rule_does_not_apply_to_other_organizations_on_wg0(db):
+    """#1: wg0 is shared; 'no groups' means the organization's devices, not anyone on wg0."""
+    _cfg(db, dns_enabled=True)
+    _org2(db)
+    _peer(db, "ana", "100.169.0.12/32")
+    _peer(db, "intruso", "100.169.0.50/32", org_id=2)
+    db.add(DnsForward(domain="corp.local", servers="10.10.10.53"))
+    db.commit()
+    z = dns_service.build_zone(db)
+    assert dns_service.forward_for(z, "dc.corp.local", "100.169.0.12") == ["10.10.10.53"]
+    assert dns_service.forward_for(z, "dc.corp.local", "100.169.0.50") is None
+
+
+def test_rules_of_an_organization_without_a_listener_are_refused(client, db, admin):
+    """#2: an organization other than Default with no VPN network of its own has no hub DNS."""
+    _org2(db)
+    from tests.test_overlays import _as
+    u = User(username="org2admin", password_hash=hash_password("secret123"), is_admin=True, role="admin",
+             must_change_password=False, org_id=2, is_superadmin=False)
+    db.add(u)
+    db.commit()
+    _as(client, u)
+    r = client.post("/api/dns/forwards", json={"domain": "otra.local", "servers": ["10.0.0.1"]})
+    assert r.status_code == 409
+
+
+def test_dns_routes_only_lists_rules_the_device_listener_applies(db):
+    _cfg(db, dns_enabled=True)
+    _org2(db)
+    p = _peer(db, "otro", "100.169.0.50/32", org_id=2)  # org 2 device on wg0 (Default's listener)
+    db.add(DnsForward(domain="otra.local", servers="10.0.0.1", org_id=2))
+    db.commit()
+    assert dns_service.routes_for(db, p) == []
+
+
+@pytest.mark.parametrize("server", ["127.0.0.1", "0.0.0.0", "224.0.0.1", "169.254.1.1", "100.169.0.1", "::1"])
+def test_servers_that_are_the_hub_or_not_routable_are_refused(client, admin, server):
+    """#3: the hub's own listener as a rule server loops forever."""
+    assert client.post("/api/dns/forwards", json={"domain": "corp.local", "servers": [server]}).status_code == 422
+
+
+def test_resolve_never_forwards_to_its_own_listeners(monkeypatch):
+    sent = []
+    monkeypatch.setattr(dns, "forward", lambda msg, servers, **kw: sent.append(list(servers)) or b"r")
+    monkeypatch.setattr(dns, "_listen_ips", lambda: {"100.169.0.1"})
+    z = _zone(_fwd("corp.local", ["100.169.0.1"]))  # a stale row from before the check
+    reply = dns.resolve(query("x.corp.local"), z, "100.169.0.12", lambda: ["1.1.1.1"])
+    assert sent == [] and rcode(reply) == 2
+
+
+def test_org_admins_may_only_point_rules_at_their_own_networks(client, db, admin):
+    """#4: otherwise the hub would query another tenant's DNS servers on their behalf."""
+    _org2(db)
+    db.add(Overlay(name="Clientes", interface_name="wg1", subnet="10.60.0.0/24", address="10.60.0.1/24",
+                   listen_port=51821, private_key="k", public_key="p", org_id=2))
+    db.add(Network(name="Planta", subnet="10.10.10.0/24"))
+    db.add(Network(name="Oficina-2", subnet="10.20.0.0/24", org_id=2))
+    db.commit()
+    from tests.test_overlays import _as
+    u = User(username="org2admin", password_hash=hash_password("secret123"), is_admin=True, role="admin",
+             must_change_password=False, org_id=2, is_superadmin=False)
+    db.add(u)
+    db.commit()
+    _as(client, u)
+    assert client.post("/api/dns/forwards", json={"domain": "corp.local", "servers": ["10.10.10.53"]}).status_code == 422
+    r = client.post("/api/dns/forwards", json={"domain": "otra.local", "servers": ["10.20.0.53"]})
+    assert r.status_code == 201, r.text
+    assert [f["domain"] for f in client.get("/api/dns/forwards").json()] == ["otra.local"]  # only theirs
+
+
+def test_overlay_listener_uses_its_organization_rules(db):
+    _cfg(db, dns_enabled=True)
+    _org2(db)
+    ov = Overlay(name="Clientes", interface_name="wg1", subnet="10.60.0.0/24", address="10.60.0.1/24",
+                 listen_port=51821, private_key="k", public_key="p", org_id=2)
+    db.add(ov)
+    db.commit()
+    _peer(db, "otro", "10.60.0.5/32", org_id=2, overlay_id=ov.id)
+    db.add_all([DnsForward(domain="otra.local", servers="10.20.0.53", org_id=2),
+                DnsForward(domain="corp.local", servers="10.10.10.53")])
+    db.commit()
+    z = dns_service.build_overlay_zone(db, ov.id)
+    assert [f.domain for f in z.forwards] == ["otra.local"]
+    assert dns_service.forward_for(z, "x.otra.local", "10.60.0.5") == ["10.20.0.53"]

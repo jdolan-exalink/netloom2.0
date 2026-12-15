@@ -111,6 +111,10 @@ def resolve(msg: bytes, zone: Zone, src_ip: str, upstreams_fn, timeout: float = 
         return reply
     q = parse_question(msg)
     servers = forward_for(zone, q[0], src_ip) if q and zone.forwards else None
+    if servers is not None:
+        servers = [s for s in servers if s not in _listen_ips()]  # never forward to ourselves (loop)
+        if not servers:
+            return servfail(msg)
     extra = {"port": port} if port != 53 else {}
     return forward(msg, servers if servers else upstreams_fn(), timeout=timeout, **extra)
 

@@ -183,6 +183,22 @@ def _forward_out(f: DnsForward) -> DnsForwardOut:
                          group_ids=json.loads(f.group_ids or "[]"), enabled=bool(f.enabled))
 
 
+def _check_forward_servers(db: Session, servers: list[str], org_id: int, org: OrgScope) -> None:
+    """Never the hub itself (loop). An organization admin may only point at its own networks:
+    otherwise the hub would query another tenant's DNS on its behalf."""
+    import ipaddress
+    for s in servers:
+        if problem := dns_service.forward_server_problem(db, s):
+            raise HTTPException(422, problem)
+    if org.is_superadmin:
+        return
+    own = [ipaddress.ip_network(n.subnet, strict=False) for n in db.query(Network).filter(Network.org_id == org_id)]
+    for s in servers:
+        ip = ipaddress.ip_address(s)
+        if not any(ip in n for n in own if n.version == ip.version):
+            raise HTTPException(422, f"«{s}» no está en una red de la organización")
+
+
 def _check_forward_groups(db: Session, group_ids: list[int], org_id: int) -> list[int]:
     ids = sorted(set(group_ids))
     if ids and db.query(PeerGroup).filter(PeerGroup.id.in_(ids), PeerGroup.org_id == org_id).count() != len(ids):
@@ -203,6 +219,9 @@ def add_forward(body: DnsForwardCreate, db: Session = Depends(get_db), admin: Us
     domain = dns_service.domain_of(_cfg(db))
     if body.domain == domain or body.domain.endswith("." + domain):
         raise HTTPException(422, f"El dominio no puede ser «{domain}» (el de la VPN) ni estar dentro de él")
+    if not dns_service.org_zones(db, target):  # neither Default (wg0) nor the owner of a VPN network
+        raise HTTPException(409, "El DNS interno sólo atiende a la organización Default o a las que tienen su red VPN")
+    _check_forward_servers(db, body.servers, target, org)
     groups = _check_forward_groups(db, body.group_ids, target)
     if db.query(DnsForward).filter(DnsForward.org_id == target, DnsForward.domain == body.domain).first():
         raise HTTPException(409, "Ya hay un reenvío para ese dominio")
@@ -222,6 +241,7 @@ def update_forward(forward_id: int, body: DnsForwardUpdate, db: Session = Depend
     f = get_scoped_or_404(db, DnsForward, forward_id, org, "Reenvío no encontrado")
     changes = body.model_dump(exclude_unset=True)
     if changes.get("servers") is not None:
+        _check_forward_servers(db, changes["servers"], f.org_id, org)
         f.servers = ",".join(changes["servers"])
     if changes.get("group_ids") is not None:
         changes["group_ids"] = _check_forward_groups(db, changes["group_ids"], f.org_id)
