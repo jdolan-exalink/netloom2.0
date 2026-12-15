@@ -3,14 +3,14 @@
 * scim_tokens, scim_groups, scim_group_members
 * users.scim_id / users.scim_external_id
 
-Revision ID: f71a2b3c4d5e
+Revision ID: 7c8d9e0f1a23
 Revises: e61f0a1b2c3d
 Create Date: 2026-12-15
 """
 import sqlalchemy as sa
 from alembic import op
 
-revision = "f71a2b3c4d5e"
+revision = "7c8d9e0f1a23"
 down_revision = "e61f0a1b2c3d"
 branch_labels = None
 depends_on = None

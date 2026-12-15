@@ -71,12 +71,47 @@ def report_candidates(db: Session, peer: Peer, listen_port: int, local_endpoints
                 clean.append(ep)
         except ValueError:
             continue
+    now = now or datetime.now(timezone.utc)
+    before = (peer.mesh_listen_port, bool(peer.mesh_firewall), peer.mesh_nat, peer.mesh_local_endpoints)
+    previous = _utc(peer.mesh_reported_at)
     peer.mesh_listen_port = listen_port
     peer.mesh_firewall = bool(firewall)
     peer.mesh_nat = nat_type
     peer.mesh_local_endpoints = json.dumps(clean)
-    peer.mesh_reported_at = now or datetime.now(timezone.utc)
+    peer.mesh_reported_at = now
+    after = (peer.mesh_listen_port, peer.mesh_firewall, peer.mesh_nat, peer.mesh_local_endpoints)
+    changed = before != after or previous is None or now - previous > CANDIDATE_TTL
     db.commit()
+    if changed:
+        # After the commit, in its own transaction: a failed hint never undoes the report.
+        _notify_mesh_change(db, peer)
+
+
+def _notify_mesh_change(db: Session, peer: Peer) -> None:
+    """Tell the devices that may link to ``peer`` that its candidates changed (real-time hint)."""
+    from app.services import client_events
+    try:
+        if not mesh_enabled(db) or not peer.is_enabled or peer.revoked_at is not None:
+            return
+        if getattr(peer, "is_system", False) or peer.peer_type in ("server", "branch_office"):
+            return  # never offered as a mesh peer
+        firewall = _firewall_enabled(db)
+        cache: dict[int, list] = {}
+        others = (
+            db.query(Peer)
+            .filter(Peer.id != peer.id, Peer.is_enabled == True, Peer.revoked_at.is_(None),  # noqa: E712
+                    Peer.peer_type != "server", Peer.user_id.isnot(None), Peer.org_id == peer.org_id,
+                    Peer.overlay_id == peer.overlay_id)
+            .all()
+        )
+        for other in others:
+            if _pair_inbound(db, other, peer, firewall, cache) is not None:
+                client_events.emit(db, client_events.MESH_CHANGED, other.user_id, other.id)
+        db.commit()
+    except Exception:  # noqa: BLE001  (a hint: never fail the candidates report)
+        db.rollback()
+        import logging
+        logging.getLogger(__name__).warning("Mesh: could not notify candidate change", exc_info=True)
 
 
 def _rules(db: Session, src: Peer, cache: dict[int, object]):
@@ -117,10 +152,35 @@ def _some(rule: dict) -> bool:
     return rule["all"] or bool(rule["rules"])
 
 
+def _pair_inbound(db: Session, me: Peer, other: Peer, firewall: bool, cache: dict) -> dict | None:
+    """What ``other`` may open on ``me`` over a direct link, or None if the pair is not offered
+    (policy and NAT only: candidate freshness and endpoints are checked by the caller)."""
+    if firewall:
+        to_other, to_me = inbound(db, me, other, cache), inbound(db, other, me, cache)
+        if me.mesh_firewall and other.mesh_firewall:
+            # Each side drops what the other may not open; an empty direction is fine.
+            if not (_some(to_other) or _some(to_me)):
+                return None
+        elif not (to_other["all"] and to_me["all"]):
+            # Without a local firewall a direct link would skip the hub's port rules.
+            return None
+        allowed_in = to_me
+    else:
+        allowed_in = {"all": True, "rules": []}
+    if not nat_allows(me.mesh_nat, other.mesh_nat):
+        return None
+    return allowed_in
+
+
 def peers_for(db: Session, me: Peer, statuses: dict[str, PeerStatus], now: datetime | None = None) -> list[MeshPeer]:
     now = now or datetime.now(timezone.utc)
     if not mesh_enabled(db) or not me.is_enabled:
         return []
+    from app.models.server_config import ServerConfig
+    from app.services import posture_service
+    cfg = db.query(ServerConfig).first()
+    if posture_service.quarantined(cfg, me):
+        return []  # device posture quarantine: everything through the hub's firewall
     firewall = _firewall_enabled(db)
     cache: dict[int, list] = {}
     out: list[MeshPeer] = []
@@ -133,6 +193,8 @@ def peers_for(db: Session, me: Peer, statuses: dict[str, PeerStatus], now: datet
     for other in others:
         if getattr(other, "is_system", False) or other.peer_type == "branch_office":
             continue
+        if posture_service.quarantined(cfg, other):
+            continue
         if other.overlay_id != me.overlay_id:
             continue  # multi-network: direct links only inside one overlay
         if other.org_id != me.org_id:
@@ -140,19 +202,8 @@ def peers_for(db: Session, me: Peer, statuses: dict[str, PeerStatus], now: datet
         reported = _utc(other.mesh_reported_at)
         if reported is None or now - reported > CANDIDATE_TTL:
             continue
-        if firewall:
-            to_other, to_me = inbound(db, me, other, cache), inbound(db, other, me, cache)
-            if me.mesh_firewall and other.mesh_firewall:
-                # Each side drops what the other may not open; an empty direction is fine.
-                if not (_some(to_other) or _some(to_me)):
-                    continue
-            elif not (to_other["all"] and to_me["all"]):
-                # Without a local firewall a direct link would skip the hub's port rules.
-                continue
-            allowed_in = to_me
-        else:
-            allowed_in = {"all": True, "rules": []}
-        if not nat_allows(me.mesh_nat, other.mesh_nat):
+        allowed_in = _pair_inbound(db, me, other, firewall, cache)
+        if allowed_in is None:
             continue
         endpoints: list[str] = []
         st = statuses.get(other.public_key)

@@ -1,0 +1,45 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PostureSettings } from "./PostureSettings";
+
+const systemApi = vi.hoisted(() => ({ getPosture: vi.fn(), updatePosture: vi.fn() }));
+vi.mock("@/api/system", () => ({ systemApi }));
+
+const SETTINGS = {
+  mode: "warn", disk_encryption: false, antivirus: false, firewall: false, min_os: {},
+  counts: { ok: 4, failing: 1, unknown: 2 }, would_quarantine: 3,
+};
+
+function renderIt() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={qc}><PostureSettings /></QueryClientProvider>);
+}
+
+beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  systemApi.getPosture.mockResolvedValue({ data: SETTINGS });
+  systemApi.updatePosture.mockImplementation((body: object) => Promise.resolve({ data: { ...SETTINGS, ...body } }));
+});
+
+describe("PostureSettings", () => {
+  it("shows the mode, the counts and that devices report on themselves", async () => {
+    renderIt();
+    expect(await screen.findByRole("radio", { name: "Solo avisar" })).toBeChecked();
+    expect(screen.getByText(/3 equipos quedarían en cuarentena/)).toBeInTheDocument();
+    expect(screen.getByText(/informa sobre sí mismo/)).toBeInTheDocument();
+  });
+
+  it("saves the requirements and the minimum OS versions", async () => {
+    renderIt();
+    await userEvent.click(await screen.findByRole("radio", { name: "Exigir" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Disco cifrado" }));
+    await userEvent.type(screen.getByLabelText("Versión mínima de Windows"), "10.0.19045");
+    await userEvent.click(screen.getByRole("button", { name: "Guardar requisitos" }));
+    expect(systemApi.updatePosture).toHaveBeenCalledWith({
+      mode: "enforce", disk_encryption: true, antivirus: false, firewall: false,
+      min_os: { windows: "10.0.19045", macos: "", linux: "", android: "", ios: "" },
+    });
+  });
+});

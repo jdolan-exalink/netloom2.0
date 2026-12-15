@@ -400,8 +400,9 @@ def update_peer(db: Session, peer: Peer, data: PeerUpdate) -> Peer:
                 Network.peer_id == peer.id,
             ).first()
             if network:
-                from app.services.network_service import delete_network
-                delete_network(db, network)
+                from app.services.network_service import delete_network, release_site
+                if not release_site(db, network, peer.id):  # route failover: the other site keeps it
+                    delete_network(db, network)
         
         for subnet in added:
             existing = db.query(Network).filter(Network.subnet == subnet).first()
@@ -463,15 +464,32 @@ def _move_to_overlay(db: Session, peer: Peer, overlay_id: int | None) -> None:
 def revoke_peer(db: Session, peer: Peer) -> None:
     if peer.is_system:
         raise ValueError("Cannot delete system peer (VPN server)")
-    from app.services.network_service import delete_network
+    from sqlalchemy import or_
+
+    from app.services.network_service import delete_network, release_site
     for network in db.query(Network).filter(Network.peer_id == peer.id).all():
-        delete_network(db, network)
+        if not release_site(db, network, peer.id):  # route failover: the other site keeps it
+            delete_network(db, network)
+    for network in db.query(Network).filter(or_(Network.backup_peer_id == peer.id,
+                                                Network.failover_from_peer_id == peer.id)).all():
+        if network.failover_from_peer_id == peer.id:
+            network.backup_peer_id = None  # the backup in use becomes the only gateway
+            from app.services.network_service import end_failover
+            end_failover(network)
+        else:
+            network.backup_peer_id = None
     db.delete(peer)
     db.commit()
     wg_service.apply_config(db)
 
 
+class PendingApproval(ValueError):
+    """A new device waiting for approval: Approve, not the on/off switch, lets it in."""
+
+
 def toggle_peer(db: Session, peer: Peer) -> Peer:
+    if getattr(peer, "approval_status", "approved") == "pending":
+        raise PendingApproval("Aprobá el equipo antes de encenderlo")
     peer.is_enabled = not peer.is_enabled
     peer.disabled_with_owner = False
     if peer.is_enabled:
@@ -510,6 +528,8 @@ def adopt_client_key(db: Session, peer: Peer, public_key: str) -> Peer:
     peer.private_key = ""
     peer.key_source = "client"
     peer.key_rotated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    # A key request made against the previous key no longer applies (device approval).
+    peer.pending_public_key = None
     db.commit()
     db.refresh(peer)
     wg_service.apply_config(db)

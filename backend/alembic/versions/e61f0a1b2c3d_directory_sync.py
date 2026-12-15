@@ -4,14 +4,14 @@
 * users.disabled_by_sync: the sync switched the account off (only those are switched back on)
 
 Revision ID: e61f0a1b2c3d
-Revises: b31c2d3e4f5a
+Revises: 6b7c8d9e0f12
 Create Date: 2026-12-15
 """
 import sqlalchemy as sa
 from alembic import op
 
 revision = "e61f0a1b2c3d"
-down_revision = "b31c2d3e4f5a"
+down_revision = "6b7c8d9e0f12"
 branch_labels = None
 depends_on = None
 

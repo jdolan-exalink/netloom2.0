@@ -141,7 +141,9 @@
       "connected": "Conectados",
       "disconnected": "Desconectados",
       "pending": "Sin aplicar",
-      "sites": "Sitios"
+      "sites": "Sitios",
+      "approval": "Por aprobar",
+      "posture": "No cumple"
     },
     "col": {
       "device": "Equipo",
@@ -405,10 +407,15 @@
       "cancel": "Cancelar",
       "disableTitle": "¿Deshabilitar {{name}}?",
       "disableBody": "El túnel se corta al instante y el equipo pierde el acceso a la VPN hasta que lo vuelvas a habilitar. No se borra nada.",
-      "disableAction": "Deshabilitar"
+      "disableAction": "Deshabilitar",
+      "rejectTitle": "¿Rechazar el pedido de {{name}}?",
+      "rejectBody": "Si es una clave nueva, se descarta y sigue la anterior. Si es un equipo nuevo, queda revocado.",
+      "rejectAction": "Rechazar pedido"
     },
     "addMachine": "Servidor o equipo sin persona",
     "addMachineHint": "Genera una clave de alta y el comando para instalar el agente en Linux.",
+    "addQr": "Teléfono con la app NetLoom (QR)",
+    "addQrHint": "Muestra un QR de un solo uso para agregar este servidor desde la app móvil.",
     "enroll": {
       "title": "Alta con clave",
       "intro": "Para servidores y equipos que no son de una persona: el equipo se une solo con la clave y queda con los accesos de los grupos que elijas.",
@@ -467,7 +474,9 @@
       "revoke": "Revocar",
       "revokeTitle": "¿Revocar la clave «{{name}}»?",
       "revokeBody": "Ningún equipo nuevo va a poder darse de alta con ella. Los equipos que ya entraron siguen conectados.",
-      "overlayTag": "red {{name}}"
+      "overlayTag": "red {{name}}",
+      "preapproved": "Preaprobado",
+      "preapprovedHint": "Los equipos que entran con esta clave no esperan aprobación aunque esté activa."
     },
     "connection": {
       "title": "Conexión",
@@ -504,6 +513,25 @@
       "range": "{{from}}–{{to}} de {{total}}",
       "prev": "Anterior",
       "next": "Siguiente"
+    },
+    "approval": {
+      "badge": "Espera aprobación",
+      "approve": "Aprobar",
+      "reject": "Rechazar",
+      "newDevice": "Equipo nuevo: no tiene acceso a la VPN hasta que lo apruebes.",
+      "newKey": "Pidió entrar desde otra computadora con una clave nueva. Mientras tanto sigue funcionando la clave anterior.",
+      "key": "Clave nueva"
+    },
+    "posture": {
+      "title": "Seguridad del equipo",
+      "failing": "No cumple",
+      "quarantined": "En cuarentena",
+      "unknown": "Sin datos de seguridad",
+      "ok": "Cumple los requisitos",
+      "quarantineDesc": "En cuarentena: solo llega a las redes de remediación hasta que cumpla.",
+      "exempt": "Eximir de los requisitos de seguridad",
+      "selfReport": "El equipo informa sobre sí mismo: sirve contra descuidos, no contra un cliente modificado.",
+      "reported": "Último informe"
     }
   },
   "map": {

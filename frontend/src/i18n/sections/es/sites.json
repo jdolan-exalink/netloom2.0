@@ -62,6 +62,11 @@
     "natAria": "NAT de {{name}}",
     "natEnabled": "NAT habilitado",
     "natDisabled": "NAT deshabilitado",
+    "remediationTitle": "Remediación",
+    "remediationHint": "Los equipos en cuarentena por no cumplir los requisitos de seguridad solo llegan a las redes de remediación (por ejemplo el servidor de actualizaciones o del antivirus).",
+    "remediationAria": "Red de remediación: {{name}}",
+    "remediationOn": "Red de remediación",
+    "remediationOff": "No es de remediación",
     "routes": "Rutas",
     "routesHint": "Las redes con gateway crean su ruta automáticamente en el servidor.",
     "viewServerRoutes": "Ver rutas del servidor",
@@ -80,7 +85,13 @@
     "noDevices": "Ningún equipo tiene acceso asignado.",
     "server": "Servidor",
     "remove": "Quitar {{name}}",
-    "addDevice": "Agregar equipo"
+    "addDevice": "Agregar equipo",
+    "backupTitle": "Sitio de respaldo",
+    "backupHint": "Si este sitio pasa 3 minutos sin conexión, la red pasa al sitio de respaldo; vuelve cuando el principal está estable 5 minutos. Los dos sitios tienen que llegar a la misma red con las mismas IP.",
+    "backupAria": "Sitio de respaldo de {{name}}",
+    "noBackup": "Ninguno",
+    "backupSaveError": "No se pudo guardar el sitio de respaldo",
+    "onBackup": "Usando el sitio de respaldo «{{backup}}» desde las {{time}} porque «{{primary}}» no tiene conexión."
   },
   "stats": {
     "label": "Resumen de redes",
@@ -101,6 +112,7 @@
     "natAria": "NAT de {{name}}",
     "noNat": "Sin NAT",
     "addDevice": "Agregar equipo a {{name}}",
-    "delete": "Eliminar {{name}}"
+    "delete": "Eliminar {{name}}",
+    "onBackup": "En respaldo"
   }
 }

@@ -67,6 +67,8 @@ class User(Base):
     # SCIM 2.0: the resource id the identity provider addresses (None once SCIM deleted it).
     scim_id: Mapped[str | None] = mapped_column(String, unique=True, nullable=True)
     scim_external_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Client access tokens issued before this instant are refused (revoke_all_user_tokens).
+    sessions_revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     organization: Mapped["Organization"] = relationship("Organization")
 

@@ -35,6 +35,9 @@ const api = vi.hoisted(() => ({
   revoke: vi.fn(),
   regenerateKeys: vi.fn(),
   toggle: vi.fn(),
+  approve: vi.fn(),
+  reject: vi.fn(),
+  setPostureExempt: vi.fn(),
   update: vi.fn(),
   updateGroups: vi.fn(),
   upsertOverride: vi.fn(),
@@ -659,5 +662,107 @@ describe("deep link from the map", () => {
   it("opens the device given in ?id=", async () => {
     renderPage("/peers?id=3");
     expect(await screen.findByRole("region", { name: "Detalle de pedro-movil" })).toBeInTheDocument();
+  });
+});
+
+describe("Aprobación de equipos", () => {
+  const WAITING: Peer[] = [
+    ...PEERS,
+    peer({ id: 7, name: "ana@local", owner: "ana", assigned_ip: "100.169.0.17/32", is_enabled: false, approval_status: "pending" }),
+    peer({ id: 8, name: "beto@local", owner: "beto", assigned_ip: "100.169.0.18/32", pending_public_key: "NEWKEY0123456789abcdefghijklmnopqrstuvwxyz=" }),
+  ];
+
+  beforeEach(() => {
+    api.list.mockResolvedValue({ data: WAITING });
+    api.approve.mockResolvedValue({ data: WAITING[4] });
+    api.reject.mockResolvedValue({ data: WAITING[5] });
+  });
+
+  it("filters the devices waiting for approval and marks them", async () => {
+    renderPage();
+    await screen.findByText("ana@local");
+    const chips = within(screen.getByRole("group", { name: "Filtrar equipos" }));
+    const pill = chips.getByRole("button", { name: /Por aprobar/ });
+    expect(pill).toHaveTextContent("2");
+    await userEvent.click(pill);
+    expect(rows()).toHaveLength(2);
+    expect(screen.getAllByText("Espera aprobación")).toHaveLength(2);
+  });
+
+  it("approves from the row menu", async () => {
+    renderPage();
+    await screen.findByText("ana@local");
+    await userEvent.click(screen.getByRole("button", { name: "Más acciones ana@local" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Aprobar ana@local" }));
+    expect(api.approve).toHaveBeenCalledWith(7);
+  });
+
+  it("asks before rejecting", async () => {
+    renderPage();
+    await screen.findByText("beto@local");
+    await userEvent.click(screen.getByRole("button", { name: "Más acciones beto@local" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Rechazar beto@local" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(api.reject).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Rechazar pedido" }));
+    expect(api.reject).toHaveBeenCalledWith(8);
+  });
+
+  it("does not offer approval for approved devices", async () => {
+    renderPage();
+    await screen.findByText("lucia-laptop");
+    await userEvent.click(screen.getByRole("button", { name: "Más acciones lucia-laptop" }));
+    expect(screen.queryByRole("menuitem", { name: /Aprobar/ })).toBeNull();
+  });
+});
+
+describe("Postura del dispositivo", () => {
+  const FAILS = [{ check: "disk_encrypted", message: "El disco no está cifrado" }];
+  const POSTURE: Peer[] = [
+    ...PEERS,
+    peer({ id: 9, name: "caro@local", owner: "caro", assigned_ip: "100.169.0.19/32", posture_status: "failing",
+           posture_failures: FAILS, posture_quarantined: true }),
+    peer({ id: 10, name: "dani@local", owner: "dani", assigned_ip: "100.169.0.20/32", posture_status: "failing",
+           posture_failures: FAILS }),
+    peer({ id: 11, name: "eli@local", owner: "eli", assigned_ip: "100.169.0.21/32", posture_status: "failing",
+           posture_failures: FAILS, posture_exempt: true }),
+  ];
+
+  beforeEach(() => {
+    api.list.mockResolvedValue({ data: POSTURE });
+    api.setPostureExempt.mockResolvedValue({ data: { ...POSTURE[POSTURE.length - 3], posture_exempt: true, posture_quarantined: false } });
+  });
+
+  it("filters the devices that fail and marks quarantine", async () => {
+    renderPage();
+    await screen.findByText("caro@local");
+    const chips = within(screen.getByRole("group", { name: "Filtrar equipos" }));
+    const pill = chips.getByRole("button", { name: /No cumple/ });
+    expect(pill).toHaveTextContent("2"); // an exempt device does not count
+    await userEvent.click(pill);
+    expect(rows()).toHaveLength(2);
+    expect(screen.getByText("En cuarentena")).toBeInTheDocument();
+    expect(screen.getAllByText("No cumple", { selector: "span" }).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("shows what fails in the detail and exempts the device", async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Ver ficha de caro@local" }));
+    const panel = within(screen.getByRole("region", { name: "Detalle de caro@local" }));
+    expect(panel.getByText("El disco no está cifrado")).toBeInTheDocument();
+    expect(panel.getByText(/informa sobre sí mismo/)).toBeInTheDocument();
+    await userEvent.click(panel.getByRole("switch", { name: "Eximir de los requisitos de seguridad" }));
+    expect(api.setPostureExempt).toHaveBeenCalledWith(9, true);
+  });
+
+  it("lets an admin exempt a quarantined device that never reported", async () => {
+    const silent = peer({ id: 12, name: "fede@local", owner: "fede", assigned_ip: "100.169.0.22/32",
+                          posture_status: null, posture_quarantined: true });
+    api.list.mockResolvedValue({ data: [...POSTURE, silent] });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Ver ficha de fede@local" }));
+    const panel = within(screen.getByRole("region", { name: "Detalle de fede@local" }));
+    await userEvent.click(panel.getByRole("switch", { name: "Eximir de los requisitos de seguridad" }));
+    expect(api.setPostureExempt).toHaveBeenCalledWith(12, true);
   });
 });

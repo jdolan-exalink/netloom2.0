@@ -16,6 +16,12 @@ from app.services import sync_service, peer_service, iptables_service
 from app.services.wg_service import ApplyError
 
 
+def _req():
+    """Stand-in for the Request the route reads the session's device key from."""
+    from types import SimpleNamespace
+    return SimpleNamespace(state=SimpleNamespace())
+
+
 @pytest.fixture
 def synced(db):
     cfg = ServerConfig(private_key="server-private", public_key="server-public", address="100.79.0.1/16", endpoint="vpn.test")
@@ -52,7 +58,7 @@ def test_delta_is_scoped_to_authenticated_peer_and_contains_routes(db, synced):
     assert result.current_revision == peers[0].config_revision
     assert len(result.changes) == 1
     assert "allowed_ips" in result.changes[0].data
-    assert get_config_version(user=users[0], db=db).current_revision == peers[0].config_revision
+    assert get_config_version(request=_req(), user=users[0], db=db).current_revision == peers[0].config_revision
     assert get_config_delta(client_revision=result.current_revision, user=users[0], db=db).has_changes is False
 
 

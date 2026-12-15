@@ -101,3 +101,58 @@ class DnsRecordCreate(BaseModel):
             return str(ipaddress.ip_address(v.strip()))
         except ValueError:
             raise ValueError("Tiene que ser una dirección IPv4 o IPv6") from None
+
+
+def _forward_domain(v: str) -> str:
+    v = (v or "").strip().strip(".").lower()
+    if not valid_name(v):
+        raise ValueError("Dominio inválido: letras, números y guiones, separados por puntos")
+    return v
+
+
+def _forward_servers(v: list[str]) -> list[str]:
+    out = []
+    for s in v:
+        try:
+            out.append(str(ipaddress.ip_address(s.strip())))
+        except ValueError:
+            raise ValueError(f"«{s}» no es una dirección IP") from None
+    if not 1 <= len(out) <= 3:
+        raise ValueError("Entre 1 y 3 servidores DNS")
+    return out
+
+
+class DnsForwardOut(BaseModel):
+    id: int
+    domain: str
+    servers: list[str]
+    group_ids: list[int]
+    enabled: bool
+
+
+class DnsForwardCreate(BaseModel):
+    domain: str
+    servers: list[str]
+    group_ids: list[int] = []
+    enabled: bool = True
+
+    @field_validator("domain")
+    @classmethod
+    def domain_ok(cls, v: str) -> str:
+        return _forward_domain(v)
+
+    @field_validator("servers")
+    @classmethod
+    def servers_ok(cls, v: list[str]) -> list[str]:
+        return _forward_servers(v)
+
+
+class DnsForwardUpdate(BaseModel):
+    servers: list[str] | None = None
+    group_ids: list[int] | None = None
+    enabled: bool | None = None
+
+    @field_validator("servers")
+    @classmethod
+    def servers_ok(cls, v):
+        return v if v is None else _forward_servers(v)
