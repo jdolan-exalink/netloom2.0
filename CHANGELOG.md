@@ -11,6 +11,11 @@ Newest first.
 - `/api/v1/client/config` metadata also carries `vpn_domain` (same value as `dns_domain`).
 
 ### Added
+- Flow logs: the hub records every connection a VPN device opens (protocol, destination and
+  port, start/end, bytes each way) from conntrack events, on the leader only. Off by default.
+  A superadmin turns them on and sets the retention (1–90 days) in System → Server. They show
+  up in Activity → Flows, with filters and CSV export, scoped by organization.
+  See [docs/FLOW-LOGS.md](docs/FLOW-LOGS.md).
 - One product version: `GET /api/v1/client/settings` returns `server_version` and
   `min_client_version` (default `2.0.0` in `backend/app/version.py`, override with
   `NETLOOM_MIN_CLIENT_VERSION`); clients below the minimum ask the user to update (#41).

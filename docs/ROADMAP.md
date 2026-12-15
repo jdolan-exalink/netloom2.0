@@ -31,6 +31,8 @@ alta, rotación de claves, STUN y relay TCP del lado del cliente, y redes extra.
 - **DNS por grupo y split DNS** por dominio.
 - **Clientes macOS, Linux e iOS** (además de Windows y Android).
 - **Sincronización de directorio** (usuarios y grupos de AD/Entra/Google sin esperar al login).
+- **Logs de flujo** en el hub ([FLOW-LOGS.md](FLOW-LOGS.md)). Falta el tráfico mesh, que tienen que reportar las apps.
+- **SSH por la red** (acceso SSH con la identidad de NetLoom): necesita un agente en cada equipo.
 
 ## Riesgos y decisiones abiertas
 
