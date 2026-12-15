@@ -8,12 +8,6 @@ const scimApi = vi.hoisted(() => ({
   listTokens: vi.fn(), createToken: vi.fn(), revokeToken: vi.fn(), listGroups: vi.fn(), linkGroup: vi.fn(),
 }));
 vi.mock("@/api/scim", () => ({ scimApi }));
-vi.mock("@/api/networks", () => ({
-  groupsApi: { list: () => Promise.resolve({ data: [
-    { id: 7, name: "Soporte", description: null, member_count: 0, org_id: 1 },
-    { id: 9, name: "Ajeno", description: null, member_count: 0, org_id: 2 },
-  ] }) },
-}));
 vi.mock("@/api/organizations", () => ({
   organizationsApi: { list: () => Promise.resolve({ data: [{ id: 1, name: "Default", slug: "default", description: null }] }) },
 }));
@@ -30,7 +24,10 @@ beforeEach(() => {
       last_used_at: null, revoked_at: null },
   ] });
   scimApi.listGroups.mockResolvedValue({ data: [
-    { id: "g1", org_id: 1, display_name: "VPN-Planta", peer_group_id: null, members: 3 },
+    { id: "g1", org_id: 1, org_name: "Default", display_name: "VPN-Planta", peer_group_id: null, members: 3,
+      options: [{ id: 7, name: "Soporte" }] },
+    { id: "g2", org_id: 2, org_name: "Otra", display_name: "Planta", peer_group_id: 9, members: 1,
+      options: [{ id: 9, name: "Planta-2" }] },
   ] });
   scimApi.createToken.mockResolvedValue({ data: { id: 2, name: "Okta", prefix: "nls_zz", token: "nls_secret_once" } });
   scimApi.revokeToken.mockResolvedValue({});
@@ -56,7 +53,10 @@ describe("Aprovisionamiento SCIM", () => {
   it("links a pushed group to a NetLoom group of its organization", async () => {
     renderIt();
     const select = await screen.findByLabelText("Grupo de NetLoom para VPN-Planta");
-    expect(within(select).queryByText("Ajeno")).toBeNull();
+    expect(within(select).queryByText("Planta-2")).toBeNull();
+    // another organization's group shows its own link, not "unlinked" (review #3)
+    expect(screen.getByLabelText("Grupo de NetLoom para Planta")).toHaveValue("9");
+    expect(screen.getByText("Otra")).toBeInTheDocument();
     await userEvent.selectOptions(select, "7");
     expect(scimApi.linkGroup).toHaveBeenCalledWith("g1", 7);
   });

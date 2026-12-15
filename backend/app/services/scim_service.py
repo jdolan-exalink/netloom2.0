@@ -95,10 +95,12 @@ def _touchable(u: User) -> bool:
     return u.auth_source == SOURCE and not u.is_superadmin and u.username != "admin"
 
 
-def _audit(db: Session, action: str, user: User | None = None, **details) -> None:
+def _audit(db: Session, action: str, user: User | None = None, org_id: int | None = None,
+           actor: int | None = None, **details) -> None:
     from app.services.audit_service import log as audit_log
-    audit_log(db, action, target_type="user" if user else None, target_id=user.id if user else None,
-              details={"source": SOURCE, **({"username": user.username} if user else {}), **details})
+    audit_log(db, action, user_id=actor, target_type="user" if user else None, target_id=user.id if user else None,
+              details={"source": SOURCE, **({"username": user.username} if user else {}), **details},
+              org_id=org_id if org_id is not None else (user.org_id if user else None))
 
 
 def _apply(db: Session) -> None:
@@ -186,7 +188,19 @@ def list_users(db: Session, org_id: int, flt: str | None, start: int, count: int
     return page([user_resource(u) for u in q.order_by(User.id).all()], start, count)
 
 
-def _check_email(db: Session, email: str | None, me: int | None) -> None:
+def _check_domain(db: Session, org_id: int, value: str | None) -> None:
+    """An email (or email-like userName) of a domain another organization owns is theirs: SSO
+    matches people by email, so letting a tenant's IdP create it would squat their person."""
+    from app.services.identity import org_for_email
+
+    owner = org_for_email(db, value.strip().lower() if value else None)
+    if owner is not None and owner != org_id:
+        raise ScimError(409, "That email domain belongs to another organization", "uniqueness")
+
+
+def _check_email(db: Session, email: str | None, me: int | None, org_id: int | None = None) -> None:
+    if org_id is not None:
+        _check_domain(db, org_id, email)
     if email and db.query(User).filter(func.lower(User.email) == email, User.id != (me or 0)).first():
         raise ScimError(409, "Another account already uses that email", "uniqueness")
 
@@ -198,6 +212,8 @@ def create_user(db: Session, org_id: int, body: dict) -> User:
     if not name:
         raise ScimError(400, "userName is required", "invalidValue")
     email = _primary_email(body)
+    _check_domain(db, org_id, name)
+    _check_domain(db, org_id, email)
     existing = db.query(User).filter(func.lower(User.username) == name).first()
     if existing is not None:
         # Re-link only a person SCIM itself provisioned and deleted, in this organization.
@@ -228,6 +244,7 @@ def _set_attr(db: Session, u: User, attr: str, value) -> None:
         _set_active(db, u, as_bool(value))
     elif attr == "username" and value:
         name = str(value).strip().lower()
+        _check_domain(db, u.org_id, name)
         if name != u.username:
             if db.query(User).filter(func.lower(User.username) == name, User.id != u.id).first():
                 raise ScimError(409, "userName already exists", "uniqueness")
@@ -236,7 +253,7 @@ def _set_attr(db: Session, u: User, attr: str, value) -> None:
         u.scim_external_id = value
     elif attr.startswith("emails"):
         email = _primary_email({"emails": value if isinstance(value, list) else [{"value": value, "primary": True}]})
-        _check_email(db, email, u.id)
+        _check_email(db, email, u.id, u.org_id)
         u.email = email
     # other attributes (name, displayName, title…) are accepted and ignored
 
@@ -385,7 +402,7 @@ def create_group(db: Session, org_id: int, body: dict) -> ScimGroup:
     db.add(g)
     db.commit()
     changed = _set_members(db, g, _member_ids(db, org_id, body.get("members")))
-    _audit(db, "scim.group.create", group=name, linked=g.peer_group_id)
+    _audit(db, "scim.group.create", org_id=org_id, group=name, linked=g.peer_group_id)
     refresh_groups(db, list(changed))
     return g
 
@@ -443,14 +460,14 @@ def delete_group(db: Session, org_id: int, gid: str) -> None:
     db.query(ScimGroupMember).filter(ScimGroupMember.scim_group_id == g.id).delete()
     db.delete(g)
     db.commit()
-    _audit(db, "scim.group.delete", group=name)
+    _audit(db, "scim.group.delete", org_id=org_id, group=name)
     refresh_groups(db, members)
 
 
-def link_group(db: Session, g: ScimGroup, peer_group_id: int | None) -> None:
+def link_group(db: Session, g: ScimGroup, peer_group_id: int | None, actor: int | None = None) -> None:
     g.peer_group_id = peer_group_id
     db.commit()
-    _audit(db, "scim.group.link", group=g.display_name, linked=peer_group_id)
+    _audit(db, "scim.group.link", org_id=g.org_id, actor=actor, group=g.display_name, linked=peer_group_id)
     refresh_groups(db, list(_members(db, g)))
 
 

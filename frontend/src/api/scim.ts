@@ -17,6 +17,8 @@ export interface ScimGroup {
   display_name: string;
   peer_group_id: number | null;
   members: number;
+  org_name: string | null;
+  options: { id: number; name: string }[];  // NetLoom groups of its organization
 }
 
 export const scimApi = {

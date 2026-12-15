@@ -303,3 +303,84 @@ def test_panel_lists_scim_groups_with_their_link(client, db, token, soporte):
     _as(client, admin)
     rows = client.get("/api/system/scim/groups").json()
     assert rows[0]["display_name"] == "Soporte" and rows[0]["peer_group_id"] == soporte.id and rows[0]["members"] == 0
+
+
+# ── Final review fixes ───────────────────────────────────────────────────────
+from tests.test_directory_sync import SOPORTE_DN, env  # noqa: E402,F401
+
+
+def test_deleting_an_organization_takes_its_scim_tokens_and_groups(client, db, applied):
+    """#1: with foreign keys enforced (production), leftovers made the delete fail with 500."""
+    from app.models.scim import ScimGroupMember
+    db.add(Organization(id=2, name="Otra", slug="otra"))
+    db.commit()
+    _, raw = scim_service.create_token(db, org_id=2, name="Okta")
+    new_group(client, raw, "Soporte")
+    admin = _panel_user(db, "root")
+    _as(client, admin)
+    assert client.delete("/api/organizations/2").status_code == 204
+    assert db.query(scim_service.ScimToken).count() == 0 and db.query(ScimGroup).count() == 0
+    assert db.query(ScimGroupMember).count() == 0
+
+
+def test_an_email_of_a_domain_owned_by_another_organization_is_refused(client, db, token):
+    """#2: otherwise a tenant's IdP could squat another tenant's people (SSO matches by email)."""
+    db.add(Organization(id=2, name="Otra", slug="otra", email_domains="orga.com"))
+    db.commit()
+    r = new_user(client, token, "ceo@orga.com")
+    assert r.status_code == 409 and r.json()["scimType"] == "uniqueness"
+    r = client.post(f"{BASE}/Users", headers=H(token), json={
+        "schemas": [USER_SCHEMA], "userName": "ceo", "emails": [{"value": "ceo@OrgA.com", "primary": True}]})
+    assert r.status_code == 409
+    uid = new_user(client, token).json()["id"]
+    assert patch(client, token, uid, {"op": "replace", "path": "userName", "value": "x@orga.com"}).status_code == 409
+    _, theirs = scim_service.create_token(db, org_id=2, name="Okta")
+    assert new_user(client, theirs, "ceo@orga.com").status_code == 201  # their own domain
+
+
+def test_ad_login_never_takes_a_scim_account(client, db, token, env, monkeypatch):
+    """#2(d): a person with the same account name in AD must not land in the SCIM organization's row."""
+    from app.services import ad_service
+    db.add(Organization(id=2, name="Otra", slug="otra"))
+    db.commit()
+    _, other = scim_service.create_token(db, org_id=2, name="Okta")
+    new_user(client, other, "jdoe")
+    monkeypatch.setattr(ad_service, "authenticate_ad", lambda db, u, p: {
+        "username": "jdoe", "ad_groups": [{"dn": SOPORTE_DN, "name": "VPN-Soporte"}]})
+    r = client.post("/api/auth/login", json={"username": "jdoe", "password": "x", "auth_method": "ad"})
+    assert r.status_code == 401
+    assert db.query(User).filter_by(username="jdoe").one().auth_source == "scim"
+
+
+def test_panel_offers_each_scim_group_the_groups_of_its_own_organization(client, db, applied):
+    """#3: the panel asked /api/groups, scoped to the active organization."""
+    db.add(Organization(id=2, name="Otra", slug="otra"))
+    db.commit()
+    g2 = PeerGroup(name="Planta", org_id=2)
+    db.add_all([g2, PeerGroup(name="Soporte")])
+    db.commit()
+    _, raw = scim_service.create_token(db, org_id=2, name="Okta")
+    new_group(client, raw, "Planta")
+    admin = _panel_user(db, "root")
+    _as(client, admin)
+    row = client.get("/api/system/scim/groups").json()[0]
+    assert row["peer_group_id"] == g2.id and row["options"] == [{"id": g2.id, "name": "Planta"}]
+    assert row["org_name"] == "Otra"
+
+
+def test_scim_group_audits_land_in_their_organization_with_the_admin(client, db, applied):
+    """#4: they went to Default (leaking group names) and the panel link had no actor."""
+    from app.models.audit import AuditLog
+    db.add(Organization(id=2, name="Otra", slug="otra"))
+    db.commit()
+    g2 = PeerGroup(name="Planta", org_id=2)
+    db.add(g2)
+    db.commit()
+    _, raw = scim_service.create_token(db, org_id=2, name="Okta")
+    gid = new_group(client, raw, "Secreto").json()["id"]
+    admin = _panel_user(db, "root")
+    _as(client, admin)
+    client.patch(f"/api/system/scim/groups/{gid}", json={"peer_group_id": g2.id})
+    rows = {a.action: a for a in db.query(AuditLog).filter(AuditLog.action.like("scim.group.%"))}
+    assert rows["scim.group.create"].org_id == 2
+    assert rows["scim.group.link"].org_id == 2 and rows["scim.group.link"].user_id == admin.id

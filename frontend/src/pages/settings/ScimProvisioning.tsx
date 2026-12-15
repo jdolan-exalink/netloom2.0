@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { scimApi } from "@/api/scim";
-import { groupsApi } from "@/api/networks";
 import { organizationsApi } from "@/api/organizations";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,7 +19,6 @@ export function ScimProvisioning() {
   const qc = useQueryClient();
   const tokens = useQuery({ queryKey: ["scim-tokens"], queryFn: () => scimApi.listTokens().then((r) => r.data) });
   const groups = useQuery({ queryKey: ["scim-groups"], queryFn: () => scimApi.listGroups().then((r) => r.data) });
-  const peerGroups = useQuery({ queryKey: ["groups"], queryFn: () => groupsApi.list().then((r) => r.data) });
   const orgs = useQuery({ queryKey: ["organizations"], queryFn: () => organizationsApi.list().then((r) => r.data) });
   const [name, setName] = useState("");
   const [orgId, setOrgId] = useState(1);
@@ -127,6 +125,7 @@ export function ScimProvisioning() {
             {groups.data!.map((g) => (
               <li key={g.id} className="flex flex-wrap items-center gap-3 text-sm">
                 <span className="min-w-40 font-medium">{g.display_name}</span>
+                <span className="text-on-surface-variant">{g.org_name ?? g.org_id}</span>
                 <span className="text-on-surface-variant">{t("settings.scim.members", { count: g.members })}</span>
                 <select
                   aria-label={t("settings.scim.linkAria", { name: g.display_name })}
@@ -136,7 +135,7 @@ export function ScimProvisioning() {
                   onChange={(e) => link.mutate({ id: g.id, group: e.target.value ? Number(e.target.value) : null })}
                 >
                   <option value="">{t("settings.scim.unlinked")}</option>
-                  {(peerGroups.data ?? []).filter((p) => (p.org_id ?? 1) === g.org_id).map((p) => (
+                  {g.options.map((p) => (
                     <option key={p.id} value={p.id}>{p.name}</option>
                   ))}
                 </select>

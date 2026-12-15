@@ -71,14 +71,20 @@ def revoke_token(token_id: int, db: Session = Depends(get_db), admin: User = Dep
 
 @router.get("/groups")
 def list_groups(db: Session = Depends(get_db), _: User = Depends(require_admin)):
+    """Every organization's pushed groups, each with the NetLoom groups of its own organization to
+    link to (/api/groups is scoped to the active organization, so the panel cannot ask it)."""
     counts = dict(db.query(ScimGroupMember.scim_group_id, func.count()).group_by(ScimGroupMember.scim_group_id).all())
-    return [{"id": g.id, "org_id": g.org_id, "display_name": g.display_name, "peer_group_id": g.peer_group_id,
-             "members": counts.get(g.id, 0)}
+    orgs = {o.id: o.name for o in db.query(Organization).all()}
+    options: dict[int, list[dict]] = {}
+    for pg in db.query(PeerGroup).order_by(func.lower(PeerGroup.name)).all():
+        options.setdefault(pg.org_id, []).append({"id": pg.id, "name": pg.name})
+    return [{"id": g.id, "org_id": g.org_id, "org_name": orgs.get(g.org_id), "display_name": g.display_name,
+             "peer_group_id": g.peer_group_id, "members": counts.get(g.id, 0), "options": options.get(g.org_id, [])}
             for g in db.query(ScimGroup).order_by(ScimGroup.org_id, func.lower(ScimGroup.display_name)).all()]
 
 
 @router.patch("/groups/{gid}")
-def link_group(gid: str, body: GroupLink, db: Session = Depends(get_db), _: User = Depends(require_admin)):
+def link_group(gid: str, body: GroupLink, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
     g = db.get(ScimGroup, gid)
     if g is None:
         raise HTTPException(404, "Grupo no encontrado")
@@ -86,5 +92,5 @@ def link_group(gid: str, body: GroupLink, db: Session = Depends(get_db), _: User
         pg = db.get(PeerGroup, body.peer_group_id)
         if pg is None or pg.org_id != g.org_id:
             raise HTTPException(422, "El grupo de NetLoom tiene que ser de la misma organización")
-    scim_service.link_group(db, g, body.peer_group_id)
+    scim_service.link_group(db, g, body.peer_group_id, actor=admin.id)
     return {"id": g.id, "peer_group_id": g.peer_group_id}
