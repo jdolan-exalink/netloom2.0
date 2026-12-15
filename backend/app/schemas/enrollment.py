@@ -13,6 +13,7 @@ class EnrollmentKeyCreate(BaseModel):
     tunnel_mode: Literal["split", "full"] = "split"
     device_type: Literal["server", "laptop", "router"] = "server"
     overlay_id: int | None = Field(None, ge=1)  # VPN network to join (None: default network, wg0)
+    preapproved: bool = True  # machines joining with it skip device approval
 
     @field_validator("name")
     @classmethod
@@ -42,6 +43,7 @@ class EnrollmentKeyResponse(BaseModel):
     device_type: str
     overlay_id: int | None = None
     overlay_name: str | None = None
+    preapproved: bool = True
     expires_at: datetime | None
     revoked_at: datetime | None
     last_used_at: datetime | None
@@ -51,6 +53,27 @@ class EnrollmentKeyResponse(BaseModel):
 
 class EnrollmentKeyCreated(EnrollmentKeyResponse):
     key: str  # shown once
+
+
+class EnrollmentQrCreate(BaseModel):
+    """A single-use key for the mobile app's QR scan: always one use, always expiring."""
+    name: str = Field("Alta por QR", min_length=1, max_length=80)
+    expires_in_hours: int = Field(24, ge=1, le=24 * 30)
+    group_ids: list[int] = []
+    device_type: Literal["server", "laptop", "router"] = "laptop"
+    overlay_id: int | None = Field(None, ge=1)
+
+    @field_validator("name")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        return EnrollmentKeyCreate._strip(v)
+
+
+class EnrollmentQrCreated(EnrollmentKeyCreated):
+    uri: str  # netloom://enroll?v=1&server=…&fp=…&key=…&net=… (docs/CLIENT_API.md, "QR enrollment")
+    server: str  # host:port of the client API (HTTPS)
+    fingerprint: str  # SHA-256 of the client API certificate (DER), 64 lowercase hex
+    net: str  # VPN network name, "" for the default network
 
 
 class ClientEnrollRequest(BaseModel):

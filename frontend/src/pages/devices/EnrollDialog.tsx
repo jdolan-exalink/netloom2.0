@@ -13,7 +13,7 @@ import { errorText } from "@/pages/sync/errors";
 
 const EXPIRY = [1, 24, 24 * 7, 24 * 30, null] as const;
 
-function CopyBlock({ label, value, multiline = false }: { label: string; value: string; multiline?: boolean }) {
+export function CopyBlock({ label, value, multiline = false }: { label: string; value: string; multiline?: boolean }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   return (
@@ -120,6 +120,7 @@ export function EnrollDialog({ open, onClose }: { open: boolean; onClose: () => 
   const qc = useQueryClient();
   const [name, setName] = useState("");
   const [reusable, setReusable] = useState(false);
+  const [preapproved, setPreapproved] = useState(true);
   const [maxUses, setMaxUses] = useState<string>("");
   const [expiry, setExpiry] = useState<number | null>(24);
   const [groupIds, setGroupIds] = useState<number[]>([]);
@@ -149,6 +150,7 @@ export function EnrollDialog({ open, onClose }: { open: boolean; onClose: () => 
           group_ids: groupIds,
           tunnel_mode: "split",
           overlay_id: overlayId,
+          preapproved,
         })
         .then((r) => r.data),
     onSuccess: (k) => {
@@ -239,6 +241,14 @@ export function EnrollDialog({ open, onClose }: { open: boolean; onClose: () => 
                 </label>
               )}
             </fieldset>
+
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" checked={preapproved} onChange={(e) => setPreapproved(e.target.checked)} className="mt-1" />
+              <span>
+                <span className="block font-semibold text-on-surface">{t("devices.enroll.preapproved")}</span>
+                <span className="block text-xs text-on-surface-variant">{t("devices.enroll.preapprovedHint")}</span>
+              </span>
+            </label>
 
             <label className="flex flex-col gap-1.5 text-sm font-semibold text-on-surface">
               {t("devices.enroll.expiry")}

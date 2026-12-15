@@ -59,6 +59,7 @@ def to_dict(key: EnrollmentKey, db: Session | None = None) -> dict:
         "status": status_of(key),
         "org_id": key.org_id,
         "overlay_id": key.overlay_id, "overlay_name": overlay_name,
+        "preapproved": key.preapproved,
     }
 
 
@@ -103,6 +104,7 @@ def create_key(db: Session, data, created_by: int | None, org_id: int | None = N
         tunnel_mode=data.tunnel_mode,
         device_type=data.device_type,
         overlay_id=overlay_id,
+        preapproved=getattr(data, "preapproved", True),
         expires_at=_now() + timedelta(hours=data.expires_in_hours) if data.expires_in_hours else None,
         created_by=created_by,
         org_id=org_id,
@@ -197,9 +199,32 @@ def consume(db: Session, raw: str, hostname: str, os_type: str | None = None) ->
     if os_type:
         peer.os = os_type[:20]
     peer.description = f"Alta con la clave «{key.name}»"
+    from app.services import approval_service
+    pending = not key.preapproved and approval_service.approval_required(db)
+    if pending:
+        approval_service.mark_new_pending(db, peer)
     db.commit()
     db.refresh(peer)
+    if pending:
+        from app.services import wg_service
+        wg_service.apply_config(db)  # it was added to WireGuard when it was created
     return user, peer
+
+
+ENROLL_URI_VERSION = 1
+
+
+def enroll_uri(server: str, fingerprint: str, raw_key: str, net: str = "") -> str:
+    """netloom://enroll?v=1&server=<host:port>&fp=<sha256 hex>&key=<nlek_…>&net=<network name>
+
+    Every value is percent-encoded (RFC 3986 unreserved characters stay as they are); the format
+    is documented in docs/CLIENT_API.md ("QR enrollment") because the mobile app parses it.
+    """
+    from urllib.parse import quote
+
+    parts = [("v", str(ENROLL_URI_VERSION)), ("server", server), ("fp", fingerprint.lower()),
+             ("key", raw_key), ("net", net or "")]
+    return "netloom://enroll?" + "&".join(f"{k}={quote(v, safe='')}" for k, v in parts)
 
 
 def certificate_pins(cert_path: str) -> tuple[str | None, str | None]:

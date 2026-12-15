@@ -1,14 +1,14 @@
 """Split DNS: per-domain forwarding rules (dns_forwards)
 
-Revision ID: d51e2f3a4b5c
-Revises: b31c2d3e4f5a
+Revision ID: 6b7c8d9e0f12
+Revises: 5a6b7c8d9e01
 Create Date: 2026-12-15
 """
 import sqlalchemy as sa
 from alembic import op
 
-revision = "d51e2f3a4b5c"
-down_revision = "b31c2d3e4f5a"
+revision = "6b7c8d9e0f12"
+down_revision = "5a6b7c8d9e01"
 branch_labels = None
 depends_on = None
 

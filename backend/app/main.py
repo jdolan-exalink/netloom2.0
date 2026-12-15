@@ -22,9 +22,12 @@ from app.routers.enrollment import router as enrollment_router
 from app.routers.gateways import router as gateways_router
 from app.routers.api_tokens import router as api_tokens_router
 from app.routers.sso import router as sso_router
+from app.routers.posture import router as posture_router
 from app.routers import audit, auth, connection_logs, dashboard, groups, networks, onboarding, peers, policies, speedtest, system, users, version
 from app.routers.devices import router as devices_router
 from app.routers.client import router as client_router
+from app.routers.client_events import router as client_events_router
+from app.utils import log_redact
 from app.routers.ip_groups import router as ip_groups_router
 from app.routers.routes import router as routes_router
 from app.routers.router_targets import router as router_targets_router, sync_router
@@ -76,7 +79,18 @@ async def watch_alerts():
     from app.services import alert_service
 
     def tick():
+        from app.services import posture_service
+
         with SessionLocal() as db:
+            try:
+                posture_service.sweep(db)  # stale reports become "unknown" before alerts look
+            except Exception:
+                logging.getLogger(__name__).exception("Posture sweep failed")
+            try:
+                from app.services import failover_service
+                failover_service.run_once(db)  # route failover first: the alert then shows it
+            except Exception:
+                logging.getLogger(__name__).exception("Route failover failed")
             try:
                 alert_service.run_once(db)
             except Exception:
@@ -164,6 +178,8 @@ async def lifespan(app: FastAPI):
         await asyncio.to_thread(leader.release)
 
 
+log_redact.install()  # hide ?token= in uvicorn logs, whatever started the server
+
 app = FastAPI(
     title="NetLoom",
     description="Open-source WireGuard control plane",
@@ -211,6 +227,7 @@ app.include_router(audit.router)
 app.include_router(users.router)
 app.include_router(devices_router)
 app.include_router(client_router)
+app.include_router(client_events_router)
 app.include_router(connection_logs.router)
 app.include_router(version.router)
 app.include_router(topology_router)
@@ -222,6 +239,7 @@ app.include_router(setup_router)
 app.include_router(metrics_router)
 app.include_router(api_tokens_router)
 app.include_router(sso_router)
+app.include_router(posture_router)
 app.include_router(organizations_router)
 
 # Serve built React SPA (production)

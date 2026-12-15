@@ -9,11 +9,14 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.services.dns_service import dns_for, domain_of
 from app.database import get_db
+from pydantic import BaseModel, Field
+
 from app.models.user import User
 from app.models.device import Device
 from app.models.peer import Peer
 from app.models.network import Network
 from app.models.config_revision import ConfigRevision
+from app.models.refresh_token import RefreshToken
 from app.schemas.client import (
     ClientLoginRequest,
     ClientLoginResponse,
@@ -35,9 +38,11 @@ from app.services.auth_service import (
     create_access_token,
     create_refresh_token,
     verify_refresh_token,
+    decode_token,
     revoke_refresh_token,
-    verify_token,
+    client_user_for_token,
 )
+from app.services import approval_service
 from app.services.audit_service import log as audit_log
 from app.services.connection_log_service import log_connection
 from app.services import ad_service, ad_mapping_service
@@ -95,10 +100,14 @@ def min_client_version() -> str:
 
 
 def _get_current_client_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Security(_bearer),
     db: Session = Depends(get_db),
 ) -> User:
-    """Authenticate client via Bearer token (not cookie)."""
+    """Authenticate client via Bearer token (not cookie).
+
+    Leaves the public key the session was opened with in ``request.state.device_key``
+    (device approval: only that key's session gets routes or rotates the key)."""
     exc = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Invalid or missing token",
@@ -106,13 +115,16 @@ def _get_current_client_user(
     )
     if not credentials:
         raise exc
-    user_id = verify_token(credentials.credentials, CLIENT)
-    if user_id is None:
-        raise exc
-    user = db.query(User).filter(User.id == user_id, User.is_active == True).first()
+    user = client_user_for_token(db, credentials.credentials)
     if not user:
         raise exc
+    payload = decode_token(credentials.credentials, CLIENT) or {}
+    request.state.device_key = payload.get("dk")
     return user
+
+
+def _device_key(request: Request) -> str | None:
+    return getattr(request.state, "device_key", None)
 
 
 def _normalize_username(username: str) -> str:
@@ -154,7 +166,7 @@ def _get_or_create_peer(
         db.query(Peer)
         .filter(
             Peer.user_id == user.id,
-            Peer.is_enabled == True,
+            approval_service.live_device_filter(),
             Peer.peer_type == "roadwarrior",
         )
         .first()
@@ -201,8 +213,14 @@ def _get_or_create_peer(
     # Link peer to user and set OS
     peer.user_id = user.id
     peer.os = os_type if os_type != "unknown" else None
+    pending = approval_service.approval_required(db)
+    if pending:
+        approval_service.mark_new_pending(db, peer)
     db.commit()
     db.refresh(peer)
+    if pending:
+        from app.services import wg_service
+        wg_service.apply_config(db)  # it was added to WireGuard when it was created
 
     audit_log(
         db,
@@ -324,12 +342,25 @@ def client_login(
             detail="Invalid credentials",
         )
 
+    return _complete_client_login(db, user, request, response, body.public_key, auth_source)
+
+
+def _complete_client_login(
+    db: Session,
+    user: User,
+    request: Request,
+    response: Response,
+    public_key: str | None,
+    method: str,
+) -> ClientLoginResponse:
+    """Everything after the person is identified (password, AD or SSO): the single-session check,
+    device approval, the device itself and a session bound to the device's key."""
     # Active presence is tracked independently from downloads and application ACKs.
     existing_peer = (
         db.query(Peer)
         .filter(
             Peer.user_id == user.id,
-            Peer.is_enabled == True,
+            approval_service.live_device_filter(),
             Peer.peer_type == "roadwarrior",
         )
         .first()
@@ -353,17 +384,41 @@ def client_login(
                 detail="User already has an active connection",
             )
 
+    approval = approval_service.approval_required(db)
+    if approval:
+        # Device approval binds the session to a device-generated key: without one there is
+        # nothing to approve, and the server's own key would be handed to any password holder.
+        if not public_key:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Este servidor exige aprobación de equipos: el cliente tiene que generar su clave (public_key). Actualizá el cliente.",
+            )
+        try:  # before anything is created: a bad or taken key leaves no device behind
+            approval_service.check_login_key(db, public_key, existing_peer.id if existing_peer else None)
+        except ValueError as e:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
     # Auto-provision peer if needed (uses username only, no OS)
     peer = _get_or_create_peer(db, user, request)
-    if body.public_key:
-        _adopt_or_400(db, peer, body.public_key)
+    if public_key:
+        if approval:
+            try:
+                approval_service.request_key(db, peer, public_key)
+            except approval_service.KeyRequestPending as e:
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+            except ValueError as e:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        else:
+            _adopt_or_400(db, peer, public_key)
+    device_key = public_key.strip() if public_key else None
 
-    access_token = create_access_token(user.id, CLIENT)
+    access_token = create_access_token(user.id, CLIENT, device_key=device_key)
     refresh_token_str = create_refresh_token(
         db,
         user.id,
         user_agent=request.headers.get("user-agent"),
         audience=CLIENT,
+        device_key=device_key,
     )
 
     response.set_cookie(
@@ -381,6 +436,7 @@ def client_login(
         user_id=user.id,
         target_type="user",
         target_id=user.id,
+        details={"method": method},
     )
 
     return ClientLoginResponse(
@@ -389,7 +445,83 @@ def client_login(
         expires_in=60 * settings.access_token_expire_minutes,
         device_id=peer.id,
         requires_registration=False,
+        approval_status=approval_service.session_status(db, peer, device_key),
     )
+
+
+
+# ── Single sign-on from the app (brokered by the hub) ─────────────────────────────
+
+class ClientSsoStart(BaseModel):
+    public_key: str | None = Field(None, max_length=64)  # bound to the session, like /login
+    os: str | None = Field(None, max_length=20)
+
+
+class ClientSsoPoll(BaseModel):
+    login_id: str = Field(..., max_length=64)
+    secret: str = Field(..., max_length=128)
+
+
+@router.post("/sso/start")
+def client_sso_start(body: ClientSsoStart, request: Request, db: Session = Depends(get_db)):
+    """Start an SSO sign-in: show ``user_code``, open ``browser_url`` in the system browser, then
+    poll /sso/poll with ``login_id`` and ``secret`` (never put the secret in the browser)."""
+    from app.services import client_sso_service
+
+    cfg = db.query(ServerConfig).first()
+    if not client_sso_service.sso_available(cfg):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="SSO no configurado")
+    if approval_service.approval_required(db) and not body.public_key:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Este servidor exige aprobación de equipos: el cliente tiene que generar su clave (public_key). Actualizá el cliente.",
+        )
+    if body.public_key:
+        from app.utils.wg_keygen import is_valid_public_key
+        if not is_valid_public_key(body.public_key.strip()):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Clave pública de WireGuard inválida")
+    row, secret, user_code = client_sso_service.start(
+        db, cfg, body.public_key.strip() if body.public_key else None, body.os,
+        request.client.host if request.client else None,
+    )
+    return {
+        "login_id": row.id,
+        "secret": secret,
+        "user_code": user_code,
+        "browser_url": client_sso_service.browser_url(cfg, row.id),
+        "poll_interval": client_sso_service.POLL_INTERVAL,
+        "expires_in": int(client_sso_service.TTL.total_seconds()),
+    }
+
+
+@router.post("/sso/poll", response_model=ClientLoginResponse)
+def client_sso_poll(body: ClientSsoPoll, request: Request, response: Response, db: Session = Depends(get_db)):
+    """202 while the person is still in the browser; the session (like /login) once it is done."""
+    from fastapi.responses import JSONResponse
+
+    from app.services import client_sso_service
+
+    try:
+        row = client_sso_service.claim(db, body.login_id, body.secret)
+    except client_sso_service.SsoError as e:
+        raise HTTPException(status_code=e.status, detail=str(e))
+    if row is None:
+        return JSONResponse({"status": "pending"}, status_code=status.HTTP_202_ACCEPTED)
+    user = db.query(User).filter(User.id == row.user_id, User.is_active == True).first()  # noqa: E712
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=client_sso_service.NO_ACCESS)
+    try:
+        result = _complete_client_login(db, user, request, response, row.public_key, "oidc")
+    except HTTPException as e:
+        if e.status_code == status.HTTP_409_CONFLICT:
+            client_sso_service.release(db, row)  # another device is connected: the app may retry
+        else:
+            client_sso_service.fail(db, row, str(e.detail))
+        raise
+    user.last_login_at = datetime.now(timezone.utc)
+    db.commit()
+    audit_log(db, "client.sso_login", user_id=user.id, target_type="user", target_id=user.id)
+    return result
 
 
 def _adopt_or_400(db: Session, peer: Peer, public_key: str) -> None:
@@ -402,18 +534,31 @@ def _adopt_or_400(db: Session, peer: Peer, public_key: str) -> None:
 
 
 @router.post("/rotate-key")
-def rotate_key(body: ClientRotateKeyRequest, user: User = Depends(_get_current_client_user), db: Session = Depends(get_db)):
-    """The device made a new key pair: swap its public key on the hub. The old key stops working at once."""
+def rotate_key(body: ClientRotateKeyRequest, request: Request, user: User = Depends(_get_current_client_user),
+               db: Session = Depends(get_db)):
+    """The device made a new key pair: swap its public key on the hub. The old key stops working at once.
+
+    Returns a new access token bound to the new key; the session's refresh tokens follow it.
+    With device approval on, only the session opened with the device's approved key may rotate."""
     peer = (
         db.query(Peer)
-        .filter(Peer.user_id == user.id, Peer.is_enabled == True, Peer.peer_type == "roadwarrior")  # noqa: E712
+        .filter(Peer.user_id == user.id, approval_service.live_device_filter(), Peer.peer_type == "roadwarrior")
         .first()
     )
     if not peer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No active device for this session")
+    old_key = _device_key(request)
+    if approval_service.approval_required(db) and not approval_service.bound(peer, old_key):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail="Solo el equipo aprobado puede cambiar su clave")
     _adopt_or_400(db, peer, body.public_key)
+    if old_key:
+        db.query(RefreshToken).filter(RefreshToken.user_id == user.id, RefreshToken.device_key == old_key).update(
+            {"device_key": peer.public_key}, synchronize_session=False)
+        db.commit()
     audit_log(db, "client.rotate_key", user_id=user.id, target_type="peer", target_id=peer.id)
-    return {"peer_id": peer.id, "public_key": peer.public_key, "key_rotated_at": peer.key_rotated_at}
+    return {"peer_id": peer.id, "public_key": peer.public_key, "key_rotated_at": peer.key_rotated_at,
+            "access_token": create_access_token(user.id, CLIENT, device_key=peer.public_key)}
 
 
 @router.post("/enroll", response_model=ClientLoginResponse, status_code=status.HTTP_201_CREATED)
@@ -426,6 +571,18 @@ def client_enroll(body: ClientEnrollRequest, request: Request, db: Session = Dep
     from app.services import enrollment_service
 
     os_type = body.os or _detect_os(request.headers.get("user-agent"))[0]
+    if approval_service.approval_required(db):
+        # Same rule as login: sessions are bound to a device-generated key. Checked before the
+        # key is spent, so a bad request does not burn a single-use enrollment key.
+        if not body.public_key:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Este servidor exige aprobación de equipos: el agente tiene que generar su clave (public_key).",
+            )
+        try:
+            approval_service.check_login_key(db, body.public_key, None)
+        except ValueError as e:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     try:
         user, peer = enrollment_service.consume(db, body.key, body.hostname, None if os_type == "unknown" else os_type)
     except enrollment_service.EnrollmentError as e:
@@ -436,12 +593,15 @@ def client_enroll(body: ClientEnrollRequest, request: Request, db: Session = Dep
         _adopt_or_400(db, peer, body.public_key)
     audit_log(db, "client.enroll", user_id=user.id, target_type="peer", target_id=peer.id,
               details={"hostname": body.hostname, "peer_name": peer.name})
+    device_key = body.public_key.strip() if body.public_key else None
     return ClientLoginResponse(
-        access_token=create_access_token(user.id, CLIENT),
-        refresh_token=create_refresh_token(db, user.id, user_agent=request.headers.get("user-agent"), audience=CLIENT),
+        access_token=create_access_token(user.id, CLIENT, device_key=device_key),
+        refresh_token=create_refresh_token(db, user.id, user_agent=request.headers.get("user-agent"), audience=CLIENT,
+                                           device_key=device_key),
         expires_in=60 * settings.access_token_expire_minutes,
         device_id=peer.id,
         requires_registration=False,
+        approval_status=approval_service.session_status(db, peer, device_key),
     )
 
 
@@ -462,15 +622,17 @@ def client_refresh(body: ClientRefreshRequest, request: Request, db: Session = D
     revoke_refresh_token(db, body.refresh_token)
     peer = (
         db.query(Peer)
-        .filter(Peer.user_id == user.id, Peer.is_enabled == True, Peer.peer_type == "roadwarrior")  # noqa: E712
+        .filter(Peer.user_id == user.id, approval_service.live_device_filter(), Peer.peer_type == "roadwarrior")
         .first()
     )
     return ClientLoginResponse(
-        access_token=create_access_token(user.id, CLIENT),
-        refresh_token=create_refresh_token(db, user.id, user_agent=request.headers.get("user-agent"), audience=CLIENT),
+        access_token=create_access_token(user.id, CLIENT, device_key=record.device_key),
+        refresh_token=create_refresh_token(db, user.id, user_agent=request.headers.get("user-agent"), audience=CLIENT,
+                                           device_key=record.device_key),
         expires_in=60 * settings.access_token_expire_minutes,
         device_id=peer.id if peer else None,
         requires_registration=False,
+        approval_status=approval_service.session_status(db, peer, record.device_key) if peer else "approved",
     )
 
 
@@ -501,14 +663,29 @@ def get_full_config(
 
     # Get allowed IPs from policy compiler (includes VPN subnet + branch routes)
     from app.services.policy_compiler import compile_client_allowed_ips
-    allowed_ips = compile_client_allowed_ips(db, peer.id)
+    # Routes and key material only for an approved device; with device approval on, only for the
+    # session opened with its approved key (another computer, or a request under review, gets none).
+    device_key = _device_key(request)
+    approval_status = approval_service.session_status(db, peer, device_key)
+    entitled = not approval_service.is_new_pending(peer) and (
+        not approval_service.approval_required(db) or approval_service.bound(peer, device_key)
+    )
+    allowed_ips = compile_client_allowed_ips(db, peer.id) if entitled else []
     revision = peer.config_revision
     # Peers of an extra overlay talk to its interface (own key, endpoint and port).
     from app.services.overlay_service import server_view
     server_cfg = server_view(db, peer, server_cfg)
 
     from app.services.dns_service import routes_for
+    from app.services import posture_service
+    # The real settings, not the overlay view built above.
+    posture = {"status": peer.posture_status,
+               "quarantined": posture_service.quarantined(db.query(ServerConfig).first(), peer),
+               "failures": posture_service.failures_of(peer)}
+
     return FullConfigResponse(
+        approval_status=approval_status,
+        posture=posture,
         revision=revision,
         dns_routes=routes_for(db, peer),
         server=WireGuardServerConfig(
@@ -522,7 +699,7 @@ def get_full_config(
             dns=dns_for(peer, server_cfg),
         ),
         peer=WireGuardPeerConfig(
-            private_key=peer.private_key if peer.key_source != "client" else None,
+            private_key=peer.private_key if entitled and peer.key_source != "client" else None,
             address=peer.assigned_ip,
             dns=dns_for(peer, server_cfg),
             persistent_keepalive=peer.persistent_keepalive,
@@ -543,6 +720,7 @@ def get_full_config(
 
 @router.get("/config/version", response_model=ConfigVersionResponse)
 def get_config_version(
+    request: Request,
     user: User = Depends(_get_current_client_user),
     db: Session = Depends(get_db),
 ):
@@ -551,7 +729,8 @@ def get_config_version(
     from app.services.sync_service import refresh_revisions
     refresh_revisions(db)
     latest = db.query(ConfigRevision).filter(ConfigRevision.peer_id == peer.id).order_by(ConfigRevision.revision_number.desc()).first()
-    return ConfigVersionResponse(current_revision=peer.config_revision, last_updated_at=latest.created_at if latest else None)
+    return ConfigVersionResponse(current_revision=peer.config_revision, last_updated_at=latest.created_at if latest else None,
+                                 approval_status=approval_service.session_status(db, peer, _device_key(request)))
 
 
 @router.get("/config/delta", response_model=DeltaConfigResponse)
@@ -611,7 +790,7 @@ def report_client_disconnect(
         db.query(Peer)
         .filter(
             Peer.user_id == user.id,
-            Peer.is_enabled == True,
+            approval_service.live_device_filter(),
             Peer.peer_type == "roadwarrior",
         )
         .first()
@@ -664,7 +843,11 @@ def report_client_status(
             raise HTTPException(409, "La confirmación no puede retroceder")
         peer.applied_config_revision = body.applied_revision
         peer.last_config_applied_at = datetime.now(timezone.utc)
+    from app.services import posture_service
+    evaluate_posture = body.posture is not None and posture_service.stage(peer, body.posture.model_dump())
     db.commit()
+    if evaluate_posture:
+        posture_service.refresh(db, [peer])
 
     # A heartbeat every ~10 s must not write an audit row each time (~8,600 per device a
     # day): only state changes are audited — a status other than "connected", a newly
@@ -709,7 +892,11 @@ def get_client_settings(
         "relay_peer": bool(settings.relay_enabled and settings.tls_enabled),
     }
     from app.version import VERSION
-    versions = {"server_version": VERSION, "min_client_version": min_client_version()}
+    versions = {"server_version": VERSION, "min_client_version": min_client_version(),
+                "events": "/api/v1/client/events"}  # WebSocket with real-time hints (client_events.py)
+    from app.services import client_sso_service
+    sso_on = client_sso_service.sso_available(cfg)
+    versions["sso"] = {"enabled": sso_on, "label": (cfg.oidc_button_label or "SSO") if sso_on else None}
     if not cfg:
         return {"client_retry_enabled": False, **nat, **versions}
     return {"client_retry_enabled": cfg.client_retry_enabled, **nat, **versions}
