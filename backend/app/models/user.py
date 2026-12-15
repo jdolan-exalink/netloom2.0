@@ -64,6 +64,8 @@ class User(Base):
     totp_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
     recovery_codes: Mapped[str | None] = mapped_column(String, nullable=True)  # JSON list of sha256 hashes
     oidc_subject: Mapped[str | None] = mapped_column(String, nullable=True)  # "<issuer>|<sub>" once linked
+    # Client access tokens issued before this instant are refused (revoke_all_user_tokens).
+    sessions_revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     organization: Mapped["Organization"] = relationship("Organization")
 

@@ -1,3 +1,4 @@
+from datetime import datetime
 from ipaddress import IPv4Address, IPv4Network
 from pydantic import BaseModel, field_validator, model_validator
 
@@ -10,6 +11,7 @@ class NetworkCreate(BaseModel):
     description: str | None = None
     network_type: str = "lan"
     is_default: bool = False
+    remediation: bool = False  # reachable by devices in posture quarantine
     nat_enabled: bool = True
     peer_id: int | None = None
     gateway_ip: str | None = None
@@ -41,9 +43,11 @@ class NetworkUpdate(BaseModel):
     description: str | None = None
     network_type: str | None = None
     is_default: bool | None = None
+    remediation: bool | None = None
     nat_enabled: bool | None = None
     peer_id: int | None = None
     gateway_ip: str | None = None
+    backup_peer_id: int | None = None  # route failover: another site of the organization
 
     @field_validator("gateway_ip")
     @classmethod
@@ -58,9 +62,13 @@ class NetworkResponse(BaseModel):
     description: str | None
     network_type: str
     is_default: bool
+    remediation: bool = False
     nat_enabled: bool = True
-    peer_id: int | None = None
+    peer_id: int | None = None  # the active gateway (the backup while failed over)
     gateway_ip: str | None = None
+    backup_peer_id: int | None = None
+    failover_from_peer_id: int | None = None  # the primary while the backup is in use
+    failover_at: datetime | None = None
     peer_count: int = 0
     peers: list[dict] = []
     org_id: int = 1

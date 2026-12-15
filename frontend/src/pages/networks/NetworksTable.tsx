@@ -116,6 +116,11 @@ export function NetworksTable({ networks, peers, selectedId, onSelect, onAction,
 
                 <td className="px-3">
                   <GatewayCell network={network} peers={peers} />
+                  {network.failover_from_peer_id != null && (
+                    <span className="mt-1 inline-flex rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-bold text-warning">
+                      {t("sites.table.onBackup")}
+                    </span>
+                  )}
                 </td>
 
                 <td className="px-3">

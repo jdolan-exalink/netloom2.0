@@ -6,8 +6,16 @@ export interface Network {
   network_type: "lan" | "vpn";
   is_default: boolean;
   nat_enabled: boolean;
+  /** Reachable by devices in posture quarantine. */
+  remediation?: boolean;
+  /** The ACTIVE gateway site: the backup while failed over. */
   peer_id: number | null;
   gateway_ip: string | null;
+  /** Route failover: the site that takes the network when the primary has no tunnel. */
+  backup_peer_id?: number | null;
+  /** The primary while the backup is in use (null: on the primary). */
+  failover_from_peer_id?: number | null;
+  failover_at?: string | null;
   peer_count: number;
   peers: Array<{
     id: number;

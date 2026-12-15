@@ -479,10 +479,123 @@ def _q(text: str) -> str:
     return urllib.parse.quote(text[:200])
 
 
+CONFIRM_COOKIE = "netloom_sso_confirm"
+CONFIRM_PATH = "/api/auth/oidc/client"
+
+
+def _app_page(title: str, text: str, status_code: int = 200, extra: str = ""):
+    """The page the browser shows during an SSO sign-in from the app. ``extra``: trusted HTML."""
+    import html
+
+    from fastapi.responses import HTMLResponse
+
+    return HTMLResponse(
+        f"""<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport"
+content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>NetLoom</title></head>
+<body style="font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;line-height:1.5">
+<h1 style="font-size:1.4rem">{html.escape(title)}</h1><p>{html.escape(text)}</p>{extra}</body></html>""",
+        status_code=status_code,
+        headers={"Cache-Control": "no-store", "X-Frame-Options": "DENY"},
+    )
+
+
+def _code_page(db: Session, row, error: str | None = None, status_code: int = 200):
+    """Ask for the code the app shows, with what started the login, so a link someone else
+    started is not completed by just signing in."""
+    import html
+
+    from app.models.user import User
+
+    user = db.get(User, row.user_id)
+    who = (user.email or user.username) if user else ""
+    started = row.created_at.strftime("%Y-%m-%d %H:%M UTC") if row.created_at else ""
+    facts = "".join(
+        f"<li>{html.escape(k)}: <b>{html.escape(v)}</b></li>"
+        for k, v in (("Cuenta", who), ("Equipo", row.os or "sin dato"), ("Desde la IP", row.start_ip or "sin dato"),
+                     ("Iniciado", started)) if v
+    )
+    err = f'<p role="alert" style="color:#b3261e">{html.escape(error)}</p>' if error else ""
+    form = f"""<ul>{facts}</ul>{err}
+<form method="post" action="{CONFIRM_PATH}/{html.escape(row.id)}/confirm">
+<label for="code">Código que muestra la app</label><br>
+<input id="code" name="code" autocomplete="off" autofocus required maxlength="12"
+ style="font-size:1.4rem;letter-spacing:.2em;margin:.5rem 0;padding:.4rem;width:10rem"><br>
+<button type="submit" style="font-size:1rem;padding:.5rem 1rem">Confirmar</button></form>"""
+    return _app_page(
+        "Confirmá que sos vos",
+        "Escribí el código que muestra la app NetLoom en tu equipo. Si no empezaste vos este inicio "
+        "de sesión, o alguien te pasó el código o el enlace, cerrá esta página: le estarías dando "
+        "tu acceso a la VPN.",
+        status_code, form,
+    )
+
+
+@router.get("/oidc/client/{login_id}")
+def oidc_client_start(login_id: str, db: Session = Depends(get_db)):
+    """Opened by the app in the system browser: on to the provider (docs/CLIENT_API.md, SSO)."""
+    from app.services import client_sso_service, oidc_service
+
+    cfg = db.query(ServerConfig).first()
+    if not client_sso_service.sso_available(cfg):
+        return _app_page("SSO no disponible", "El inicio de sesión con SSO no está configurado.", 404)
+    try:
+        url = client_sso_service.provider_url(db, cfg, login_id)
+    except client_sso_service.SsoError as e:
+        return _app_page("No se pudo iniciar sesión", str(e), e.status)
+    except oidc_service.OidcError as e:
+        return _app_page("No se pudo iniciar sesión", str(e), 502)
+    return RedirectResponse(url, status_code=303)
+
+
+def _client_callback(request: Request, db: Session, state: str, code: str, error: str):
+    from app.services import client_sso_service
+
+    cfg = db.query(ServerConfig).first()
+    if not client_sso_service.sso_available(cfg):
+        return _app_page("SSO no disponible", "El inicio de sesión con SSO no está configurado.", 404)
+    try:
+        row, token = client_sso_service.callback(db, cfg, state, code, error)
+    except client_sso_service.SsoError as e:
+        return _app_page("No se pudo iniciar sesión", str(e), e.status)
+    if row.status != client_sso_service.CONFIRM:
+        return _app_page("No se pudo iniciar sesión", row.message or client_sso_service.NO_ACCESS, 403)
+    page = _code_page(db, row)
+    # Only this browser can confirm; SameSite=Strict keeps cross-site forms from carrying it.
+    page.set_cookie(CONFIRM_COOKIE, token, max_age=int(client_sso_service.TTL.total_seconds()), path=CONFIRM_PATH,
+                    httponly=True, samesite="strict", secure=request.url.scheme == "https")
+    return page
+
+
+@router.post("/oidc/client/{login_id}/confirm")
+async def oidc_client_confirm(login_id: str, request: Request, db: Session = Depends(get_db)):
+    """The person typed the app's code in the browser that signed in."""
+    from app.models.client_sso_login import ClientSsoLogin
+    from app.services import client_sso_service
+
+    origin = request.headers.get("origin")
+    if origin and origin != "null" and origin.rstrip("/") != str(request.base_url).rstrip("/"):
+        return _app_page("No se pudo iniciar sesión", "Confirmá desde la página de NetLoom.", 403)
+    form = await request.form()
+    code = str(form.get("code") or "")[:32]
+    try:
+        client_sso_service.confirm(db, login_id, code, request.cookies.get(CONFIRM_COOKIE))
+    except client_sso_service.SsoError as e:
+        row = db.get(ClientSsoLogin, login_id)
+        if e.status == 400 and row is not None and row.status == client_sso_service.CONFIRM:
+            return _code_page(db, row, str(e), 400)  # wrong code: try again
+        return _app_page("No se pudo iniciar sesión", str(e), e.status)
+    page = _app_page("Listo", "Ya iniciaste sesión: volvé a la app NetLoom.")
+    page.delete_cookie(CONFIRM_COOKIE, path=CONFIRM_PATH)
+    return page
+
+
 @router.get("/oidc/callback", name="oidc_callback")
 def oidc_callback(request: Request, code: str = "", state: str = "", error: str = "", db: Session = Depends(get_db)):
-    from app.services import oidc_service
+    from app.services import client_sso_service, oidc_service
     from app.services.auth_service import read_state
+
+    if client_sso_service.is_client_state(state):  # a sign-in from the app, brokered by the hub
+        return _client_callback(request, db, state, code, error)
 
     def fail(msg: str) -> RedirectResponse:
         r = RedirectResponse(f"/login?sso_error={_q(msg)}", status_code=303)

@@ -55,9 +55,14 @@ def configured(cfg: ServerConfig | None) -> bool:
     return bool(cfg and cfg.oidc_enabled and cfg.oidc_issuer and cfg.oidc_client_id)
 
 
-def begin(cfg: ServerConfig, redirect_uri: str) -> Flow:
+def begin(cfg: ServerConfig, redirect_uri: str, state: str | None = None, nonce: str | None = None,
+          verifier: str | None = None) -> Flow:
+    """The provider's sign-in URL. ``state``/``nonce``/``verifier`` default to fresh random values
+    (the app's brokered login brings its own, stored with the login)."""
     meta = discovery(cfg.oidc_issuer)
-    state, nonce, verifier = secrets.token_urlsafe(24), secrets.token_urlsafe(24), secrets.token_urlsafe(48)
+    state = state or secrets.token_urlsafe(24)
+    nonce = nonce or secrets.token_urlsafe(24)
+    verifier = verifier or secrets.token_urlsafe(48)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
     params = httpx.QueryParams({
         "response_type": "code", "client_id": cfg.oidc_client_id, "redirect_uri": redirect_uri,

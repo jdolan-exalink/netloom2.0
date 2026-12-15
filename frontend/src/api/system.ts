@@ -17,6 +17,7 @@ export interface ServerConfig {
   api_https_port: number;
   api_http_enabled: boolean;
   mesh_enabled: boolean;
+  device_approval_required: boolean;
   vpn_domain: string | null;
 }
 
@@ -34,6 +35,7 @@ export interface ServerConfigUpdate {
   api_https_port?: number;
   api_http_enabled?: boolean;
   mesh_enabled?: boolean;
+  device_approval_required?: boolean;
   vpn_domain?: string | null;
 }
 
@@ -118,6 +120,20 @@ export interface ADConfigUpdate {
   ad_require_membership?: boolean;
 }
 
+export interface PostureSettings {
+  mode: "warn" | "enforce";
+  disk_encryption: boolean;
+  antivirus: boolean;
+  firewall: boolean;
+  /** Platform → minimum version ("10.0.19045"); a missing platform has no minimum. */
+  min_os: Record<string, string>;
+  counts: { ok: number; failing: number; unknown: number };
+  /** People's devices that would be in quarantine with "enforce" now. */
+  would_quarantine: number;
+}
+
+export type PostureUpdate = Partial<Pick<PostureSettings, "mode" | "disk_encryption" | "antivirus" | "firewall" | "min_os">>;
+
 export interface SsoSettings {
   oidc_enabled: boolean;
   oidc_issuer: string | null;
@@ -127,6 +143,8 @@ export interface SsoSettings {
   mfa_required: boolean;
   /** Read-only: what to register at the identity provider. */
   redirect_uri: string;
+  /** Unknown people of an organization's email domain become VPN users at their first SSO sign-in from the app. */
+  oidc_client_autoprovision: boolean;
 }
 
 /** Partial update. `oidc_client_secret`: omit to keep the saved one, "" to clear it. */
@@ -137,6 +155,7 @@ export interface SsoUpdate {
   oidc_client_secret?: string;
   oidc_button_label?: string | null;
   mfa_required?: boolean;
+  oidc_client_autoprovision?: boolean;
 }
 
 export interface ADGroupMapping {
@@ -224,6 +243,8 @@ export const systemApi = {
   updateADGroupMapping: (id: number, data: Partial<ADGroupMapping>) => 
     client.patch<ADGroupMapping>(`/system/ad/group-mappings/${id}`, data),
   deleteADGroupMapping: (id: number) => client.delete(`/system/ad/group-mappings/${id}`),
+  getPosture: () => client.get<PostureSettings>("/system/posture"),
+  updatePosture: (data: PostureUpdate) => client.put<PostureSettings>("/system/posture", data),
   getSso: () => client.get<SsoSettings>("/system/sso"),
   updateSso: (data: SsoUpdate) => client.put<SsoSettings>("/system/sso", data),
   testSso: () =>

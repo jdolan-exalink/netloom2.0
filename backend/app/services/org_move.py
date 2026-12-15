@@ -57,7 +57,9 @@ def check_peer(db: Session, peer: Peer, target_org_id: int) -> None:
                 f"«{peer.name}» está en la red VPN {overlay.name}, que la organización "
                 f"{_org_name(db, target_org_id)} no puede usar: pasalo a la red por defecto antes de moverlo"
             )
-    if db.query(Network.id).filter(Network.peer_id == peer.id).first() is not None or (
+    from sqlalchemy import or_
+    if db.query(Network.id).filter(or_(Network.peer_id == peer.id, Network.backup_peer_id == peer.id,
+                                       Network.failover_from_peer_id == peer.id)).first() is not None or (
         peer.peer_type == "branch_office" and json.loads(peer.remote_subnets or "[]")
     ):
         raise MoveConflict(

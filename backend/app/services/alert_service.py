@@ -50,6 +50,9 @@ class PeerState:
     applied_revision: int | None = None
     downloaded: bool = False  # the device fetched its config at least once
     revision_changed_at: datetime | None = None  # when its current revision was created
+    approval_pending: bool = False  # a new device or a new key waits for an admin
+    posture_alert: bool = False  # fails the device posture requirements (posture_service.alerting)
+    posture_quarantined: bool = False
 
 
 @dataclass
@@ -68,6 +71,7 @@ class SystemState:
     last_backup_at: datetime | None = None
     installed_at: datetime | None = None
     directory_sync_error: str | None = None  # last AD directory sync error, while the sync is on
+    failovers: list = field(default_factory=list)  # failover_service.Failover: networks on their backup site
     track_backups: bool = True  # False on PostgreSQL: backups are pg_dump, outside NetLoom's view
     # Automatic daily backups (None when disabled/unsupported): the newest attempt's error, and
     # seconds since the last success (or since the scheduler was enabled, if none yet).
@@ -83,6 +87,7 @@ class DesiredAlert:
     message: str
     subject: str | None = None
     subject_id: int | None = None
+    org_id: int | None = None  # None: the organization of the subject device (or Default)
 
 
 def _ago(delta: timedelta) -> str:
@@ -106,7 +111,27 @@ def evaluate(state: SystemState) -> list[DesiredAlert]:
             subject="Active Directory", message=f"La sincronización con el directorio falló: {state.directory_sync_error}",
         ))
 
+    for f in state.failovers:
+        out.append(DesiredAlert(
+            key=f"route_failover:{f.network_id}", kind="route_failover", severity="warning",
+            subject=f.network, subject_id=f.network_id, org_id=f.org_id,
+            message=f"La red «{f.network}» usa el sitio de respaldo «{f.active}» porque «{f.primary}» no tiene conexión",
+        ))
+
     for p in state.peers:
+        if p.approval_pending and p.peer_type != "server":  # disabled while it waits: check first
+            out.append(DesiredAlert(
+                key=f"device_pending:{p.id}", kind="device_pending", severity="warning",
+                subject=p.name, subject_id=p.id,
+                message=f"«{p.name}» espera aprobación",
+            ))
+        if p.posture_alert:
+            out.append(DesiredAlert(
+                key=f"device_posture:{p.id}", kind="device_posture", severity="warning",
+                subject=p.name, subject_id=p.id,
+                message=(f"«{p.name}» está en cuarentena: no cumple los requisitos de seguridad" if p.posture_quarantined
+                         else f"«{p.name}» no cumple los requisitos de seguridad"),
+            ))
         if not p.enabled or p.peer_type == "server":
             continue
         # Sites (branch offices) that were connected and stopped handshaking.
@@ -269,6 +294,8 @@ def collect_state(db: Session, now: datetime | None = None) -> SystemState:
         db.query(ConfigRevision.revision_number, func.max(ConfigRevision.created_at))
         .group_by(ConfigRevision.revision_number).all()
     )
+    from app.services import posture_service
+    cfg_now = db.query(ServerConfig).first()
     peers = []
     for p in db.query(Peer).filter(Peer.peer_type != "server").all():
         st = statuses.get(p.public_key)
@@ -281,6 +308,9 @@ def collect_state(db: Session, now: datetime | None = None) -> SystemState:
             config_revision=p.config_revision or 0, applied_revision=p.applied_config_revision,
             downloaded=p.last_config_downloaded_at is not None,
             revision_changed_at=revision_times.get(p.config_revision),
+            approval_pending=p.revoked_at is None and (p.approval_status == "pending" or bool(p.pending_public_key)),
+            posture_alert=p.revoked_at is None and posture_service.alerting(cfg_now, p),
+            posture_quarantined=posture_service.quarantined(cfg_now, p),
         ))
 
     data_dir = str(Path(settings.db_path).resolve().parent)
@@ -302,11 +332,12 @@ def collect_state(db: Session, now: datetime | None = None) -> SystemState:
         overlays_up[ov.interface_name] = watched_state(ov.interface_name, config_path(ov.interface_name))
         overlay_names[ov.interface_name] = ov.name
 
-    from app.services import directory_sync_service
+    from app.services import directory_sync_service, failover_service
     return SystemState(
         now=now,
         peers=peers,
         directory_sync_error=directory_sync_service.last_error(db),
+        failovers=failover_service.active(db),
         wg_up=wg_up,
         overlays_up=overlays_up,
         overlay_names=overlay_names,
@@ -370,7 +401,7 @@ def reconcile(db: Session, desired: list[DesiredAlert], now: datetime | None = N
                 existing.acknowledged_by = None
             continue
         alert = Alert(key=key, kind=d.kind, severity=d.severity, subject=d.subject, subject_id=d.subject_id,
-                      message=d.message, created_at=now, org_id=_org_of_subject(db, d.subject_id))
+                      message=d.message, created_at=now, org_id=d.org_id or _org_of_subject(db, d.subject_id))
         db.add(alert)
         opened.append(alert)
 

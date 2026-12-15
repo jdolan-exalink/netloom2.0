@@ -31,6 +31,7 @@ class ServerConfigResponse(BaseModel):
     api_https_port: int = 7772
     api_http_enabled: bool = False
     mesh_enabled: bool = False
+    device_approval_required: bool = False
     vpn_domain: str | None = None
 
     model_config = {"from_attributes": True}
@@ -58,6 +59,7 @@ class ServerConfigUpdate(BaseModel):
     api_https_port: int | None = None
     api_http_enabled: bool | None = None
     mesh_enabled: bool | None = None
+    device_approval_required: bool | None = None
     vpn_domain: str | None = None
 
     @field_validator("api_http_port", "api_https_port")

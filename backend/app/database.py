@@ -49,3 +49,7 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+# Session hooks that turn committed changes into real-time client events (WebSocket hints).
+import app.services.client_events  # noqa: E402,F401

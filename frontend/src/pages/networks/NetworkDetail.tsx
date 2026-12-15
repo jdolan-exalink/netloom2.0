@@ -75,8 +75,18 @@ export function NetworkDetail({ network, peers, tab, onTabChange, onAction, embe
     onSuccess: refresh,
   });
 
+  const toggleRemediation = useMutation({
+    mutationFn: (remediation: boolean) => networksApi.update(network.id, { remediation }),
+    onSuccess: refresh,
+  });
+
   const setGateway = useMutation({
     mutationFn: (peerId: number | null) => networksApi.update(network.id, { peer_id: peerId, gateway_ip: null }),
+    onSuccess: refresh,
+  });
+
+  const setBackup = useMutation({
+    mutationFn: (peerId: number | null) => networksApi.update(network.id, { backup_peer_id: peerId }),
     onSuccess: refresh,
   });
 
@@ -91,6 +101,11 @@ export function NetworkDetail({ network, peers, tab, onTabChange, onAction, embe
   });
 
   const gatewayPeers = peers.filter((p) => p.peer_type === "branch_office" || p.is_system);
+  // Route failover: while on the backup, peer_id is the backup and the primary is failover_from.
+  const primaryId = network.failover_from_peer_id ?? network.peer_id;
+  const primary = peers.find((p) => p.id === primaryId);
+  const backupCandidates = peers.filter((p) => p.peer_type === "branch_office" && p.id !== primaryId);
+  const nameOf = (id: number | null | undefined) => peers.find((p) => p.id === id)?.name ?? "?";
   const isLan = network.network_type === "lan";
 
   return (
@@ -129,6 +144,17 @@ export function NetworkDetail({ network, peers, tab, onTabChange, onAction, embe
       </div>
 
       {/* ── Tabs ─────────────────────────────────────────────────────────── */}
+      {network.failover_from_peer_id != null && (
+        <p role="status" className="rounded-m3-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-on-surface">
+          {t("sites.detail.onBackup", {
+            backup: nameOf(network.peer_id),
+            primary: nameOf(network.failover_from_peer_id),
+            time: network.failover_at ? new Date(network.failover_at + (network.failover_at.endsWith("Z") ? "" : "Z"))
+              .toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "?",
+          })}
+        </p>
+      )}
+
       <Tabs value={tab} onValueChange={(v) => onTabChange(v as NetworkDetailTab)}>
         <TabsList className="w-full justify-start">
           <TabsTrigger value="summary">{t("sites.detail.tabs.summary")}</TabsTrigger>
@@ -158,6 +184,20 @@ export function NetworkDetail({ network, peers, tab, onTabChange, onAction, embe
             </label>
           </Section>
 
+          <Section title={t("sites.detail.remediationTitle")} hint={t("sites.detail.remediationHint")}>
+            <label className="flex cursor-pointer items-center gap-3">
+              <Switch
+                checked={!!network.remediation}
+                disabled={toggleRemediation.isPending}
+                onCheckedChange={(v) => toggleRemediation.mutate(v)}
+                aria-label={t("sites.detail.remediationAria", { name: network.name })}
+              />
+              <span className="text-sm font-semibold text-on-surface">
+                {network.remediation ? t("sites.detail.remediationOn") : t("sites.detail.remediationOff")}
+              </span>
+            </label>
+          </Section>
+
           <Section title={t("sites.detail.routes")} hint={t("sites.detail.routesHint")}>
             <Link
               to="/routes"
@@ -176,7 +216,7 @@ export function NetworkDetail({ network, peers, tab, onTabChange, onAction, embe
             hint={t("sites.detail.gatewayDeviceHint")}
           >
             <Select
-              value={network.peer_id?.toString() ?? "__none__"}
+              value={primaryId?.toString() ?? "__none__"}
               onValueChange={(v) => setGateway.mutate(v === "__none__" ? null : parseInt(v))}
             >
               <SelectTrigger>
@@ -197,6 +237,24 @@ export function NetworkDetail({ network, peers, tab, onTabChange, onAction, embe
             </Select>
             {setGateway.isError && <p className="mt-2 text-xs text-danger">{t("sites.detail.gatewaySaveError")}</p>}
           </Section>
+
+          {primary?.peer_type === "branch_office" && (
+            <Section title={t("sites.detail.backupTitle")} hint={t("sites.detail.backupHint")}>
+              <select
+                aria-label={t("sites.detail.backupAria", { name: network.name })}
+                className="h-10 w-full rounded-m3-sm border border-outline-variant bg-surface px-3 text-sm text-on-surface"
+                value={network.backup_peer_id?.toString() ?? ""}
+                disabled={setBackup.isPending}
+                onChange={(e) => setBackup.mutate(e.target.value ? parseInt(e.target.value) : null)}
+              >
+                <option value="">{t("sites.detail.noBackup")}</option>
+                {backupCandidates.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+              {setBackup.isError && <p className="mt-2 text-xs text-danger">{t("sites.detail.backupSaveError")}</p>}
+            </Section>
+          )}
 
           <Section title={t("sites.detail.nextHopTitle")} hint={t("sites.detail.nextHopHint")}>
             <form

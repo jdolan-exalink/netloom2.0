@@ -1,0 +1,18 @@
+{
+  "title": "Alta por QR",
+  "intro": "Genera una clave de un solo uso que la app NetLoom del teléfono escanea para agregar este servidor sin tipear nada.",
+  "name": "Nombre (opcional)",
+  "defaultName": "Alta por QR",
+  "expiry": "Vence",
+  "singleUseHint": "La clave sirve una sola vez y vence sola. Si nadie la usa, revocala desde Servidor o equipo sin persona.",
+  "create": "Generar QR",
+  "qrAlt": "Código QR de alta en NetLoom",
+  "onceWarning": "Escanealo con la app NetLoom. Sirve una sola vez y vence el {{date}}. No se vuelve a mostrar.",
+  "server": "Servidor",
+  "network": "Red",
+  "defaultNetwork": "Red por defecto",
+  "fingerprint": "Huella SHA-256",
+  "linkLabel": "Enlace de alta",
+  "another": "Generar otro",
+  "done": "Listo"
+}

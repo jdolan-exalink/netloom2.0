@@ -47,5 +47,19 @@
     "deleteBody": "Devices will no longer resolve that name.",
     "deleteAction": "Delete"
   },
-  "intro": "Where each site's networks come in, where devices reach the internet, and which names the VPN resolves."
+  "intro": "Where each site's networks come in, where devices reach the internet, and which names the VPN resolves.",
+  "forwards": {
+    "title": "Per-domain forwarding",
+    "desc": "Split DNS: names in a domain (and its subdomains) are resolved by other DNS servers, the company's for example. Without groups it applies to the whole organization; if the servers do not answer, the name does not resolve (it never goes to the internet).",
+    "dnsOff": "Turn the internal DNS on: devices use the hub as DNS and forwarding applies there.",
+    "domain": "Domain to forward",
+    "servers": "DNS servers",
+    "who": "For",
+    "everyone": "Everyone",
+    "groups": "Only for these groups (none: everyone)",
+    "add": "Add forwarding",
+    "addError": "Could not add the forwarding",
+    "enabledAria": "Forwarding for {{domain}} on",
+    "delete": "Delete the forwarding for {{domain}}"
+  }
 }
