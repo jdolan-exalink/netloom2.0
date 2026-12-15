@@ -71,6 +71,21 @@ def forward_for(zone: Zone, name: str, src_ip: str) -> list[str] | None:
     return list(best.servers) if best else None
 
 
+def routes_for(db: Session, peer: Peer) -> list[dict]:
+    """The split DNS rules that apply to this device (its organization, enabled, and one of its
+    groups or no groups), for GET /api/v1/client/config."""
+    import json
+
+    from app.models.dns_forward import DnsForward
+    from app.services.membership import effective_groups
+
+    rules = db.query(DnsForward).filter(DnsForward.org_id == peer.org_id, DnsForward.enabled == True)  # noqa: E712
+    rules = rules.order_by(DnsForward.domain).all()
+    mine = effective_groups(db).get(peer.id, set()) if rules else set()
+    return [{"domain": r.domain, "servers": [s for s in r.servers.split(",") if s]} for r in rules
+            if not json.loads(r.group_ids or "[]") or mine & set(json.loads(r.group_ids))]
+
+
 def build_forwards(db: Session, org_id: int, overlay_id: int | None = None) -> tuple[Forward, ...]:
     """The organization's active rules, with the tunnel IPs of their groups' devices on this
     listener (wg0: overlay_id None; an extra overlay: its own devices)."""

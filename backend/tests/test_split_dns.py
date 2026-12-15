@@ -148,3 +148,31 @@ def test_a_rule_whose_servers_do_not_answer_is_servfail_not_the_internet():
         assert rcode(reply) == 2
     finally:
         s.close()
+
+
+# ── Task 3: /config ──────────────────────────────────────────────────────────
+
+def test_client_config_carries_the_rules_that_apply_to_the_device(client, db, monkeypatch):
+    from app.services import sync_service, wg_service
+    monkeypatch.setattr(wg_service, "apply_config", lambda *a, **k: None)
+    monkeypatch.setattr(wg_service, "get_peer_statuses", lambda *a, **k: {})
+    monkeypatch.setattr(sync_service, "apply_permission_changes", lambda *a, **k: None)
+    _cfg(db, dns_enabled=True)
+    ana = User(username="ana", password_hash=hash_password("secreta123"), must_change_password=False)
+    soporte, ventas = PeerGroup(name="Soporte"), PeerGroup(name="Ventas")
+    db.add_all([ana, soporte, ventas])
+    db.commit()
+    db.add(UserGroup(user_id=ana.id, group_id=soporte.id))
+    db.add_all([
+        DnsForward(domain="corp.local", servers="10.0.0.53", group_ids=f"[{soporte.id}]"),
+        DnsForward(domain="ventas.local", servers="10.0.0.54", group_ids=f"[{ventas.id}]"),
+        DnsForward(domain="todos.local", servers="10.0.0.55,10.0.0.56"),
+        DnsForward(domain="pausado.local", servers="10.0.0.57", enabled=False),
+    ])
+    db.commit()
+    s = client.post("/api/v1/client/login", json={"username": "ana", "password": "secreta123"}).json()
+    cfg = client.get("/api/v1/client/config", headers={"Authorization": f"Bearer {s['access_token']}"}).json()
+    assert cfg["dns_routes"] == [
+        {"domain": "corp.local", "servers": ["10.0.0.53"]},
+        {"domain": "todos.local", "servers": ["10.0.0.55", "10.0.0.56"]},
+    ]

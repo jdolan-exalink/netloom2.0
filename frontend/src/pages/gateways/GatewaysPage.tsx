@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { EmptyState, ErrorState, LoadingRows } from "@/components/ui/page-state";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+import { DnsForwards } from "./DnsForwards";
 
 function errorText(err: unknown): string {
   const d = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
@@ -292,6 +293,7 @@ function DnsCard() {
           onConfirm={() => remove.mutate(removing.id as number)}
         />
       )}
+      <DnsForwards dnsEnabled={!!s?.enabled} />
     </section>
   );
 }

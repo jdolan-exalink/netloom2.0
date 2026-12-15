@@ -61,6 +61,9 @@ class FullConfigResponse(BaseModel):
     interface: WireGuardInterfaceConfig
     peer: WireGuardPeerConfig
     metadata: dict = {}
+    # Split DNS: domains this device resolves with other servers ([{domain, servers}]). The hub's
+    # DNS already applies them; an app may also set them natively (NRPT, resolved).
+    dns_routes: list[dict] = []
 
 
 # ── Delta Sync ────────────────────────────────────────────────
