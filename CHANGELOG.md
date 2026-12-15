@@ -7,6 +7,13 @@ Newest first.
 
 ## Unreleased
 
+- **MDM/EDR integration**: a new posture requirement, "Managed device". A device passes if
+  Microsoft Intune, CrowdStrike Falcon or SentinelOne (synced every 15 minutes), or any tool
+  posting to the new webhook `POST /api/v1/device-compliance`, says it is compliant. Devices are
+  matched by the serial number and hostname that apps now send in their posture report. The
+  device detail shows each integration's verdict. See [docs/MDM-EDR.md](docs/MDM-EDR.md).
+  Migration `c0d1e2f3a4b5`.
+
 - Client heartbeats are audited only on changes (status other than connected, a newly applied revision, or the first report after 5 minutes of silence) instead of on every report (~8,600 rows per device a day).
 - `/api/v1/client/config` metadata also carries `vpn_domain` (same value as `dns_domain`).
 

@@ -40,6 +40,8 @@ class ServerConfig(Base):
     posture_antivirus: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
     posture_firewall: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
     posture_min_os: Mapped[str | None] = mapped_column(String, nullable=True)  # JSON {"windows": "10.0.19045"}
+    # At least one MDM/EDR integration says the device is compliant (docs/MDM-EDR.md).
+    posture_managed: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
     vpn_domain: Mapped[str | None] = mapped_column(String, nullable=True)
     # Internal DNS on the hub's tunnel address: <device>.<vpn_domain> plus dns_records; the rest is forwarded.
     dns_enabled: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")

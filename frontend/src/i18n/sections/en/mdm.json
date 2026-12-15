@@ -1,0 +1,57 @@
+{
+  "title": "MDM / EDR",
+  "desc": "With the «Managed device» requirement, a device passes if one of these tools has it as healthy. Devices are matched by serial number, else by name. Synced every 15 minutes.",
+  "providers": {
+    "intune": "Microsoft Intune",
+    "crowdstrike": "CrowdStrike Falcon",
+    "sentinelone": "SentinelOne",
+    "webhook": "Webhook (another tool)"
+  },
+  "devices_one": "{{count}} device",
+  "devices_other": "{{count}} devices",
+  "lastSync": "last synced {{when}}",
+  "never": "not synced yet",
+  "disabled": "paused",
+  "sync": "Sync now",
+  "syncAria": "Sync {{name}} now",
+  "rotate": "New token",
+  "rotateAria": "New token for {{name}}",
+  "enable": "Resume",
+  "disable": "Pause",
+  "delete": "Remove",
+  "deleteAria": "Remove {{name}}",
+  "deleteConfirm": "Remove {{name}}? Its devices stop counting as managed.",
+  "tokenOnce": "Copy the token now: it is not shown again.",
+  "pushHow": "The tool posts up to 1000 devices at a time with «Authorization: Bearer <token>» to",
+  "provider": "Type",
+  "name": "Name",
+  "fields": {
+    "tenant_id": "Tenant ID",
+    "client_id": "Client ID",
+    "base_url": "API URL"
+  },
+  "placeholders": {
+    "crowdstrike": "https://api.us-2.crowdstrike.com",
+    "sentinelone": "https://company.sentinelone.net"
+  },
+  "secret": {
+    "intune": "Client secret",
+    "crowdstrike": "Client secret",
+    "sentinelone": "API token"
+  },
+  "help": {
+    "intune": "Register an Entra ID app with the DeviceManagementManagedDevices.Read.All application permission. Compliant when Intune marks it «compliant».",
+    "crowdstrike": "API client with the «Hosts: Read» scope. Compliant when the sensor is present and the host is not contained.",
+    "sentinelone": "Token of a read-only service user. Compliant when the agent is active, clean and not network-isolated.",
+    "webhook": "For Jamf, Kandji, Wazuh or a script: NetLoom gives you a token and the tool posts its devices' state."
+  },
+  "add": "Add integration",
+  "addError": "Could not add it: check the values",
+  "device": {
+    "title": "MDM / EDR",
+    "compliant": "{{name}}: compliant",
+    "failing": "{{name}}: not compliant ({{detail}})",
+    "bySerial": "by serial number",
+    "byHostname": "by name"
+  }
+}

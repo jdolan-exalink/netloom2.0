@@ -282,7 +282,8 @@
     "wouldQuarantine_other": "{{count}} equipos quedarían en cuarentena con «Exigir».",
     "save": "Guardar requisitos",
     "saved": "Requisitos guardados",
-    "saveError": "No se pudieron guardar los requisitos"
+    "saveError": "No se pudieron guardar los requisitos",
+    "managed": "Equipo gestionado: algún MDM/EDR dice que cumple"
   },
   "scim": {
     "title": "Aprovisionamiento SCIM",

@@ -282,7 +282,8 @@
     "wouldQuarantine_other": "{{count}} devices would be quarantined with “Enforce”.",
     "save": "Save requirements",
     "saved": "Requirements saved",
-    "saveError": "Could not save the requirements"
+    "saveError": "Could not save the requirements",
+    "managed": "Managed device: an MDM/EDR says it is compliant"
   },
   "scim": {
     "title": "SCIM provisioning",

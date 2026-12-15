@@ -42,8 +42,10 @@ def _version_ok(have: tuple[int, ...], need: tuple[int, ...]) -> bool:
     return have + (0,) * (width - len(have)) >= need + (0,) * (width - len(need))
 
 
-def evaluate(cfg, report: dict | None, reported_at: datetime | None, now: datetime) -> tuple[str, list[dict]]:
-    """``(status, failures)`` for a report under the server's requirements."""
+def evaluate(cfg, report: dict | None, reported_at: datetime | None, now: datetime,
+             managed: list[dict] | None = None) -> tuple[str, list[dict]]:
+    """``(status, failures)`` for a report under the server's requirements. ``managed``: what the
+    MDM/EDR integrations say about the device (mdm_service.verdicts)."""
     if not report or reported_at is None or now - reported_at > STALE_AFTER:
         return UNKNOWN, []
     failures: list[dict] = []
@@ -79,7 +81,23 @@ def evaluate(cfg, report: dict | None, reported_at: datetime | None, now: dateti
         if value is not True:
             failures.append({"check": "firewall",
                              "message": "Firewall del sistema: sin dato" if _missing(value) else "El firewall del sistema está apagado"})
+    if getattr(cfg, "posture_managed", False):
+        failure = _managed_failure(report, managed or [])
+        if failure:
+            failures.append({"check": "managed", "message": failure})
     return (FAILING if failures else OK), failures
+
+
+def _managed_failure(report: dict, managed: list[dict]) -> str | None:
+    from app.services import mdm_service
+    if any(v.get("compliant") for v in managed):
+        return None
+    if managed:
+        v = managed[0]
+        return f"{v['integration']}: no cumple ({v.get('detail') or 'sin detalle'})"
+    if not mdm_service.has_identity(report):
+        return "Sin nombre ni número de serie para buscarlo en el MDM/EDR"
+    return "No figura en ningún MDM/EDR"
 
 
 def applies(peer) -> bool:
@@ -128,7 +146,12 @@ def refresh(db, peers=None, now: datetime | None = None, apply: bool = True) -> 
     for peer in peers:
         if peer.peer_type != "roadwarrior":
             continue
-        status, failures = evaluate(cfg, _report(peer), _reported_at(peer), now)
+        report = _report(peer)
+        managed = None
+        if getattr(cfg, "posture_managed", False):
+            from app.services import mdm_service
+            managed = mdm_service.verdicts(db, report, now)
+        status, failures = evaluate(cfg, report, _reported_at(peer), now, managed=managed)
         encoded = json.dumps(failures, ensure_ascii=False) if failures else None
         if peer.posture_status == status and peer.posture_failures == encoded:
             continue

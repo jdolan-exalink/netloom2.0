@@ -450,6 +450,23 @@ function PostureBox({ peer }: { peer: Peer }) {
           {failures.map((f) => <li key={f.check}>{f.message}</li>)}
         </ul>
       )}
+      {(peer.posture_mdm ?? []).length > 0 && (
+        <div>
+          <p className="text-xs font-semibold text-on-surface-variant">{t("mdm.device.title")}</p>
+          <ul className="text-sm text-on-surface">
+            {(peer.posture_mdm ?? []).map((v) => (
+              <li key={v.integration}>
+                {v.compliant
+                  ? t("mdm.device.compliant", { name: v.integration })
+                  : t("mdm.device.failing", { name: v.integration, detail: v.detail ?? "—" })}
+                <span className="text-xs text-on-surface-variant">
+                  {" · "}{t(v.matched_by === "serial" ? "mdm.device.bySerial" : "mdm.device.byHostname")}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-on-surface">
         <Switch
           checked={!!peer.posture_exempt}

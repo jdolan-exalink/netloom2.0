@@ -23,6 +23,8 @@ from app.routers.gateways import router as gateways_router
 from app.routers.api_tokens import router as api_tokens_router
 from app.routers.sso import router as sso_router
 from app.routers.posture import router as posture_router
+from app.routers.device_integrations import push_router as device_compliance_router
+from app.routers.device_integrations import router as device_integrations_router
 from app.routers import audit, auth, connection_logs, flow_logs, dashboard, groups, networks, onboarding, peers, policies, speedtest, system, users, version
 from app.routers.devices import router as devices_router
 from app.routers.client import router as client_router
@@ -84,6 +86,11 @@ async def watch_alerts():
         from app.services import posture_service
 
         with SessionLocal() as db:
+            try:
+                from app.services import mdm_service
+                mdm_service.run_if_due(db)  # MDM/EDR snapshots before posture looks (docs/MDM-EDR.md)
+            except Exception:
+                logging.getLogger(__name__).exception("MDM/EDR sync failed")
             try:
                 posture_service.sweep(db)  # stale reports become "unknown" before alerts look
             except Exception:
@@ -258,6 +265,8 @@ app.include_router(metrics_router)
 app.include_router(api_tokens_router)
 app.include_router(sso_router)
 app.include_router(posture_router)
+app.include_router(device_integrations_router)
+app.include_router(device_compliance_router)
 app.include_router(organizations_router)
 
 # Serve built React SPA (production)
