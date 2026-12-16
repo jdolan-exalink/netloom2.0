@@ -22,6 +22,16 @@ alta, rotación de claves, STUN y relay TCP del lado del cliente, y redes extra.
 
 ## Próximo: NetLoom 3
 
+Propuesta de paridad con NetBird / Netmaker: [diseño](superpowers/specs/2026-12-15-maqueta-paridad-netbird-design.md)
+y [maqueta navegable](https://claude.ai/artifact/MbrvN4YUsXjdAnBVyaSuCd) (privada). Va en tres fases:
+
+- **Fase 1 · pantallas (hecha, sin publicar)**: navegación por tareas; páginas propias de claves
+  de alta, postura, DNS e integraciones; el alta espera en vivo a que el equipo se conecte.
+- **Fase 2 · backend y pantallas**: postura por regla, vencimiento de sesión, invitaciones por
+  email, métricas por equipo, envío de eventos a un SIEM, postura por ubicación/proceso/red,
+  destinos por dominio.
+- **Fase 3 · producto**: lo de abajo.
+
 - **Cliente Android**.
 - **Mesh completo en los clientes**: STUN y relay TCP 7773 en las apps, no solo en el agente Linux.
 - **SSO en las apps**: el servidor ya lo ofrece (sin publicar); falta el botón en las apps.
