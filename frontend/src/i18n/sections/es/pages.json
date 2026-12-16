@@ -1,0 +1,10 @@
+{
+  "posture": {
+    "title": "Postura",
+    "intro": "Lo que tiene que cumplir cada equipo de una persona para entrar a la VPN, y qué pasa si no cumple. Las integraciones MDM/EDR están en Gestión → Integraciones."
+  },
+  "dns": {
+    "title": "DNS",
+    "intro": "Los nombres que resuelve la VPN (<equipo>.<dominio>) y qué dominios se reenvían a otros servidores DNS."
+  }
+}

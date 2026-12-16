@@ -3,6 +3,8 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactElement } from "react";
+import { DnsPage } from "@/pages/dns/DnsPage";
 import { GatewaysPage } from "./GatewaysPage";
 
 const api = vi.hoisted(() => ({
@@ -25,12 +27,12 @@ const GW = {
   ],
 };
 
-function renderPage() {
+function renderPage(page: ReactElement = <GatewaysPage />) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter>
-        <GatewaysPage />
+        {page}
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -72,9 +74,16 @@ describe("Gateways and DNS", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("deposito está sin conexión");
   });
 
+  it("sends DNS to its own page", async () => {
+    renderPage();
+    await screen.findByRole("region", { name: /Sitios que publican redes/ });
+    expect(screen.queryByRole("heading", { name: "DNS interno" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Ir a DNS" })).toHaveAttribute("href", "/dns");
+  });
+
   it("only custom names can be deleted, after confirming", async () => {
     api.deleteRecord.mockResolvedValue({});
-    renderPage();
+    renderPage(<DnsPage />);
     await screen.findByText("nas.netloom");
     expect(screen.queryByRole("button", { name: "Eliminar hub.netloom" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Eliminar nas.netloom" }));
@@ -86,7 +95,8 @@ describe("Gateways and DNS", () => {
   it("adds a name and saves the domain", async () => {
     api.addRecord.mockResolvedValue({ data: {} });
     api.updateDns.mockResolvedValue({ data: { enabled: true, domain: "corp", upstream: "1.1.1.1", hub_ip: "100.169.0.1" } });
-    renderPage();
+    renderPage(<DnsPage />);
+    expect(screen.getByRole("heading", { level: 1, name: "DNS" })).toBeInTheDocument();
     await userEvent.type(await screen.findByRole("textbox", { name: /Nombre nuevo/ }), "impresora");
     await userEvent.type(screen.getByPlaceholderText("10.0.0.5"), "10.0.0.9");
     await userEvent.click(screen.getByRole("button", { name: "Agregar" }));

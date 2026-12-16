@@ -1,0 +1,27 @@
+{
+  "title": "Claves de alta",
+  "intro": "Para unir equipos sin persona: servidores, routers y kioscos. Cada clave pone a sus equipos en grupos y en una red VPN.",
+  "new": "Nueva clave",
+  "never": "Nunca",
+  "defaultNetwork": "Red principal",
+  "columns": {
+    "name": "Nombre",
+    "key": "Clave",
+    "uses": "Usos",
+    "groups": "Grupos",
+    "network": "Red VPN",
+    "expires": "Vence",
+    "status": "Estado",
+    "actions": "Acciones"
+  },
+  "join": {
+    "waiting": "Esperando que el equipo se conecte…",
+    "waitingHint": "Se actualiza sola cuando un equipo usa la clave. No hace falta recargar.",
+    "joined": "{{name}} se conectó",
+    "pending": "{{name}} se unió y espera aprobación",
+    "timeout": "Ningún equipo usó la clave todavía.",
+    "keepWaiting": "Seguir esperando",
+    "viewDevice": "Ver el equipo",
+    "review": "Revisar y aprobar"
+  }
+}

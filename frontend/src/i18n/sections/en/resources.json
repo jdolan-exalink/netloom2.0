@@ -1,6 +1,6 @@
 {
   "title": "Resources",
-  "intro": "Group destinations to use them in Firewall rules. Each destination can be a full IP or subnet, or an IP limited to a TCP/UDP port or range. Example: “Servers” with db=192.168.70.4 and ts=192.168.70.5:5432. Then use the resource as the destination of a group → resource rule.",
+  "intro": "Group destinations to use them in access rules. Each destination can be a full IP or subnet, or an IP limited to a TCP/UDP port or range. Example: “Servers” with db=192.168.70.4 and ts=192.168.70.5:5432. Then use the resource as the destination of a group → resource rule.",
   "new": "New resource",
   "count_one": "{{count}} resource defined",
   "count_other": "{{count}} resources defined",

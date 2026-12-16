@@ -16,6 +16,10 @@ import { RoutesPage } from "@/pages/RoutesPage";
 import { SyncPage } from "@/pages/sync/SyncPage";
 import { NetworksPage } from "@/pages/networks/NetworksPage";
 import { GatewaysPage } from "@/pages/gateways/GatewaysPage";
+import { EnrollmentKeysPage } from "@/pages/enrollment/EnrollmentKeysPage";
+import { DnsPage } from "@/pages/dns/DnsPage";
+import { PosturePage } from "@/pages/posture/PosturePage";
+import { IntegrationsPage } from "@/pages/integrations/IntegrationsPage";
 import { OverlaysPage } from "@/pages/overlays/OverlaysPage";
 import { UsersPage } from "@/pages/users/UsersPage";
 import { GroupsPage } from "@/pages/groups/GroupsPage";
@@ -93,8 +97,10 @@ export default function App() {
               <Route path="/" element={<MapPage />} />
               <Route path="/peers" element={<DevicesPage />} />
               <Route path="/peers/:id" element={<DevicesPage />} />
+              <Route path="/enrollment-keys" element={<EnrollmentKeysPage />} />
               <Route path="/networks" element={<NetworksPage />} />
               <Route path="/gateways" element={<GatewaysPage />} />
+              <Route path="/dns" element={<DnsPage />} />
               <Route path="/overlays" element={<OverlaysPage />} />
               <Route path="/routes" element={<RoutesPage />} />
               <Route path="/sync" element={<SyncPage />} />
@@ -103,6 +109,7 @@ export default function App() {
               <Route path="/groups" element={<GroupsPage />} />
               <Route path="/access" element={<AccessPage />} />
               <Route path="/policies" element={<PoliciesPage />} />
+              <Route path="/posture" element={<RequireSystem><PosturePage /></RequireSystem>} />
               <Route path="/system" element={<RequireSystem><StatusPage /></RequireSystem>} />
               <Route path="/system/server" element={<RequireSystem><ServerPage /></RequireSystem>} />
               <Route path="/system/backup" element={<RequireSystem><BackupPage /></RequireSystem>} />
@@ -112,6 +119,7 @@ export default function App() {
               <Route path="/system/organizations" element={<RequireSystem superadmin><OrganizationsPage /></RequireSystem>} />
               <Route path="/system/tokens" element={<TokensPage />} />
               <Route path="/logs" element={<LogsPage />} />
+              <Route path="/integrations" element={<RequireSystem><IntegrationsPage /></RequireSystem>} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

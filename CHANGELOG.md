@@ -7,6 +7,19 @@ Newest first.
 
 ## Unreleased
 
+- **Dashboard navigation by task (NetLoom 3, phase 1).** The rail is now Map, Devices, Access,
+  Networks, Manage and Settings (6 entries instead of 7):
+  - **Devices → Enrollment keys**: a page of its own with uses, groups, VPN network, expiry and
+    state of every key (the list used to live only inside the "Add device" dialog).
+  - **Adding a device waits for it**: after a key is created, the panel checks every 3 s until a
+    device uses it and shows its name, IP and a link (or that it waits for approval). It stops
+    when closed and after 15 minutes.
+  - **Access → Posture** (moved from Settings → Server) and **Networks → DNS** (moved from
+    Gateways). The old pages link to the new place.
+  - **Manage → Integrations**: SSO, SCIM, Active Directory, MDM/EDR, API and netloomctl,
+    Terraform and Prometheus in one place, each with its state and a link to where it is set up.
+  No backend changes.
+
 - **Terraform provider** (`terraform/`): networks, groups, group → network access, firewall
   policies, people in groups and enrollment keys as code, with import and data sources to look
   up networks, groups and people by name. It authenticates with an API token. Acceptance tests

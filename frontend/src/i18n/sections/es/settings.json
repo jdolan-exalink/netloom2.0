@@ -283,7 +283,9 @@
     "save": "Guardar requisitos",
     "saved": "Requisitos guardados",
     "saveError": "No se pudieron guardar los requisitos",
-    "managed": "Equipo gestionado: algún MDM/EDR dice que cumple"
+    "managed": "Equipo gestionado: algún MDM/EDR dice que cumple",
+    "moved": "Los requisitos de seguridad de los equipos ahora están en Acceso → Postura.",
+    "movedLink": "Ir a Postura"
   },
   "scim": {
     "title": "Aprovisionamiento SCIM",

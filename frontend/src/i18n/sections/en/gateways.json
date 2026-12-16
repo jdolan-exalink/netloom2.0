@@ -1,5 +1,5 @@
 {
-  "title": "Gateways and DNS",
+  "title": "Sites and internet exit",
   "online": "Online",
   "offline": "Offline",
   "sites": {
@@ -47,7 +47,7 @@
     "deleteBody": "Devices will no longer resolve that name.",
     "deleteAction": "Delete"
   },
-  "intro": "Where each site's networks come in, where devices reach the internet, and which names the VPN resolves.",
+  "intro": "Where each site's networks come in, and where devices reach the internet.",
   "forwards": {
     "title": "Per-domain forwarding",
     "desc": "Split DNS: names in a domain (and its subdomains) are resolved by other DNS servers, the company's for example. Without groups it applies to the whole organization; if the servers do not answer, the name does not resolve (it never goes to the internet).",
@@ -61,5 +61,7 @@
     "addError": "Could not add the forwarding",
     "enabledAria": "Forwarding for {{domain}} on",
     "delete": "Delete the forwarding for {{domain}}"
-  }
+  },
+  "dnsMoved": "Internal DNS and per-domain forwarding now have their own page.",
+  "dnsMovedLink": "Go to DNS"
 }

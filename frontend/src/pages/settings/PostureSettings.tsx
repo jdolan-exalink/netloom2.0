@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import { ShieldAlert } from "lucide-react";
 import { systemApi, type PostureSettings as Settings, type PostureUpdate } from "@/api/system";
 import { Input } from "@/components/ui/input";
-import { DeviceIntegrations } from "./DeviceIntegrations";
 
 const PLATFORMS: { key: string; label: string }[] = [
   { key: "windows", label: "Windows" },
@@ -14,7 +13,7 @@ const PLATFORMS: { key: string; label: string }[] = [
   { key: "ios", label: "iOS" },
 ];
 
-/** Settings → Server → Device security: requirements for people's devices and what failing means. */
+/** Acceso → Postura: requirements for people's devices and what failing means. */
 export function PostureSettings() {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -121,7 +120,6 @@ export function PostureSettings() {
         {save.isError && <span role="alert" className="text-sm text-danger">{t("settings.posture.saveError")}</span>}
       </div>
 
-      <DeviceIntegrations />
     </section>
   );
 }

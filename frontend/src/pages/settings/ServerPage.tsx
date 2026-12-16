@@ -2,13 +2,13 @@ import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 import { systemApi, type ServerConfigUpdate } from "@/api/system";
 import { ThemePicker } from "@/components/ui/theme-picker";
 import { LegacyHttpSwitch } from "@/pages/settings/LegacyHttpSwitch";
 import { MeshSwitch } from "@/pages/settings/MeshSwitch";
 import { FlowLogsSettings } from "@/pages/settings/FlowLogsSettings";
 import { ApprovalSwitch } from "@/pages/settings/ApprovalSwitch";
-import { PostureSettings } from "@/pages/settings/PostureSettings";
 import { Input } from "@/components/ui/input";
 import { KeyRound, SlidersHorizontal } from "lucide-react";
 import { CopyButton, ConfirmDialog } from "./shared";
@@ -293,8 +293,11 @@ export function ServerPage() {
         <section className="bg-surface-1 rounded-xl p-8 border border-outline-variant/10">
           <FlowLogsSettings />
         </section>
-        {/* Device posture: requirements for people's devices (own endpoint, saved apart) */}
-        <PostureSettings />
+        {/* Device posture moved to Acceso → Postura */}
+        <p className="rounded-xl border border-outline-variant px-4 py-3 text-sm text-on-surface-variant">
+          {t("settings.posture.moved")}{" "}
+          <Link to="/posture" className="font-semibold text-primary underline-offset-2 hover:underline">{t("settings.posture.movedLink")}</Link>
+        </p>
       </div>
 
       <ConfirmDialog

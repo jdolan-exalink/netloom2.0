@@ -70,7 +70,8 @@ describe("Ctrl K palette", () => {
   it("lists pages when empty and says when nothing matches", async () => {
     renderPalette();
     await userEvent.keyboard("{Control>}k{/Control}");
-    expect(await screen.findByRole("option", { name: /Equipos/ })).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: /^Equipos/ })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /^Claves de alta/ })).toBeInTheDocument();
     await userEvent.type(screen.getByRole("combobox"), "zzzz");
     expect(screen.getByText("Nada coincide.")).toBeInTheDocument();
   });

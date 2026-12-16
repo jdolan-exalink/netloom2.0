@@ -10,7 +10,8 @@ export function BottomNav({ active, access = FULL_ACCESS }: { active: NavSection
     <nav
       aria-label={t("nav.label")}
       data-shell-region="bottom-nav"
-      className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-7 border-t border-outline-variant bg-surface pb-[env(safe-area-inset-bottom)]"
+      style={{ gridTemplateColumns: `repeat(${sections.length}, minmax(0, 1fr))` }}
+      className="fixed inset-x-0 bottom-0 z-40 grid border-t border-outline-variant bg-surface pb-[env(safe-area-inset-bottom)]"
     >
       {sections.map((s) => {
         const current = s.id === active.id;

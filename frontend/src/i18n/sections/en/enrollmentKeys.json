@@ -1,0 +1,27 @@
+{
+  "title": "Enrollment keys",
+  "intro": "To join machines without a person: servers, routers and kiosks. Each key puts its machines in groups and in a VPN network.",
+  "new": "New key",
+  "never": "Never",
+  "defaultNetwork": "Main network",
+  "columns": {
+    "name": "Name",
+    "key": "Key",
+    "uses": "Uses",
+    "groups": "Groups",
+    "network": "VPN network",
+    "expires": "Expires",
+    "status": "Status",
+    "actions": "Actions"
+  },
+  "join": {
+    "waiting": "Waiting for the device to connect…",
+    "waitingHint": "Updates by itself when a device uses the key. No need to reload.",
+    "joined": "{{name}} connected",
+    "pending": "{{name}} joined and is waiting for approval",
+    "timeout": "No device has used the key yet.",
+    "keepWaiting": "Keep waiting",
+    "viewDevice": "View the device",
+    "review": "Review and approve"
+  }
+}
