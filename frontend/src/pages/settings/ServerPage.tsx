@@ -9,6 +9,7 @@ import { LegacyHttpSwitch } from "@/pages/settings/LegacyHttpSwitch";
 import { MeshSwitch } from "@/pages/settings/MeshSwitch";
 import { FlowLogsSettings } from "@/pages/settings/FlowLogsSettings";
 import { ApprovalSwitch } from "@/pages/settings/ApprovalSwitch";
+import { SmtpSettings } from "@/pages/settings/SmtpSettings";
 import { Input } from "@/components/ui/input";
 import { KeyRound, SlidersHorizontal } from "lucide-react";
 import { CopyButton, ConfirmDialog } from "./shared";
@@ -292,6 +293,10 @@ export function ServerPage() {
         {/* Flow logs: separate save, they are not part of the WireGuard config */}
         <section className="bg-surface-1 rounded-xl p-8 border border-outline-variant/10">
           <FlowLogsSettings />
+        </section>
+        {/* Outgoing email (invitations): separate save, optional */}
+        <section className="bg-surface-1 rounded-xl p-8 border border-outline-variant/10">
+          <SmtpSettings />
         </section>
         {/* Device posture moved to Acceso → Postura */}
         <p className="rounded-xl border border-outline-variant px-4 py-3 text-sm text-on-surface-variant">

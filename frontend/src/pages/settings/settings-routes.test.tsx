@@ -45,6 +45,13 @@ vi.mock("@/api/system", () => ({ systemApi }));
 vi.mock("@/api/tokens", async (orig) => ({ ...(await orig<typeof import("@/api/tokens")>()), tokensApi }));
 vi.mock("@/api/networks", () => ({ groupsApi }));
 vi.mock("@/api/speedtest", () => ({ speedTestApi }));
+vi.mock("@/api/smtp", () => ({
+  smtpApi: {
+    get: vi.fn().mockResolvedValue({ data: { host: null, port: 587, tls: "starttls", username: null, has_password: false, from_address: null, configured: false } }),
+    update: vi.fn(),
+    test: vi.fn(),
+  },
+}));
 vi.mock("@/api/alerts", async (orig) => ({
   ...(await orig<typeof import("@/api/alerts")>()),
   alertsApi: { list: vi.fn().mockResolvedValue({ data: [] }), ack: vi.fn(), checklist: vi.fn() },

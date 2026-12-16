@@ -1,0 +1,27 @@
+{
+  "title": "Email (SMTP)",
+  "desc": "Optional. With an SMTP server, invitations go out by email; without one, the dashboard shows the link to copy.",
+  "host": "Server",
+  "port": "Port",
+  "tls": "Security",
+  "tlsModes": {
+    "starttls": "STARTTLS (587)",
+    "tls": "Implicit TLS (465)",
+    "none": "None (internal network only)"
+  },
+  "username": "Username (optional)",
+  "password": "Password",
+  "passwordSaved": "A password is saved: leave the field empty to keep it.",
+  "passwordClear": "Clear the saved password",
+  "from": "From",
+  "fromHint": "For example: NetLoom <vpn@company.com>",
+  "save": "Save",
+  "saved": "Saved",
+  "saveError": "Could not save: {{message}}",
+  "testTo": "Send a test to",
+  "test": "Send test email",
+  "testOk": "Test email sent.",
+  "testError": "It did not go out: {{message}}",
+  "configured": "Configured: invitations go out by email.",
+  "notConfigured": "Not configured: invitations are shared by copying the link."
+}

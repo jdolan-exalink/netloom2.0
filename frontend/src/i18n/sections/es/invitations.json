@@ -1,0 +1,111 @@
+{
+  "invite": "Invitar por email",
+  "roles": {
+    "admin": "Administrador",
+    "operator": "Operador",
+    "viewer": "Solo lectura",
+    "user": "Usuario de VPN"
+  },
+  "roleHints": {
+    "admin": "Entra al panel y cambia todo.",
+    "operator": "Entra al panel y gestiona equipos.",
+    "viewer": "Entra al panel y solo mira.",
+    "user": "Solo se conecta a la VPN desde la app."
+  },
+  "status": {
+    "pending": "Pendiente",
+    "accepted": "Aceptada",
+    "expired": "Vencida",
+    "revoked": "Revocada"
+  },
+  "dialog": {
+    "title": "Invitar por email",
+    "description": "La persona recibe un enlace para elegir su contraseña o entrar con SSO. Queda con el rol y los grupos que elijas, además del grupo All.",
+    "email": "Email",
+    "role": "Rol",
+    "groups": "Grupos",
+    "noGroups": "No hay grupos creados todavía.",
+    "expires": "Vence en (días)",
+    "expiresHint": "Entre 1 y 30 días.",
+    "language": "Idioma del email",
+    "languages": {
+      "es": "Español",
+      "en": "Inglés"
+    },
+    "submit": "Invitar",
+    "error": "No se pudo crear la invitación"
+  },
+  "issued": {
+    "title": "Invitación lista",
+    "sent": "Mandamos el email a {{email}}.",
+    "failed": "La invitación quedó creada, pero el email no salió: {{error}}",
+    "notConfigured": "El envío de emails no está configurado: copiá el enlace y mandáselo a {{email}}.",
+    "link": "Enlace de la invitación",
+    "copy": "Copiar enlace",
+    "copied": "Copiado",
+    "once": "Este enlace se muestra solo ahora. Si lo perdés, reenviá la invitación.",
+    "close": "Listo"
+  },
+  "section": {
+    "title": "Invitaciones",
+    "subtitle": "Las pendientes se pueden reenviar (enlace nuevo) o revocar.",
+    "empty": "Todavía no invitaste a nadie.",
+    "email": "Email",
+    "role": "Rol",
+    "state": "Estado",
+    "expires": "Vence",
+    "invitedBy": "Invitó",
+    "actions": "Acciones",
+    "resend": "Reenviar",
+    "revoke": "Revocar",
+    "acceptedAs": "como {{username}}",
+    "emailFailed": "El email no salió: {{error}}",
+    "showAll": "Ver también aceptadas, vencidas y revocadas",
+    "showPending": "Ver solo pendientes",
+    "noPending": "No hay invitaciones pendientes."
+  },
+  "revoke": {
+    "title": "Revocar la invitación de {{email}}",
+    "body": "El enlace deja de funcionar enseguida. Podés volver a invitar a esa persona cuando quieras.",
+    "confirm": "Revocar"
+  },
+  "errors": {
+    "resend": "No se pudo reenviar la invitación",
+    "revoke": "No se pudo revocar la invitación"
+  },
+  "accept": {
+    "title": "Te invitaron a {{org}}",
+    "subtitle": "Vas a entrar como {{role}} con {{email}}.",
+    "expires": "El enlace vence el {{date}}.",
+    "sso": "Entrar con {{label}}",
+    "or": "o elegí una contraseña",
+    "username": "Usuario",
+    "usernameHint": "Con este usuario vas a iniciar sesión.",
+    "password": "Contraseña",
+    "passwordConfirm": "Repetí la contraseña",
+    "submit": "Crear mi cuenta",
+    "loading": "Cargando la invitación…",
+    "deadTitle": "Esta invitación ya no sirve",
+    "deadHelp": "Pedile a quien te invitó que te mande una nueva.",
+    "doneTitle": "Listo, tu cuenta está creada",
+    "doneVpn": "Instalá la app NetLoom en tu equipo e iniciá sesión con el usuario {{username}} y la contraseña que elegiste.",
+    "doneVpnSso": "Instalá la app NetLoom en tu equipo e iniciá sesión con la cuenta de tu empresa (SSO).",
+    "toLogin": "Ir al inicio de sesión",
+    "errors": {
+      "invitation_not_found": "El enlace no es válido. Revisá que esté completo.",
+      "invitation_expired": "La invitación venció.",
+      "invitation_revoked": "La invitación fue revocada.",
+      "invitation_accepted": "La invitación ya fue usada. Si sos vos, iniciá sesión.",
+      "email_taken": "Ya hay una cuenta con este email. Iniciá sesión con ella.",
+      "username_taken": "Ese usuario ya existe: elegí otro.",
+      "password_mismatch": "Las contraseñas no coinciden.",
+      "sso_email_mismatch": "La cuenta con la que entraste no tiene el email invitado. Entrá con esa cuenta o elegí una contraseña.",
+      "sso_identity_linked": "Esa cuenta de SSO ya está vinculada a otra persona de NetLoom.",
+      "generic": "No se pudo completar: {{message}}",
+      "min3": "Mínimo 3 caracteres",
+      "min8": "Mínimo 8 caracteres",
+      "usernameChars": "Solo letras, números, guion y guion bajo",
+      "tooMany": "Demasiados intentos. Probá de nuevo en 10 minutos."
+    }
+  }
+}

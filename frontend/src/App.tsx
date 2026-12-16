@@ -8,6 +8,7 @@ import { LoginForm } from "@/components/auth/LoginForm";
 import { ChangePasswordForm } from "@/components/auth/ChangePasswordForm";
 import { OnboardingWizard } from "@/components/auth/OnboardingWizard";
 import { MfaSetupScreen } from "@/components/auth/MfaSetupScreen";
+import { InviteDonePage, InvitePage } from "@/pages/invite/InvitePage";
 import { IpGroupsPage } from "@/pages/IpGroupsPage";
 import { MapPage } from "@/pages/map/MapPage";
 import { AccessPage } from "@/pages/access/AccessPage";
@@ -87,6 +88,9 @@ export default function App() {
             <Route path="/change-password" element={<ChangePasswordForm />} />
             <Route path="/onboarding" element={<OnboardingWizard />} />
             <Route path="/mfa-setup" element={<MfaSetupScreen />} />
+            {/* Public: accepting an email invitation (docs/INVITACIONES.md). */}
+            <Route path="/invite/done" element={<InviteDonePage />} />
+            <Route path="/invite/:token" element={<InvitePage />} />
             <Route
               element={
                 <RequireAuth>
