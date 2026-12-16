@@ -29,7 +29,7 @@ class IpGroup(Base):
     )
     domains: Mapped[list["IpGroupDomain"]] = relationship(
         "IpGroupDomain", back_populates="ip_group", cascade="all, delete-orphan",
-        order_by="IpGroupDomain.name", passive_deletes=True,
+        order_by="IpGroupDomain.name",
     )
     dest_policies: Mapped[list["Policy"]] = relationship(
         "Policy", back_populates="dest_ip_group", cascade="all, delete-orphan",
