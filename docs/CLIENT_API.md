@@ -523,6 +523,8 @@ Send `posture` in every `POST /status` (heartbeat). Each value may be missing or
 | `antivirus_enabled`, `antivirus_up_to_date` | Windows Security Center (`root/SecurityCenter2`, `AntiVirusProduct`); `null` where the platform has none to ask |
 | `firewall_enabled` | Windows Firewall profile in use, macOS application firewall, an active nftables/ufw ruleset on Linux |
 | `hostname`, `serial_number` | The computer's name and the firmware serial (Windows `Win32_BIOS.SerialNumber`, macOS `IOPlatformSerialNumber`, Linux `/sys/class/dmi/id/product_serial`). Used to find the device in the [MDM/EDR integrations](MDM-EDR.md); at most 255 and 128 characters |
+| `local_networks` | The device's local networks as CIDR (`["192.168.1.0/24", "fd00::/64"]`, at most 32): the address and prefix of each active interface except the tunnel and loopback. `"192.168.1.23/24"` is kept as `192.168.1.0/24`; invalid entries are dropped. Missing: unknown (network-range checks on local networks fail) |
+| `processes` | `{"<name or path>": true}` (or `false`), at most 64: whether each process `GET /config` lists in `posture.processes` is running. Report exactly those strings, nothing else. Missing: unknown |
 
 A report older than 24 hours counts as unknown. The report is the device's own word: it guards
 against carelessness, not against a modified client.
@@ -531,10 +533,13 @@ against carelessness, not against a modified client.
 
 ```json
 "posture": {"status": "failing", "quarantined": true,
-            "failures": [{"check": "disk_encrypted", "message": "El disco no está cifrado"}]}
+            "failures": [{"check": "disk_encrypted", "message": "El disco no está cifrado"}],
+            "processes": ["C:\\Program Files\\EDR\\agent.exe"]}
 ```
 
-`status`: `ok`, `failing`, `unknown` or `null` (never evaluated). In quarantine `allowed_ips`
+`status`: `ok`, `failing`, `unknown` or `null` (never evaluated). `processes`: what the app must
+report in the heartbeat's `posture.processes` (empty: nothing to look for; older servers do not
+send it). In quarantine `allowed_ips`
 holds only the remediation networks, the device's DNS servers and the VPN subnet, never
 `0.0.0.0/0`, so the device keeps its own internet and name resolution to fix itself. Entering or
 leaving quarantine always gives the device a new configuration revision; other changes (a new
@@ -557,6 +562,58 @@ The same report is used: a report older than 24 hours or never sent fails every 
 servers and exempt devices are not evaluated. Per-rule checks apply whatever the global mode is
 (warn or enforce). The result of each check is shown in the device's detail
 (`posture_checks: [{id, name, status, failures}]`); `GET /config` does not carry it yet.
+
+#### Location, network range and running process
+
+A posture check can also ask for (none of them exist in the global requirements):
+
+- **Location**: allow only, or block, a list of countries (ISO 3166-1 alpha-2). The country is
+  the one of the device's **public source IP** as the hub sees it, looked up in a country
+  database (below). Without a database, with a private or CGNAT address, or with an address the
+  database does not know, the country is unknown and the check **fails** (allow or block alike);
+  the failure says why.
+- **Network range**: two optional CIDR lists, each with its own action. *Public IP*: allow = the
+  public source IP must be in a range; block = in none. *Local networks* (`local_networks` in the
+  report): allow = some local network must be **inside** a range; block = none may **overlap** a
+  range. Unknown (no public IP, or an app that does not send `local_networks`) fails.
+- **Running processes**: per desktop platform (Windows, macOS, Linux; at most 16 each) names or
+  full paths that must all be running. `GET /config` lists in `posture.processes` what the
+  device must look for (the processes the checks of its organization ask on its platform, from
+  the report's `os`; every platform while it is not known); the heartbeat answers in
+  `posture.processes`. A process missing from the answer is unknown and fails. A check that asks
+  nothing for the device's platform passes that part (phones are never asked).
+
+The failures use `check` = `location`, `network_public`, `network_local` and `process`.
+
+**Public source IP.** The hub keeps, per device, the WireGuard endpoint it sees in `wg show`
+(read every `NETLOOM_ALERT_INTERVAL` seconds while the device is online) and otherwise the
+address the heartbeat came from. Private, CGNAT and loopback addresses (the TLS relay) and
+addresses inside the VPN's own subnets (a heartbeat sent through the tunnel) are ignored. A
+WireGuard endpoint seen in the last 15 minutes wins over the heartbeat's address. When the
+address changes the device's checks are evaluated again (without a new report) and permissions
+re-applied if a rule's check flipped. Behind a reverse proxy, let uvicorn trust it
+(`FORWARDED_ALLOW_IPS`) or the heartbeat address is the proxy's (and ignored if private). The
+device detail shows the address, where it came from and its country.
+
+**Country database.** NetLoom **does not bundle or download** one (license terms). Get a
+*country* `.mmdb` and put it at `NETLOOM_GEOIP_DB_PATH` (default: `geoip-country.mmdb` next to
+the NetLoom database, `/app/data/geoip-country.mmdb` in Docker):
+
+- **MaxMind GeoLite2-Country**: create a free account at maxmind.com, accept the GeoLite2 EULA and
+  download `GeoLite2-Country.mmdb` (or use `geoipupdate` with your license key).
+- **DB-IP IP to Country Lite** (CC BY 4.0, attribution required): download the monthly
+  `dbip-country-lite-YYYY-MM.mmdb.gz` from db-ip.com and decompress it.
+
+The file is read again by itself when it changes (checked every `NETLOOM_ALERT_INTERVAL`
+seconds) and location checks are re-evaluated; update it monthly. Access → Posture shows whether
+a database is loaded, its type and build date. API: `GET /api/posture-checks/geoip`.
+
+**What the apps (netloom2.0-client) implement:** send `local_networks` with every heartbeat
+(desktop and mobile); on Windows, macOS and Linux read `posture.processes` from `GET /config`
+and answer `processes` for exactly those strings (a string with a path separator is a full
+executable path, compared case-insensitively on Windows and macOS; otherwise a process name,
+with or without `.exe` on Windows). Apps that do neither keep working: checks that need these
+fields fail for them.
 
 ## Session expiry
 
