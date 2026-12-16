@@ -12,6 +12,8 @@ if TYPE_CHECKING:
     from app.models.network import Network
     from app.models.peer import Peer
     from app.models.user_group import UserGroup
+    from app.models.ip_group import IpGroup
+    from app.models.posture_check import PostureCheck
 
 
 class ADGroupMapping(Base):
@@ -48,6 +50,13 @@ class GroupNetworkAccess(Base):
 
     group: Mapped["PeerGroup"] = relationship("PeerGroup", back_populates="network_access")
     network: Mapped["Network"] = relationship("Network", back_populates="group_access")
+    # Posture checks a device must pass for this allow to apply (deny cells never have any).
+    posture_checks: Mapped[list["PostureCheck"]] = relationship(
+        "PostureCheck", secondary="group_network_access_posture_checks", order_by="PostureCheck.name")
+
+    @property
+    def posture_check_ids(self) -> list[int]:
+        return sorted(c.id for c in self.posture_checks)
 
 
 class PeerGroup(Base):
@@ -118,6 +127,13 @@ class Policy(Base):
     source_group: Mapped["PeerGroup"] = relationship("PeerGroup", back_populates="source_policies", foreign_keys=[source_group_id])
     dest_group: Mapped["PeerGroup"] = relationship("PeerGroup", back_populates="dest_policies", foreign_keys=[dest_group_id])
     dest_ip_group: Mapped["IpGroup"] = relationship("IpGroup", back_populates="dest_policies", foreign_keys=[dest_ip_group_id])
+    # Posture checks a device must pass for this allow to apply (deny rules never have any).
+    posture_checks: Mapped[list["PostureCheck"]] = relationship(
+        "PostureCheck", secondary="policy_posture_checks", order_by="PostureCheck.name")
+
+    @property
+    def posture_check_ids(self) -> list[int]:
+        return sorted(c.id for c in self.posture_checks)
 
     @property
     def source_group_name(self) -> str | None:

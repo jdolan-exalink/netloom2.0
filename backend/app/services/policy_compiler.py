@@ -67,12 +67,34 @@ class PortRule:
             return False
 
 
+@dataclass(frozen=True)
+class SkippedAllow:
+    """An allow rule that did not apply because the device fails some of its posture checks."""
+
+    kind: str  # 'access' (group -> network cell) or 'policy'
+    rule_id: int
+    checks: tuple[str, ...]  # names of the checks the device fails
+    network_ids: frozenset[int] = frozenset()
+    destinations: frozenset[str] = frozenset()  # resource destinations (CIDRs)
+
+    def covers(self, ip: str, network_id: int | None) -> bool:
+        if network_id is not None and network_id in self.network_ids:
+            return True
+        try:
+            addr = ipaddress.ip_address(ip)
+            return any(addr in ipaddress.ip_network(d, strict=False) for d in self.destinations)
+        except ValueError:
+            return False
+
+
 @dataclass
 class AccessRules:
     """What a peer may reach: whole destinations and port-restricted ones."""
 
     full: set[str] = field(default_factory=set)
     port_allow: set[PortRule] = field(default_factory=set)
+    # Allows left out by per-rule posture checks (explains "probar un acceso").
+    skipped: list[SkippedAllow] = field(default_factory=list, compare=False)
 
     @property
     def reachable(self) -> set[str]:
@@ -119,6 +141,30 @@ def _inside_any(destination: str, ranges) -> bool:
     except ValueError:
         return False
     return any(net.subnet_of(r) for r in ranges)
+
+
+def _rule_checks(db: Session, table, column: str, ids) -> dict[int, list[tuple[int, str]]]:
+    """rule id -> [(check id, check name)] for the posture checks the rules require."""
+    if not ids:
+        return {}
+    from app.models.posture_check import PostureCheck
+    col = table.c[column]
+    rows = (db.query(col, PostureCheck.id, PostureCheck.name)
+            .join(PostureCheck, PostureCheck.id == table.c.posture_check_id)
+            .filter(col.in_(list(ids))).all())
+    out: dict[int, list[tuple[int, str]]] = {}
+    for rule_id, check_id, name in rows:
+        out.setdefault(rule_id, []).append((check_id, name))
+    return out
+
+
+def _failing_names(peer, checks: list[tuple[int, str]]) -> tuple[str, ...]:
+    """Names of the required checks the device fails (none if posture does not apply to it)."""
+    from app.services import posture_service
+    if not checks or peer is None:
+        return ()
+    failed = set(posture_service.failed_checks(peer, [cid for cid, _ in checks]))
+    return tuple(sorted(name for cid, name in checks if cid in failed))
 
 
 def compile_access(db: Session, peer_id: int, force_policies: bool = False) -> AccessRules:
@@ -197,14 +243,23 @@ def compile_access(db: Session, peer_id: int, force_policies: bool = False) -> A
                 user_deny_networks.add(ua.network_id)
 
     # Step 2c: Collect group-level network assignments
+    from app.models.posture_check import group_network_access_posture_checks, policy_posture_checks
+    skipped: list[SkippedAllow] = []
     group_allow_networks: set[int] = set()
     group_deny_networks: set[int] = set()
     if group_ids:
         group_assignments = db.query(GroupNetworkAccess).filter(
             GroupNetworkAccess.group_id.in_(group_ids)
         ).all()
+        cell_checks = _rule_checks(db, group_network_access_posture_checks, "access_id",
+                                   [ga.id for ga in group_assignments if ga.action == "allow"])
         for ga in group_assignments:
             if ga.action == "allow":
+                failing = _failing_names(peer, cell_checks.get(ga.id, []))
+                if failing:
+                    # Per-rule posture: this allow only applies to devices that pass its checks.
+                    skipped.append(SkippedAllow("access", ga.id, failing, network_ids=frozenset({ga.network_id})))
+                    continue
                 group_allow_networks.add(ga.network_id)
             elif ga.action == "deny":
                 group_deny_networks.add(ga.network_id)
@@ -230,12 +285,27 @@ def compile_access(db: Session, peer_id: int, force_policies: bool = False) -> A
     blocked_full: set[str] = set()
     allowed_port_rules: set[PortRule] = set()
 
+    policy_checks: dict[int, list[tuple[int, str]]] = {}
+
+    def posture_skips(policy: Policy, network_ids=frozenset(), destinations=frozenset()) -> bool:
+        """True (and recorded) when an allow policy does not apply: the device fails its checks."""
+        if policy.action != "allow":
+            return False
+        failing = _failing_names(peer, policy_checks.get(policy.id, []))
+        if failing:
+            skipped.append(SkippedAllow("policy", policy.id, failing, network_ids=frozenset(network_ids),
+                                        destinations=frozenset(destinations)))
+        return bool(failing)
+
     def collect_resource_policy(policy: Policy) -> None:
         """A group -> resource rule: full IPs open everything, ports restrict."""
         resource = db.get(IpGroup, policy.dest_ip_group_id)
         if resource is None or resource.org_id != peer_org:
             return  # multitenancy: another organization's resource never opens anything
-        for destination, protocol, port_start, port_end in _resource_destinations(db, policy.dest_ip_group_id):
+        entries = _resource_destinations(db, policy.dest_ip_group_id)
+        if posture_skips(policy, destinations={d for d, _, _, _ in entries}):
+            return
+        for destination, protocol, port_start, port_end in entries:
             if policy.action == "allow":
                 if protocol is None:
                     allowed_full.add(destination)
@@ -259,12 +329,16 @@ def compile_access(db: Session, peer_id: int, force_policies: bool = False) -> A
             Policy.direction.in_(["inbound", "both"]),
             Policy.enabled == True,
         ).all()
-        
+        policy_checks.update(_rule_checks(db, policy_posture_checks, "policy_id",
+                                          {p.id for p in outbound_policies + inbound_policies if p.action == "allow"}))
+
         for p in outbound_policies:
             if p.dest_ip_group_id:
                 collect_resource_policy(p)
             elif p.dest_group_id:
                 dest_member_networks = _get_group_networks(db, p.dest_group_id)
+                if posture_skips(p, network_ids=dest_member_networks):
+                    continue
                 if p.action == "allow":
                     allowed_network_ids.update(dest_member_networks)
                 elif p.action == "deny":
@@ -275,6 +349,8 @@ def compile_access(db: Session, peer_id: int, force_policies: bool = False) -> A
                 collect_resource_policy(p)
             elif p.dest_group_id:
                 source_member_networks = _get_group_networks(db, p.source_group_id)
+                if posture_skips(p, network_ids=source_member_networks):
+                    continue
                 if p.action == "allow":
                     allowed_network_ids.update(source_member_networks)
                 elif p.action == "deny":
@@ -372,7 +448,7 @@ def compile_access(db: Session, peer_id: int, force_policies: bool = False) -> A
         peer = db.query(Peer).filter(Peer.id == peer_id).first()
         peer_name = peer.name if peer else f"peer-{peer_id}"
         logger.warning(f"Peer {peer_name} ({peer_id}): BLOCKED - no networks allowed (groups: {group_ids})")
-        return AccessRules()
+        return AccessRules(skipped=skipped)
 
     cidrs = sorted(final_cidrs)
     
@@ -388,7 +464,7 @@ def compile_access(db: Session, peer_id: int, force_policies: bool = False) -> A
     if blocked_full:
         logger.warning(f"Peer {peer_name} ({peer_id}): BLOCKED destinations: {blocked_full}")
     
-    return AccessRules(full=set(cidrs), port_allow=port_allow)
+    return AccessRules(full=set(cidrs), port_allow=port_allow, skipped=skipped)
 
 
 def _foreign_ranges(db: Session, org_id: int | None) -> list:

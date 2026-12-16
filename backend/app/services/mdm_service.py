@@ -249,8 +249,10 @@ def _reevaluate(db: Session, now: datetime) -> None:
     global _last_recheck
     from app.models.server_config import ServerConfig
     from app.services import posture_service
+    from app.models.posture_check import PostureCheck
     cfg = db.query(ServerConfig).first()
-    if cfg is not None and cfg.posture_managed:
+    if cfg is not None and (cfg.posture_managed
+                            or db.query(PostureCheck.id).filter(PostureCheck.managed.is_(True)).first()):
         posture_service.refresh(db, now=now)
         _last_recheck = now
 

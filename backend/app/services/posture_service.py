@@ -127,10 +127,46 @@ def _reported_at(peer) -> datetime | None:
     return at.replace(tzinfo=None) if at is not None and at.tzinfo is not None else at
 
 
+def check_results(peer) -> dict[str, dict]:
+    """What each per-rule posture check made of the device: ``{"<id>": {"status", "failures"}}``."""
+    try:
+        data = json.loads(peer.posture_check_results or "{}")
+    except (TypeError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def failed_checks(peer, check_ids) -> list[int]:
+    """The checks among ``check_ids`` the device does not pass (none when posture does not apply
+    to it). A check without a stored result does not pass."""
+    if not check_ids or not applies(peer):
+        return []
+    results = check_results(peer)
+    return sorted(cid for cid in check_ids if (results.get(str(cid)) or {}).get("status") != OK)
+
+
+def evaluate_checks(checks, report, reported_at, now, managed=None) -> dict[str, dict]:
+    """Per-rule checks under the same rules as the global requirements (``evaluate``)."""
+    out = {}
+    for check in checks:
+        status, failures = evaluate(check, report, reported_at, now, managed=managed)
+        out[str(check.id)] = {"status": status, "failures": failures}
+    return out
+
+
+def _checks_by_org(db) -> dict[int, list]:
+    from app.models.posture_check import PostureCheck
+    out: dict[int, list] = {}
+    for check in db.query(PostureCheck).order_by(PostureCheck.id).all():
+        out.setdefault(check.org_id, []).append(check)
+    return out
+
+
 def refresh(db, peers=None, now: datetime | None = None, apply: bool = True) -> list[int]:
-    """Re-evaluate people's devices (all of them by default) and store the result. On changes:
-    audit each one and re-apply permissions once (routes, hub firewall, mesh). Returns the ids
-    that changed."""
+    """Re-evaluate people's devices (all of them by default) and store the result, the global
+    requirements and every per-rule check of the device's organization. On changes: audit each
+    one and re-apply permissions once (routes, hub firewall, mesh). Returns the ids whose global
+    status changed."""
     from app.models.peer import Peer
     from app.models.server_config import ServerConfig
     from app.services.audit_service import log as audit_log
@@ -141,10 +177,12 @@ def refresh(db, peers=None, now: datetime | None = None, apply: bool = True) -> 
         return []
     if peers is None:
         peers = db.query(Peer).filter(Peer.peer_type == "roadwarrior", Peer.revoked_at.is_(None)).all()
+    checks = _checks_by_org(db)
     changed = []
+    checks_changed = []
     access_changed = False  # warn mode, or failing -> failing: nothing to re-apply
     managed_active = False
-    if getattr(cfg, "posture_managed", False):
+    if getattr(cfg, "posture_managed", False) or any(c.managed for cs in checks.values() for c in cs):
         from app.services import mdm_service
         managed_active = mdm_service.requirement_active(db)
     for peer in peers:
@@ -157,21 +195,37 @@ def refresh(db, peers=None, now: datetime | None = None, apply: bool = True) -> 
             managed = mdm_service.verdicts(db, report, now)
         status, failures = evaluate(cfg, report, _reported_at(peer), now, managed=managed)
         encoded = json.dumps(failures, ensure_ascii=False) if failures else None
+        results = evaluate_checks(checks.get(peer.org_id, []), report, _reported_at(peer), now, managed=managed)
+        if results != check_results(peer):
+            before_failing = _failing_ids(check_results(peer))
+            peer.posture_check_results = json.dumps(results, ensure_ascii=False) if results else None
+            checks_changed.append((peer, before_failing))
+            # Per-rule checks apply whatever the global mode is; exempt devices are not evaluated.
+            access_changed = access_changed or (applies(peer) and before_failing != _failing_ids(results))
         if peer.posture_status == status and peer.posture_failures == encoded:
             continue
         was_quarantined = quarantined(cfg, peer)
         changed.append((peer, peer.posture_status))
         peer.posture_status, peer.posture_failures = status, encoded
         access_changed = access_changed or was_quarantined != quarantined(cfg, peer)
-    if changed:
+    if changed or checks_changed:
         db.commit()
     for peer, before in changed:
         audit_log(db, "device.posture_changed", target_type="peer", target_id=peer.id,
                   details={"from": before, "to": peer.posture_status,
                            "failures": [f["check"] for f in json.loads(peer.posture_failures or "[]")]})
+    for peer, before_failing in checks_changed:
+        after = _failing_ids(check_results(peer))
+        if after != before_failing:
+            audit_log(db, "device.posture_checks_changed", target_type="peer", target_id=peer.id,
+                      details={"failing_before": before_failing, "failing_now": after})
     if access_changed and apply:
         apply_changes(db)
     return [p.id for p, _ in changed]
+
+
+def _failing_ids(results: dict) -> list[int]:
+    return sorted(int(k) for k, v in results.items() if (v or {}).get("status") != OK)
 
 
 def apply_changes(db) -> None:
