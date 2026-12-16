@@ -13,5 +13,15 @@
     "expires": "Expires",
     "status": "Status",
     "actions": "Actions"
+  },
+  "join": {
+    "waiting": "Waiting for the device to connect…",
+    "waitingHint": "Updates by itself when a device uses the key. No need to reload.",
+    "joined": "{{name}} connected",
+    "pending": "{{name}} joined and is waiting for approval",
+    "timeout": "No device has used the key yet.",
+    "keepWaiting": "Keep waiting",
+    "viewDevice": "View the device",
+    "review": "Review and approve"
   }
 }
