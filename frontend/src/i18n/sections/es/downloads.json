@@ -1,0 +1,91 @@
+{
+  "public": {
+    "title": "Descargá NetLoom",
+    "intro": "Instalá la app en tu equipo o teléfono y entrá con tu usuario.",
+    "loading": "Cargando…",
+    "loadError": "No se pudo cargar la lista de descargas. Probá de nuevo en un rato.",
+    "empty": "Todavía no hay apps para descargar. Pedíselas a quien administra NetLoom.",
+    "yourDevice": "Tu equipo",
+    "download": "Descargar",
+    "version": "Versión {{version}}",
+    "noVersion": "Sin versión",
+    "size": "Tamaño",
+    "date": "Fecha",
+    "sha256": "SHA-256",
+    "androidNote": "Android puede pedir permiso para instalar apps de \"orígenes desconocidos\": aceptalo para esta instalación. Las versiones de prueba (debug) pueden mostrar un aviso de Play Protect.",
+    "iosNote": "Todavía no hay app para iPhone/iPad ni macOS en esta página."
+  },
+  "platforms": {
+    "android": "Android",
+    "windows": "Windows",
+    "linux": "Linux (.deb)"
+  },
+  "getApp": "Bajá la app desde",
+  "admin": {
+    "title": "Descargas",
+    "intro": "Los instaladores de las apps que se ofrecen en la página pública. Se guarda solo la última versión de cada plataforma, en este servidor.",
+    "publicLink": "Link público",
+    "publicLinkHint": "Cualquiera con el link puede bajar las apps, sin iniciar sesión. Mandalo o mostrá el QR.",
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "qrLabel": "Código QR del link de descargas",
+    "github": {
+      "title": "Desde GitHub",
+      "desc": "Baja los instaladores del último release de {{repo}}.",
+      "fetch": "Traer la última versión de GitHub",
+      "fetching": "Descargando desde GitHub…",
+      "prereleases": "Incluir versiones de prueba (pre-release)",
+      "noToken": "Sin token de GitHub: GitHub permite 60 consultas por hora desde esta IP.",
+      "done": "Release {{release}}",
+      "doneTitle": "Descarga terminada",
+      "status": {
+        "updated": "actualizado",
+        "unchanged": "sin cambios",
+        "failed": "error",
+        "missing": "no está en el release"
+      }
+    },
+    "disk": "Espacio libre: {{free}} · máximo por archivo: {{max}} · margen: {{margin}}",
+    "notAvailable": "Sin archivo",
+    "source": {
+      "github": "GitHub",
+      "upload": "Subido a mano"
+    },
+    "originalName": "Archivo original",
+    "upload": "Subir archivo",
+    "uploading": "Subiendo…",
+    "uploadVersion": "Versión (opcional)",
+    "uploaded": "Archivo subido",
+    "delete": "Borrar",
+    "deleteTitle": "¿Borrar el archivo de {{platform}}?",
+    "deleteBody": "La página pública deja de ofrecerlo hasta que traigas o subas otro.",
+    "deleted": "Archivo borrado",
+    "accept": {
+      "android": ".apk",
+      "windows": ".exe o .msi",
+      "linux": ".deb"
+    }
+  },
+  "errors": {
+    "github_rate_limited": "GitHub limitó las consultas desde este servidor. Esperá una hora o configurá NETLOOM_GITHUB_TOKEN.",
+    "github_unreachable": "No se pudo conectar con GitHub desde el servidor.",
+    "github_auth": "GitHub rechazó el token configurado (NETLOOM_GITHUB_TOKEN).",
+    "github_repo_not_found": "GitHub no encuentra el repositorio configurado.",
+    "github_error": "GitHub respondió con un error. Probá de nuevo más tarde.",
+    "bad_repo": "El repositorio configurado no es válido (tiene que ser dueño/repo).",
+    "no_release": "No hay ningún release publicado (revisá si querés incluir versiones de prueba).",
+    "no_assets": "El último release no tiene instaladores para Android, Windows ni Linux.",
+    "insufficient_storage": "No hay espacio suficiente en el disco del servidor.",
+    "too_large": "El archivo supera el tamaño máximo permitido.",
+    "digest_mismatch": "El archivo descargado no coincide con el SHA-256 que publica GitHub. Se conservó el anterior.",
+    "download_failed": "No se pudo descargar el archivo.",
+    "timeout": "La descarga tardó demasiado.",
+    "fetch_running": "Ya hay una descarga en curso.",
+    "bad_extension": "Ese tipo de archivo no corresponde a esta plataforma.",
+    "bad_file": "El archivo no parece un instalador válido para esta plataforma.",
+    "bad_version": "La versión solo puede tener letras, números y . _ + -",
+    "not_found": "No hay archivo para esta plataforma.",
+    "unexpected": "Error inesperado. Mirá el log del servidor.",
+    "generic": "No se pudo completar: {{message}}"
+  }
+}

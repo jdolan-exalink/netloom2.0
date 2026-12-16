@@ -3,6 +3,7 @@ import { KeyRound } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { enrollmentApi } from "@/api/enrollment";
+import { AppDownloadsLink } from "@/pages/downloads/shared";
 import { CreatedKeyPanel } from "./CreatedKeyPanel";
 import { EnrollKeyForm, type CreatedKey } from "./EnrollKeyForm";
 import { EnrollKeyList } from "./EnrollKeyList";
@@ -27,6 +28,7 @@ export function EnrollmentKeysPage() {
         <div>
           <h1 className="text-[26px] font-extrabold tracking-tight text-on-surface">{t("enrollmentKeys.title")}</h1>
           <p className="mt-1.5 max-w-2xl text-sm text-on-surface-variant">{t("enrollmentKeys.intro")}</p>
+          <AppDownloadsLink className="mt-1.5 max-w-2xl text-sm text-on-surface-variant" />
         </div>
         {mode === "list" && (
           <button type="button" onClick={startForm} className="flex min-h-11 items-center gap-2 rounded-full bg-primary px-5 text-sm font-bold text-on-primary">

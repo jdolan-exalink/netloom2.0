@@ -29,6 +29,9 @@ OPEN = {
     # The invite page (docs/INVITACIONES.md): the token in the link is the credential.
     ("GET", "/api/auth/invitations/{token}"),
     ("POST", "/api/auth/invitations/{token}/accept"),
+    # App installers (docs/DESCARGAS.md): public like the GitHub releases they come from.
+    ("GET", "/api/downloads"),
+    ("GET", "/api/downloads/{platform}"),
     ("GET", "/api/version"),
     ("GET", "/api/system/health"),
     # Own password only; checked inside the handler (see test below).

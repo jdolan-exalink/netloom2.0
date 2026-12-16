@@ -32,7 +32,8 @@
       "enrollmentKeys": "Claves de alta",
       "posture": "Postura",
       "dns": "DNS",
-      "integrations": "Integraciones"
+      "integrations": "Integraciones",
+      "downloads": "Descargas"
     },
     "context": "Secciones de {{section}}",
     "collapse": "Ocultar panel",

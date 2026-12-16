@@ -13,7 +13,7 @@ import { CopyBlock } from "@/pages/enrollment/InstallTabs";
 export const QR_EXPIRY_HOURS = [1, 24, 24 * 7, 24 * 30] as const;
 
 /** The QR is drawn here, in the browser: the key never leaves the page for an image service. */
-function QrImage({ value, label }: { value: string; label: string }) {
+export function QrImage({ value, label }: { value: string; label: string }) {
   const [svg, setSvg] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;

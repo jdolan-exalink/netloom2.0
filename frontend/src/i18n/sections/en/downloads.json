@@ -1,0 +1,91 @@
+{
+  "public": {
+    "title": "Get NetLoom",
+    "intro": "Install the app on your computer or phone and sign in with your user.",
+    "loading": "Loading…",
+    "loadError": "Could not load the downloads. Try again in a while.",
+    "empty": "There are no apps to download yet. Ask whoever runs NetLoom.",
+    "yourDevice": "Your device",
+    "download": "Download",
+    "version": "Version {{version}}",
+    "noVersion": "No version",
+    "size": "Size",
+    "date": "Date",
+    "sha256": "SHA-256",
+    "androidNote": "Android may ask you to allow apps from \"unknown sources\": allow it for this install. Test (debug) builds may show a Play Protect warning.",
+    "iosNote": "There is no iPhone/iPad or macOS app on this page yet."
+  },
+  "platforms": {
+    "android": "Android",
+    "windows": "Windows",
+    "linux": "Linux (.deb)"
+  },
+  "getApp": "Get the app at",
+  "admin": {
+    "title": "Downloads",
+    "intro": "The app installers offered on the public page. Only the latest version of each platform is kept, on this server.",
+    "publicLink": "Public link",
+    "publicLinkHint": "Anyone with the link can download the apps without signing in. Send it or show the QR.",
+    "copy": "Copy",
+    "copied": "Copied",
+    "qrLabel": "QR code of the downloads link",
+    "github": {
+      "title": "From GitHub",
+      "desc": "Downloads the installers of the latest release of {{repo}}.",
+      "fetch": "Get the latest version from GitHub",
+      "fetching": "Downloading from GitHub…",
+      "prereleases": "Include test versions (pre-release)",
+      "noToken": "No GitHub token: GitHub allows 60 requests per hour from this IP.",
+      "done": "Release {{release}}",
+      "doneTitle": "Download finished",
+      "status": {
+        "updated": "updated",
+        "unchanged": "unchanged",
+        "failed": "error",
+        "missing": "not in the release"
+      }
+    },
+    "disk": "Free space: {{free}} · max per file: {{max}} · margin: {{margin}}",
+    "notAvailable": "No file",
+    "source": {
+      "github": "GitHub",
+      "upload": "Uploaded by hand"
+    },
+    "originalName": "Original file",
+    "upload": "Upload file",
+    "uploading": "Uploading…",
+    "uploadVersion": "Version (optional)",
+    "uploaded": "File uploaded",
+    "delete": "Delete",
+    "deleteTitle": "Delete the {{platform}} file?",
+    "deleteBody": "The public page stops offering it until you fetch or upload another one.",
+    "deleted": "File deleted",
+    "accept": {
+      "android": ".apk",
+      "windows": ".exe or .msi",
+      "linux": ".deb"
+    }
+  },
+  "errors": {
+    "github_rate_limited": "GitHub rate-limited this server. Wait an hour or set NETLOOM_GITHUB_TOKEN.",
+    "github_unreachable": "The server could not reach GitHub.",
+    "github_auth": "GitHub rejected the configured token (NETLOOM_GITHUB_TOKEN).",
+    "github_repo_not_found": "GitHub cannot find the configured repository.",
+    "github_error": "GitHub answered with an error. Try again later.",
+    "bad_repo": "The configured repository is not valid (it must be owner/repo).",
+    "no_release": "There is no published release (check whether you want to include test versions).",
+    "no_assets": "The latest release has no installers for Android, Windows or Linux.",
+    "insufficient_storage": "There is not enough space on the server's disk.",
+    "too_large": "The file is larger than the allowed maximum.",
+    "digest_mismatch": "The downloaded file does not match the SHA-256 GitHub publishes. The previous one was kept.",
+    "download_failed": "Could not download the file.",
+    "timeout": "The download took too long.",
+    "fetch_running": "A download is already running.",
+    "bad_extension": "That kind of file does not belong to this platform.",
+    "bad_file": "The file does not look like a valid installer for this platform.",
+    "bad_version": "The version may only have letters, digits and . _ + -",
+    "not_found": "There is no file for this platform.",
+    "unexpected": "Unexpected error. Check the server log.",
+    "generic": "Could not finish: {{message}}"
+  }
+}
