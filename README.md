@@ -35,6 +35,7 @@ Open-source WireGuard control plane with a web dashboard. Manage peers, branch n
 - **Organizations (multitenant)** — per-organization users, devices, networks and policies, with superadmins ([docs/MULTITENANT.md](docs/MULTITENANT.md))
 - **Dashboard roles, MFA and SSO** — admin / operator / read-only, TOTP two-step verification, OpenID Connect
 - **Email invitations** — invite people with a role and groups; they pick a password or use SSO ([docs/INVITACIONES.md](docs/INVITACIONES.md))
+- **App downloads** — public `/descargas` page with the Android, Windows and Linux installers, fetched from GitHub releases or uploaded ([docs/DESCARGAS.md](docs/DESCARGAS.md))
 - **API tokens and CLI** — `netloomctl` ([docs/CLI.md](docs/CLI.md))
 - **Desktop agents** — Linux, Windows and macOS ([docs/AGENTS.md](docs/AGENTS.md))
 - **PostgreSQL and active/passive HA** — ([docs/POSTGRES-HA.md](docs/POSTGRES-HA.md))

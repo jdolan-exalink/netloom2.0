@@ -7,6 +7,22 @@ Newest first.
 
 ## Unreleased
 
+- **App downloads from the server** (docs/DESCARGAS.md). A public page, `/descargas` (no
+  sign-in, mobile-first, Spanish and English), offers the latest NetLoom installer for Android
+  (`.apk`), Windows (`*-setup.exe` or `.msi`) and Linux (`.deb`): version, size, date, SHA-256 and
+  a big Download button, with the visitor's platform first and the "unknown sources" note on
+  Android. Management → Downloads (superadmins) fetches the newest release of the client repo
+  from GitHub (pre-releases optional, on by default; one fetch at a time in the background; the
+  asset's sha256 `digest` is verified; size cap and free-disk check; atomic replace, the old file
+  stays on any error), uploads or deletes a file per platform, and shows the public link with
+  copy and QR. The invitation email, the VPN user's invitation done screen and Devices →
+  Enrollment keys say "Bajá la app desde <link>" when there is an app. Files live in
+  `<data dir>/downloads`, local to each node (HA). New settings: `NETLOOM_CLIENT_RELEASES_REPO`,
+  `NETLOOM_GITHUB_TOKEN`, `NETLOOM_DOWNLOADS_DIR`, `NETLOOM_DOWNLOADS_MAX_BYTES` (400 MB),
+  `NETLOOM_DOWNLOADS_MIN_FREE_BYTES` (500 MB). New: `GET /api/downloads`,
+  `GET /api/downloads/{platform}` (public), `/api/system/downloads` (admin). Audited:
+  `downloads.fetch`, `downloads.fetched`, `downloads.upload`, `downloads.delete`. No migration.
+
 - **Posture by location, network range and running process** (like NetBird's geolocation, peer
   network range and process checks). Per-rule posture checks get three optional requirements:
   allow only or block **countries** (from the device's public source IP, looked up in a country

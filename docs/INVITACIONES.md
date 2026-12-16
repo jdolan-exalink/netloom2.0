@@ -35,7 +35,8 @@ con puerto opcional, sin ruta ni parámetros. Vacía: se usa la dirección con l
 administrador abrió el panel.
 
 Con SMTP configurado, crear o reenviar una invitación manda el email (texto y HTML, en el idioma
-elegido). Si el envío falla, la invitación queda creada igual: el panel muestra el error y el
+elegido). Si el servidor tiene apps para descargar (docs/DESCARGAS.md), el email agrega "Bajá la app
+desde <link>" con la página `/descargas`. Si el envío falla, la invitación queda creada igual: el panel muestra el error y el
 enlace para copiar (los administradores de organización ven un aviso genérico; el detalle del
 servidor de correo lo ven los superadministradores y queda en el log del servidor). Sin SMTP, el panel muestra el enlace para mandarlo por otro medio.
 
