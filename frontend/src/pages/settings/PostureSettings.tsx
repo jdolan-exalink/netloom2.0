@@ -5,13 +5,18 @@ import { ShieldAlert } from "lucide-react";
 import { systemApi, type PostureSettings as Settings, type PostureUpdate } from "@/api/system";
 import { Input } from "@/components/ui/input";
 
-const PLATFORMS: { key: string; label: string }[] = [
+export const PLATFORMS: { key: string; label: string }[] = [
   { key: "windows", label: "Windows" },
   { key: "macos", label: "macOS" },
   { key: "linux", label: "Linux" },
   { key: "android", label: "Android" },
   { key: "ios", label: "iOS" },
 ];
+
+/** The yes/no requirements, shared with the per-rule checks (same meaning). */
+export const REQUIREMENTS = ["disk_encryption", "antivirus", "firewall", "managed"] as const;
+export const requirementLabelKey = (key: (typeof REQUIREMENTS)[number]) =>
+  `settings.posture.${key === "disk_encryption" ? "disk" : key}`;
 
 /** Acceso → Postura: requirements for people's devices and what failing means. */
 export function PostureSettings() {
@@ -78,10 +83,10 @@ export function PostureSettings() {
 
       <fieldset className="space-y-2">
         <legend className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">{t("settings.posture.requirements")}</legend>
-        {(["disk_encryption", "antivirus", "firewall", "managed"] as const).map((key) => (
+        {REQUIREMENTS.map((key) => (
           <label key={key} className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-on-surface">
             <input type="checkbox" checked={form[key]} onChange={(e) => set({ [key]: e.target.checked })} />
-            {t(`settings.posture.${key === "disk_encryption" ? "disk" : key}`)}
+            {t(requirementLabelKey(key))}
           </label>
         ))}
       </fieldset>

@@ -11,6 +11,7 @@ const systemApi = vi.hoisted(() => ({
   deleteDeviceIntegration: vi.fn(), syncDeviceIntegration: vi.fn(), rotateDeviceIntegrationToken: vi.fn(),
 }));
 vi.mock("@/api/system", () => ({ systemApi }));
+vi.mock("@/api/posture-checks", () => ({ postureChecksApi: { list: vi.fn().mockResolvedValue({ data: [] }) } }));
 
 const SETTINGS = {
   mode: "warn", disk_encryption: false, antivirus: false, firewall: false, managed: false, min_os: {},

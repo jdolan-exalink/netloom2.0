@@ -45,6 +45,8 @@ export interface Policy {
   direction: "outbound" | "inbound" | "both";
   action: "allow" | "deny";
   enabled: boolean;
+  /** Allow only: the posture checks a device must pass for the rule to apply. */
+  posture_check_ids?: number[];
   position: number;
   created_at: string;
   updated_at: string;

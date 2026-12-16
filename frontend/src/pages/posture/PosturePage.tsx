@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { PostureSettings } from "@/pages/settings/PostureSettings";
 import { SessionExpirySettings } from "@/pages/settings/SessionExpirySettings";
+import { PostureChecks } from "./PostureChecks";
 
 /** Acceso → Postura: requirements for people's devices and what failing them means. */
 export function PosturePage() {
@@ -13,6 +14,7 @@ export function PosturePage() {
       </header>
       <PostureSettings />
       <SessionExpirySettings />
+      <PostureChecks />
     </div>
   );
 }

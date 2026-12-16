@@ -36,6 +36,8 @@ import {
 } from "lucide-react";
 import type { Policy, PeerGroup } from "@/types/network";
 import type { IpGroup } from "@/types/ip-group";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { PostureCheckPicker, checkNames, usePostureChecks } from "@/pages/posture/PostureCheckPicker";
 
 // ─── Direction helpers ────────────────────────────────────────────────────────
 
@@ -161,6 +163,9 @@ export function PoliciesPage() {
   const [newIpGroup, setNewIpGroup]   = useState("");
   const [newDir, setNewDir]           = useState<"outbound" | "inbound" | "both">("both");
   const [newAction, setNewAction]     = useState<"allow" | "deny">("allow");
+  const [newChecks, setNewChecks]     = useState<number[]>([]);
+  const [postureEdit, setPostureEdit] = useState<{ key: string; n: number; ids: number[] } | null>(null);
+  const { data: postureChecks = [] } = usePostureChecks();
 
   // ── Mutations ───────────────────────────────────────────────────────────────
   const setFirewallMutation = useMutation({
@@ -206,16 +211,17 @@ export function PoliciesPage() {
       direction: newDestType === "ip-group" ? "outbound" : newDir,
       action:    newAction,
       enabled:   true,
+      posture_check_ids: newAction === "allow" ? newChecks : [],
       position:  9999,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     };
     setStagedPolicies((prev) => [...prev, staged]);
-    setNewSource(""); setNewDest(""); setNewIpGroup(""); setNewDestType("group"); setNewDir("both"); setNewAction("allow");
+    setNewSource(""); setNewDest(""); setNewIpGroup(""); setNewDestType("group"); setNewDir("both"); setNewAction("allow"); setNewChecks([]);
     setShowForm(false);
   };
 
-  const stageUpdate = (key: string, field: Partial<Pick<StagedPolicy, "action" | "enabled">>) => {
+  const stageUpdate = (key: string, field: Partial<Pick<StagedPolicy, "action" | "enabled" | "posture_check_ids">>) => {
     setStagedPolicies((prev) =>
       prev.map((p) => {
         const match = p._localId === key || String(p.id) === key;
@@ -258,11 +264,16 @@ export function PoliciesPage() {
         direction:       p.direction,
         action:          p.action,
         enabled:         p.enabled,
+        posture_check_ids: p.action === "allow" ? (p.posture_check_ids ?? []) : [],
       });
     }
     // 4. Updates
     for (const p of stagedPolicies.filter((x) => x._pending === "update")) {
-      await updateMutation.mutateAsync({ id: p.id, data: { action: p.action, enabled: p.enabled } });
+      await updateMutation.mutateAsync({
+        id: p.id,
+        // A deny lets go of its posture checks on the server.
+        data: { action: p.action, enabled: p.enabled, ...(p.action === "allow" ? { posture_check_ids: p.posture_check_ids ?? [] } : {}) },
+      });
     }
     // 5. Reorder existing policies (skip unsaved creates that still have id=-1)
     if (positionsChanged) {
@@ -454,6 +465,9 @@ export function PoliciesPage() {
                       </SelectContent>
                     </Select>
                   </div>
+                  <div className="col-span-2 md:col-span-6">
+                    <PostureCheckPicker id="new-policy-posture" value={newChecks} onChange={setNewChecks} deny={newAction === "deny"} />
+                  </div>
                   <div className="flex items-end gap-2">
                     <Button size="sm" onClick={stageAddRule} disabled={!newSource || (newDestType === "group" && !newDest) || (newDestType === "ip-group" && !newIpGroup)}>
                       {t("policies.form.add")}
@@ -501,6 +515,7 @@ export function PoliciesPage() {
                       <th className="text-left px-4 py-2 font-medium">{t("policies.rules.col.direction")}</th>
                       <th className="text-left px-4 py-2 font-medium">{t("policies.rules.col.destination")}</th>
                       <th className="text-left px-4 py-2 font-medium">{t("policies.rules.col.action")}</th>
+                      <th className="text-left px-4 py-2 font-medium">{t("postureChecks.policies.col")}</th>
                       <th className="text-right px-4 py-2 font-medium">{t("policies.rules.col.delete")}</th>
                     </tr>
                   </thead>
@@ -569,7 +584,7 @@ export function PoliciesPage() {
                           {/* action toggle */}
                           <td className="px-4 py-2">
                             <button
-                              onClick={() => stageUpdate(key, { action: p.action === "allow" ? "deny" : "allow" })}
+                              onClick={() => stageUpdate(key, p.action === "allow" ? { action: "deny", posture_check_ids: [] } : { action: "allow" })}
                               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold transition-colors ${
                                 p.action === "allow"
                                   ? "bg-green-100 text-green-700 hover:bg-green-200 dark:bg-green-900/30 dark:text-green-400"
@@ -581,6 +596,22 @@ export function PoliciesPage() {
                                 : <><X     className="h-3 w-3" /> {t("policies.action.deny")}</>
                               }
                             </button>
+                          </td>
+                          {/* required posture (allow rules only) */}
+                          <td className="px-4 py-2">
+                            {p.action === "allow" ? (
+                              <button
+                                type="button"
+                                aria-label={t("postureChecks.policies.editAria", { n: idx + 1 })}
+                                onClick={() => setPostureEdit({ key, n: idx + 1, ids: p.posture_check_ids ?? [] })}
+                                className="inline-flex min-h-11 items-center gap-1 rounded px-2 text-xs text-on-surface hover:bg-surface-2"
+                              >
+                                <ShieldCheck className="h-3 w-3 shrink-0" aria-hidden />
+                                {checkNames(p.posture_check_ids, postureChecks).join(", ") || t("postureChecks.policies.none")}
+                              </button>
+                            ) : (
+                              <span className="text-xs text-on-surface-variant">{t("postureChecks.policies.none")}</span>
+                            )}
                           </td>
                           {/* delete */}
                           <td className="px-4 py-2 text-right">
@@ -689,6 +720,30 @@ export function PoliciesPage() {
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={postureEdit !== null} onOpenChange={(v) => !v && setPostureEdit(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("postureChecks.policies.title")}</DialogTitle>
+            <DialogDescription>{postureEdit && t("postureChecks.policies.editAria", { n: postureEdit.n })}</DialogDescription>
+          </DialogHeader>
+          {postureEdit && (
+            <PostureCheckPicker id="edit-policy-posture" value={postureEdit.ids} onChange={(ids) => setPostureEdit({ ...postureEdit, ids })} />
+          )}
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setPostureEdit(null)}>{t("common.cancel")}</Button>
+            <Button
+              size="sm"
+              onClick={() => {
+                if (postureEdit) stageUpdate(postureEdit.key, { posture_check_ids: postureEdit.ids });
+                setPostureEdit(null);
+              }}
+            >
+              {t("postureChecks.policies.apply")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* ── Save / Cancel bar (sticky bottom) ──────────────────────────────── */}
       {hasPendingChanges && (

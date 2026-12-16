@@ -658,7 +658,8 @@
         "denied": "Una regla lo bloquea explícitamente.",
         "no_rule": "Ninguna regla lo permite, así que se bloquea por defecto.",
         "no_network": "Esa IP no pertenece a ninguna red cargada en NetLoom.",
-        "disabled": "El equipo está suspendido."
+        "disabled": "El equipo está suspendido.",
+        "posture": "Una regla lo permitiría, pero el equipo no cumple la postura que esa regla pide."
       },
       "network": "Red: {{name}}",
       "ports": "Solo puertos: {{ports}}"
@@ -670,7 +671,8 @@
       "override": "Excepción del equipo",
       "direct": "Acceso directo del equipo",
       "ip_rule": "Regla de recurso (IP)",
-      "policy": "Regla entre grupos"
+      "policy": "Regla entre grupos",
+      "posture_check": "Check de postura «{{name}}»"
     }
   },
   "palette": {

@@ -658,7 +658,8 @@
         "denied": "A rule explicitly blocks it.",
         "no_rule": "No rule allows it, so it is blocked by default.",
         "no_network": "That IP does not belong to any network in NetLoom.",
-        "disabled": "The device is suspended."
+        "disabled": "The device is suspended.",
+        "posture": "A rule would allow it, but the device fails the posture that rule requires."
       },
       "network": "Network: {{name}}",
       "ports": "Ports only: {{ports}}"
@@ -670,7 +671,8 @@
       "override": "Device exception",
       "direct": "Device direct access",
       "ip_rule": "Resource rule (IP)",
-      "policy": "Group rule"
+      "policy": "Group rule",
+      "posture_check": "Posture check “{{name}}”"
     }
   },
   "palette": {
