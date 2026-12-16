@@ -44,6 +44,13 @@ export interface Peer {
   posture_mdm?: { integration: string; integration_id?: number | null; provider: string | null; compliant: boolean; detail: string | null;
     matched_by: "serial" | "hostname"; seen_at: string }[];
   posture_quarantined?: boolean;
+  /** Session expiry: on for this device (setting on, a person's device, not exempt). */
+  session_expiry_applies?: boolean;
+  session_started_at?: string | null;
+  session_expires_at?: string | null;
+  /** No access until its person signs in again. */
+  session_expired?: boolean;
+  session_expiry_exempt?: boolean;
   is_system: boolean;
   group_ids: number[];
   created_at: string;

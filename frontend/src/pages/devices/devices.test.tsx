@@ -38,6 +38,8 @@ const api = vi.hoisted(() => ({
   approve: vi.fn(),
   reject: vi.fn(),
   setPostureExempt: vi.fn(),
+  setSessionExpiryExempt: vi.fn(),
+  requireLogin: vi.fn(),
   update: vi.fn(),
   updateGroups: vi.fn(),
   upsertOverride: vi.fn(),
@@ -764,5 +766,91 @@ describe("Postura del dispositivo", () => {
     const panel = within(screen.getByRole("region", { name: "Detalle de fede@local" }));
     await userEvent.click(panel.getByRole("switch", { name: "Eximir de los requisitos de seguridad" }));
     expect(api.setPostureExempt).toHaveBeenCalledWith(12, true);
+  });
+});
+
+describe("Vencimiento de sesión del dispositivo", () => {
+  const inDays = (d: number) => new Date(NOW + d * 86400000).toISOString();
+  const SESSIONS: Peer[] = [
+    ...PEERS,
+    peer({ id: 20, name: "gabi@local", owner: "gabi", assigned_ip: "100.169.0.40/32", session_expiry_applies: true,
+           session_expires_at: inDays(5.5), session_started_at: ago(86400 * 2) }),
+    peer({ id: 21, name: "hugo@local", owner: "hugo", assigned_ip: "100.169.0.41/32", session_expiry_applies: true,
+           session_expired: true, session_expires_at: null }),
+    peer({ id: 22, name: "ines@local", owner: "ines", assigned_ip: "100.169.0.42/32", session_expiry_exempt: true }),
+  ];
+
+  beforeEach(() => {
+    api.list.mockResolvedValue({ data: SESSIONS });
+    api.requireLogin.mockResolvedValue({ data: { ...SESSIONS[SESSIONS.length - 3], session_expired: true } });
+    api.setSessionExpiryExempt.mockResolvedValue({ data: { ...SESSIONS[SESSIONS.length - 3], session_expiry_exempt: true } });
+  });
+
+  it("filters and marks the devices whose session expired", async () => {
+    renderPage();
+    await screen.findByText("hugo@local");
+    const chips = within(screen.getByRole("group", { name: "Filtrar equipos" }));
+    const pill = chips.getByRole("button", { name: /Sesión vencida/ });
+    expect(pill).toHaveTextContent("1");
+    await userEvent.click(pill);
+    expect(rows()).toHaveLength(1);
+    expect(within(rows()[0]).getByText("Sesión vencida")).toBeInTheDocument();
+  });
+
+  it("shows when the session ends and asks for a new sign-in", async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Ver ficha de gabi@local" }));
+    const panel = within(screen.getByRole("region", { name: "Detalle de gabi@local" }));
+    expect(panel.getByText(/vence en 6 días/)).toBeInTheDocument();
+    await userEvent.click(panel.getByRole("button", { name: "Pedir nuevo inicio de sesión" }));
+    expect(api.requireLogin).not.toHaveBeenCalled(); // it asks first
+    await userEvent.click(panel.getByRole("button", { name: "Sí, vencer la sesión ahora" }));
+    expect(api.requireLogin).toHaveBeenCalledWith(20);
+    await userEvent.click(panel.getByRole("switch", { name: "No vencer la sesión de este equipo" }));
+    expect(api.setSessionExpiryExempt).toHaveBeenCalledWith(20, true);
+  });
+
+  it("explains an expired session", async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Ver ficha de hugo@local" }));
+    const panel = within(screen.getByRole("region", { name: "Detalle de hugo@local" }));
+    expect(panel.getByText(/Vencida: no tiene acceso/)).toBeInTheDocument();
+    expect(panel.queryByRole("button", { name: "Pedir nuevo inicio de sesión" })).toBeNull();
+  });
+
+  it("shows an exempt device", async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Ver ficha de ines@local" }));
+    const panel = within(screen.getByRole("region", { name: "Detalle de ines@local" }));
+    expect(panel.getByRole("switch", { name: "No vencer la sesión de este equipo" })).toBeChecked();
+    expect(panel.queryByRole("button", { name: "Pedir nuevo inicio de sesión" })).toBeNull();
+  });
+});
+
+describe("Vencimiento de sesión: casos límite", () => {
+  it("shows a session past its end as expired while the hub catches up", async () => {
+    api.list.mockResolvedValue({ data: [...PEERS, peer({ id: 30, name: "juan@local", owner: "juan", assigned_ip: "100.169.0.60/32",
+      session_expiry_applies: true, session_expires_at: ago(120) })] });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Ver ficha de juan@local" }));
+    const panel = within(screen.getByRole("region", { name: "Detalle de juan@local" }));
+    expect(panel.getByText(/Sesión vencida/)).toBeInTheDocument();
+    expect(panel.queryByText(/vence hoy/)).toBeNull();
+  });
+
+  it("shows when asking for a new sign-in fails", async () => {
+    api.list.mockResolvedValue({ data: [...PEERS, peer({ id: 31, name: "kari@local", owner: "kari", assigned_ip: "100.169.0.61/32",
+      session_expiry_applies: true, session_expires_at: new Date(NOW + 9 * 86400000).toISOString() })] });
+    api.requireLogin.mockRejectedValue(new Error("boom"));
+    api.setSessionExpiryExempt.mockRejectedValue(new Error("boom"));
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Ver ficha de kari@local" }));
+    const panel = within(screen.getByRole("region", { name: "Detalle de kari@local" }));
+    await userEvent.click(panel.getByRole("switch", { name: "No vencer la sesión de este equipo" }));
+    expect(await panel.findByRole("alert")).toHaveTextContent("No se pudo cambiar la sesión del equipo");
+    await userEvent.click(panel.getByRole("button", { name: "Pedir nuevo inicio de sesión" }));
+    await userEvent.click(panel.getByRole("button", { name: "Sí, vencer la sesión ahora" }));
+    expect(api.requireLogin).toHaveBeenCalledWith(31);
+    expect(await panel.findByRole("alert")).toHaveTextContent("No se pudo cambiar la sesión del equipo");
   });
 });

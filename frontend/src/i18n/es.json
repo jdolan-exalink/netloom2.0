@@ -146,7 +146,8 @@
       "pending": "Sin aplicar",
       "sites": "Sitios",
       "approval": "Por aprobar",
-      "posture": "No cumple"
+      "posture": "No cumple",
+      "session": "Sesión vencida"
     },
     "col": {
       "device": "Equipo",
@@ -538,6 +539,21 @@
       "exempt": "Eximir de los requisitos de seguridad",
       "selfReport": "El equipo informa sobre sí mismo: sirve contra descuidos, no contra un cliente modificado.",
       "reported": "Último informe"
+    },
+    "session": {
+      "title": "Sesión",
+      "expired": "Sesión vencida",
+      "expiredDesc": "Vencida: no tiene acceso a ninguna red hasta que la persona vuelva a iniciar sesión desde la app.",
+      "left_one": "vence en {{count}} día",
+      "left_other": "vence en {{count}} días",
+      "today": "vence hoy",
+      "exemptState": "no vence (exento)",
+      "exempt": "No vencer la sesión de este equipo",
+      "require": "Pedir nuevo inicio de sesión",
+      "confirm": "El equipo pierde el acceso ahora y lo recupera cuando la persona vuelva a iniciar sesión.",
+      "confirmYes": "Sí, vencer la sesión ahora",
+      "cancel": "Cancelar",
+      "error": "No se pudo cambiar la sesión del equipo"
     }
   },
   "map": {

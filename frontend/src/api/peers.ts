@@ -38,6 +38,11 @@ export const peersApi = {
 
   /** Device approval: discard the new key (returns the device), or delete the new device. */
   setPostureExempt: (id: number, exempt: boolean) => client.put<Peer>(`/peers/${id}/posture-exempt`, { exempt }),
+  /** Session expiry: leave the device out (or put it back). */
+  setSessionExpiryExempt: (id: number, exempt: boolean) =>
+    client.put<Peer>(`/peers/${id}/session-expiry-exempt`, { exempt }),
+  /** Session expiry: expire the device's session now; it needs a new sign-in. */
+  requireLogin: (id: number) => client.post<Peer>(`/peers/${id}/require-login`),
   reject: (id: number) => client.post<Peer | { deleted: true }>(`/peers/${id}/reject`),
 
   regenerateKeys: (id: number) => client.post<Peer>(`/peers/${id}/regenerate-keys`),

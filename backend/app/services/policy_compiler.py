@@ -137,7 +137,10 @@ def compile_access(db: Session, peer_id: int, force_policies: bool = False) -> A
     config = db.query(ServerConfig).first()
     peer = db.query(Peer).filter(Peer.id == peer_id).first()
     peer_org = peer.org_id if peer is not None else None
-    from app.services import posture_service
+    from app.services import posture_service, session_expiry_service
+    if peer is not None and session_expiry_service.expired(config, peer):
+        # Session expired: nothing at all (not even remediation) until the person signs in again.
+        return AccessRules(full=set())
     if peer is not None and posture_service.quarantined(config, peer):
         # Device posture quarantine: only the remediation networks, firewall on or off.
         return AccessRules(full=posture_service.quarantine_cidrs(db, peer, config))
@@ -500,6 +503,9 @@ def compile_client_allowed_ips(db: Session, peer_id: int, force_split: bool = Fa
     # Device posture quarantine: routes only to the remediation networks, never the default
     # route, so the device keeps its own internet to update itself.
     posture_cfg = db.query(ServerConfig).first()
+    from app.services import session_expiry_service
+    if session_expiry_service.expired(posture_cfg, peer):
+        return []  # session expired: no routes at all until the person signs in again
     quarantine = posture_service.quarantined(posture_cfg, peer)
 
     # Full tunnel: allow everything

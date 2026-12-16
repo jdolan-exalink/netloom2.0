@@ -287,6 +287,24 @@
     "moved": "Device security requirements are now in Access → Posture.",
     "movedLink": "Go to Posture"
   },
+  "sessionExpiry": {
+    "title": "Session expiry",
+    "desc": "People's devices lose access a number of days after their last sign-in, until the person signs in again (password or SSO) from the app. Refreshing the token does not count.",
+    "label": "Expire device sessions",
+    "labelDesc": "Not applied to sites, routers, devices joined with an enrollment key or exempt devices.",
+    "days": "Days since the last sign-in",
+    "range": "Between {{min}} and {{max}} days",
+    "wouldExpire_one": "With {{days}} days, {{count}} device would have an expired session when saved.",
+    "wouldExpire_other": "With {{days}} days, {{count}} devices would have an expired session when saved.",
+    "expired_one": "Today {{count}} device has an expired session.",
+    "expired_other": "Today {{count}} devices have an expired session.",
+    "devices_one": "It would apply to {{count}} person's device.",
+    "devices_other": "It would apply to {{count}} people's devices.",
+    "notes": "When turned on, devices with no recorded sign-in start counting from now. An expired device reaches no network (not even remediation ones). Devices without the app (hand-made WireGuard config) cannot sign in: mark them exempt.",
+    "save": "Save expiry",
+    "saved": "Expiry saved",
+    "saveError": "Could not save the expiry"
+  },
   "scim": {
     "title": "SCIM provisioning",
     "desc": "Entra ID, Okta, JumpCloud, OneLogin or Authentik create, update and deprovision people and groups in NetLoom. People sign in with SSO.",

@@ -322,6 +322,62 @@ def set_posture_exempt(
     return PeerResponse.from_orm_peer(peer, db=db)
 
 
+class SessionExpiryExempt(BaseModel):
+    exempt: bool
+
+
+@router.put("/{peer_id}/session-expiry-exempt", response_model=PeerResponse)
+def set_session_expiry_exempt(
+    peer_id: int,
+    body: SessionExpiryExempt,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
+):
+    """Leave this device out of session expiry (or put it back): e.g. a device without the app."""
+    from app.services import session_expiry_service
+
+    peer = peer_service.get_peer(db, peer_id, org)
+    if not peer:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
+    _protect_system_peer(peer)
+    if peer.session_expiry_exempt != body.exempt:
+        peer.session_expiry_exempt = body.exempt
+        db.commit()
+        audit_log(db, "device.session_expiry_exempt", user_id=user.id, target_type="peer", target_id=peer.id,
+                  details={"exempt": body.exempt})
+        session_expiry_service.refresh(db, [peer])  # exempt: access back at once; not: the clock decides
+    db.refresh(peer)
+    return PeerResponse.from_orm_peer(peer, db=db)
+
+
+@router.post("/{peer_id}/require-login", response_model=PeerResponse)
+def require_login(
+    peer_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
+):
+    """Expire the device's session now: no access until its person signs in again."""
+    from app.models.server_config import ServerConfig
+    from app.services import session_expiry_service
+
+    peer = peer_service.get_peer(db, peer_id, org)
+    if not peer:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
+    _protect_system_peer(peer)
+    if not session_expiry_service.enabled(db.query(ServerConfig).first()):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="El vencimiento de sesión está apagado (Acceso → Postura)")
+    if not session_expiry_service.applies(peer):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="Este equipo no vence: no es de una persona o está exento")
+    session_expiry_service.require_login(db, peer)
+    audit_log(db, "device.session_login_required", user_id=user.id, target_type="peer", target_id=peer.id)
+    db.refresh(peer)
+    return PeerResponse.from_orm_peer(peer, db=db)
+
+
 @router.post("/{peer_id}/regenerate-keys", response_model=PeerResponse)
 def regenerate_keys(
     peer_id: int,

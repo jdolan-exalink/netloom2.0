@@ -1,6 +1,7 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MoveOrgButton } from "@/components/org/MoveOrgButton";
-import { Activity, Download, Pencil, Power, RefreshCw, ShieldCheck, ShieldX, Trash2 } from "lucide-react";
+import { Activity, Download, LogOut, Pencil, Power, RefreshCw, ShieldCheck, ShieldX, Trash2, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { peersApi } from "@/api/peers";
@@ -193,6 +194,10 @@ export function DeviceDetail({ peer, groups, now, onAction, embedded }: Props) {
 
       {peer.peer_type === "roadwarrior" && (peer.posture_status || peer.posture_exempt || peer.posture_quarantined) && (
         <PostureBox peer={peer} />
+      )}
+
+      {peer.peer_type === "roadwarrior" && (peer.session_expiry_applies || peer.session_expiry_exempt) && (
+        <SessionBox key={peer.id} peer={peer} now={now} />
       )}
 
       {/* ── Tabs ─────────────────────────────────────────────────────────── */}
@@ -477,6 +482,73 @@ function PostureBox({ peer }: { peer: Peer }) {
         {t("devices.posture.exempt")}
       </label>
       <p className="text-xs text-on-surface-variant">{t("devices.posture.selfReport")}</p>
+    </section>
+  );
+}
+
+const DAY_MS = 86_400_000;
+
+/** Session expiry: when the device needs a new sign-in, the exemption and "ask for a new sign-in". */
+function SessionBox({ peer, now }: { peer: Peer; now: number }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
+  const done = () => qc.invalidateQueries({ queryKey: ["peers"] });
+  const exempt = useMutation({
+    mutationFn: (value: boolean) => peersApi.setSessionExpiryExempt(peer.id, value),
+    onSuccess: done,
+  });
+  const requireLogin = useMutation({
+    mutationFn: () => peersApi.requireLogin(peer.id),
+    onSuccess: () => {
+      setConfirming(false);
+      return done();
+    },
+  });
+  const left = peer.session_expires_at ? new Date(peer.session_expires_at).getTime() - now : null;
+  // Past its end but not cut yet (the hub checks every minute or so): it is expired all the same.
+  const expired = !!peer.session_expired || (!peer.session_expiry_exempt && left !== null && left <= 0);
+  let state: string;
+  if (peer.session_expiry_exempt) state = t("devices.session.exemptState");
+  else if (expired || left === null) state = t("devices.session.expired");
+  else {
+    state = left < DAY_MS ? t("devices.session.today") : t("devices.session.left", { count: Math.ceil(left / DAY_MS) });
+  }
+  const tone = expired ? "border-danger/40 bg-danger/10" : "border-outline-variant bg-surface-1";
+  return (
+    <section aria-label={t("devices.session.title")} className={cn("flex flex-col gap-2 rounded-m3-lg border p-4", tone)}>
+      <p className="text-sm font-semibold text-on-surface">
+        {t("devices.session.title")}
+        <span className="ml-2 font-normal text-on-surface-variant">· {state}</span>
+      </p>
+      {expired && <p className="text-sm text-on-surface">{t("devices.session.expiredDesc")}</p>}
+      <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-on-surface">
+        <Switch
+          checked={!!peer.session_expiry_exempt}
+          disabled={exempt.isPending}
+          onCheckedChange={(v) => exempt.mutate(v)}
+          aria-label={t("devices.session.exempt")}
+        />
+        {t("devices.session.exempt")}
+      </label>
+      {(exempt.isError || requireLogin.isError) && (
+        <p role="alert" className="text-sm text-danger">{t("devices.session.error")}</p>
+      )}
+      {peer.session_expiry_applies && !expired && (
+        confirming ? (
+          <div className="flex flex-col gap-2 rounded-m3-md bg-warning/10 p-3">
+            <p className="text-sm text-on-surface">{t("devices.session.confirm")}</p>
+            <div className="flex flex-wrap gap-2">
+              <ActionButton icon={LogOut} label={t("devices.session.confirmYes")} onClick={() => requireLogin.mutate()} danger />
+              <ActionButton icon={X} label={t("devices.session.cancel")} onClick={() => setConfirming(false)} />
+            </div>
+          </div>
+        ) : (
+          <div>
+            <ActionButton icon={LogOut} label={t("devices.session.require")} onClick={() => setConfirming(true)} />
+          </div>
+        )
+      )}
     </section>
   );
 }

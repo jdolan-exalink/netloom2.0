@@ -114,6 +114,28 @@ def _posture_fields(peer, db) -> dict:
     }
 
 
+def _session_fields(peer, db) -> dict:
+    """Session expiry (session_expiry_service): does it apply, when it started and ends, expired?"""
+    from app.services import session_expiry_service as sx
+
+    cfg = None
+    if db is not None:
+        from app.models.server_config import ServerConfig
+        cfg = db.query(ServerConfig).first()
+    exempt = bool(getattr(peer, "session_expiry_exempt", False))
+    try:
+        applies = sx.enabled(cfg) and sx.applies(peer)
+    except AttributeError:  # a partial object (tests, previews)
+        applies = False
+    return {
+        "session_expiry_applies": applies,
+        "session_started_at": _utc_iso(getattr(peer, "session_started_at", None)),
+        "session_expires_at": _utc_iso(sx.expires_at(cfg, peer)) if applies else None,
+        "session_expired": bool(applies and getattr(peer, "session_expired", False)),
+        "session_expiry_exempt": exempt,
+    }
+
+
 class PeerResponse(BaseModel):
     id: int
     org_id: int = 1
@@ -146,6 +168,12 @@ class PeerResponse(BaseModel):
     posture_exempt: bool = False
     posture_quarantined: bool = False
     posture_mdm: list[dict] = []  # MDM/EDR verdicts (docs/MDM-EDR.md)
+    # Session expiry: applies = the setting is on and this is a person's device, not exempt.
+    session_expiry_applies: bool = False
+    session_started_at: str | None = None
+    session_expires_at: str | None = None
+    session_expired: bool = False
+    session_expiry_exempt: bool = False
     is_system: bool = False
     group_ids: list[int] = []
     created_at: str
@@ -207,6 +235,7 @@ class PeerResponse(BaseModel):
             approval_status=getattr(peer, "approval_status", None) or "approved",
             pending_public_key=getattr(peer, "pending_public_key", None),
             **_posture_fields(peer, db),
+            **_session_fields(peer, db),
             is_system=getattr(peer, 'is_system', False),
             group_ids=group_ids,
             created_at=_utc_iso(peer.created_at),

@@ -287,6 +287,24 @@
     "moved": "Los requisitos de seguridad de los equipos ahora están en Acceso → Postura.",
     "movedLink": "Ir a Postura"
   },
+  "sessionExpiry": {
+    "title": "Vencimiento de sesión",
+    "desc": "Los equipos de las personas pierden el acceso a los días de su último inicio de sesión, hasta que la persona vuelve a iniciar sesión (contraseña o SSO) desde la app. Renovar el token no cuenta.",
+    "label": "Vencer la sesión de los equipos",
+    "labelDesc": "No se aplica a sitios, routers, equipos dados de alta con una clave de alta ni a los equipos exentos.",
+    "days": "Días desde el último inicio de sesión",
+    "range": "Entre {{min}} y {{max}} días",
+    "wouldExpire_one": "Con {{days}} días, {{count}} equipo quedaría con la sesión vencida al guardar.",
+    "wouldExpire_other": "Con {{days}} días, {{count}} equipos quedarían con la sesión vencida al guardar.",
+    "expired_one": "Hoy {{count}} equipo tiene la sesión vencida.",
+    "expired_other": "Hoy {{count}} equipos tienen la sesión vencida.",
+    "devices_one": "Se aplicaría a {{count}} equipo de una persona.",
+    "devices_other": "Se aplicaría a {{count}} equipos de personas.",
+    "notes": "Al prenderlo, los equipos sin un inicio de sesión registrado empiezan a contar desde ahora. Un equipo vencido no llega a ninguna red (ni a las de remediación). Los equipos sin la app (configuración WireGuard a mano) no pueden iniciar sesión: marcalos como exentos.",
+    "save": "Guardar vencimiento",
+    "saved": "Vencimiento guardado",
+    "saveError": "No se pudo guardar el vencimiento"
+  },
   "scim": {
     "title": "Aprovisionamiento SCIM",
     "desc": "Entra ID, Okta, JumpCloud, OneLogin o Authentik crean, actualizan y dan de baja personas y grupos en NetLoom. Las personas entran con el SSO.",

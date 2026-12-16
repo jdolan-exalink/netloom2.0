@@ -33,6 +33,8 @@ class ClientLoginResponse(BaseModel):
     device_id: Optional[int] = None
     requires_registration: bool = True
     approval_status: str = "approved"  # "pending": an admin must approve this device or its new key
+    # Session expiry (docs/CLIENT_API.md): when the device needs a new sign-in; null: it does not expire.
+    session_expires_at: datetime | None = None
 
 
 # ── Client Config ─────────────────────────────────────────────
@@ -70,6 +72,9 @@ class FullConfigResponse(BaseModel):
     approval_status: str = "approved"
     # Device posture: {"status": ok|failing|unknown|None, "quarantined": bool, "failures": [...]}
     posture: dict | None = None
+    # Session expiry: true = no access until the person signs in again (POST /login or SSO).
+    session_expired: bool = False
+    session_expires_at: datetime | None = None
 
 
 # ── Delta Sync ────────────────────────────────────────────────
@@ -93,6 +98,7 @@ class ConfigVersionResponse(BaseModel):
     current_revision: int
     last_updated_at: Optional[datetime] = None
     approval_status: str = "approved"
+    session_expired: bool = False
 
 
 # ── Client Status ─────────────────────────────────────────────
