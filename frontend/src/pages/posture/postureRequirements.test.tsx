@@ -15,6 +15,8 @@ import { isCidr } from "./RequirementFields";
 const api = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), geoip: vi.fn() }));
 vi.mock("@/api/posture-checks", () => ({ postureChecksApi: api }));
 
+const NOW = Date.UTC(2026, 11, 16, 12, 0, 0);
+
 const OFICINA: PostureCheck = {
   id: 1, org_id: 1, name: "Oficina", description: null, min_os: {}, disk_encryption: false, antivirus: false,
   firewall: false, managed: false, rule_count: 1, failing_devices: 0,
@@ -114,8 +116,9 @@ describe("Postura por ubicación, red y proceso", () => {
   });
 
   it("knows every country code once", () => {
-    expect(COUNTRY_CODES).toHaveLength(249);
-    expect(new Set(COUNTRY_CODES).size).toBe(249);
+    expect(COUNTRY_CODES).toContain("XK");
+    expect(COUNTRY_CODES).toHaveLength(250);
+    expect(new Set(COUNTRY_CODES).size).toBe(250);
   });
 
   it("shows the device's public IP, where it came from and its country", () => {
@@ -127,12 +130,14 @@ describe("Postura por ubicación, red y proceso", () => {
       applied_config_revision: 1, last_config_applied_at: null, last_config_downloaded_at: null,
       last_seen_at: null, last_handshake: 0, owner: null, posture_status: "ok",
       posture_public_ip: "181.10.20.30", posture_public_ip_source: "wireguard", posture_country: "AR",
+      posture_public_ip_at: new Date(NOW - 5 * 60_000).toISOString(), posture_public_ip_stale: true,
       posture_checks: [{ id: 1, name: "Oficina", status: "failing",
         failures: [{ check: "location", message: "Ubicación: sin dato (no hay base GeoIP cargada)" }] }],
     } as Peer;
-    wrap(<DeviceDetail now={Date.now()} groups={[]} onAction={() => {}} peer={peer} />);
+    wrap(<DeviceDetail now={NOW} groups={[]} onAction={() => {}} peer={peer} />);
     const line = screen.getByText("IP pública:").closest("p")!;
-    expect(line).toHaveTextContent("IP pública: 181.10.20.30 · WireGuard · Argentina (AR)");
+    expect(line).toHaveTextContent("IP pública: 181.10.20.30 · WireGuard · Argentina (AR) · vista hace 5 min");
+    expect(line).toHaveTextContent("Vista hace demasiado");
     expect(screen.getByText(/no hay base GeoIP cargada/)).toBeInTheDocument();
   });
 });

@@ -99,6 +99,8 @@
     "unknown": "Sin datos",
     "publicIp": "IP pública:",
     "countryUnknown": "país desconocido",
+    "seen": "vista {{ago}}",
+    "stale": "Vista hace demasiado: los checks de ubicación y de IP pública no se cumplen hasta que vuelva a verse.",
     "source": {
       "wireguard": "WireGuard",
       "api": "API de la app"

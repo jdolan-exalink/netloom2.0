@@ -58,6 +58,8 @@ export interface Peer {
   posture_public_ip_source?: "wireguard" | "api" | null;
   posture_public_ip_at?: string | null;
   posture_country?: string | null;
+  /** Last seen longer ago than the server's window: location and network checks fail. */
+  posture_public_ip_stale?: boolean;
   is_system: boolean;
   group_ids: number[];
   created_at: string;

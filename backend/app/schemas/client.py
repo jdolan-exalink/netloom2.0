@@ -116,34 +116,26 @@ class ClientPosture(BaseModel):
     # To find the device in the MDM/EDR integrations (docs/MDM-EDR.md).
     hostname: Optional[str] = Field(None, max_length=255)
     serial_number: Optional[str] = Field(None, max_length=128)
-    # The device's local networks ("192.168.1.23/24" is kept as 192.168.1.0/24; invalid ones are
-    # dropped), for network-range posture checks. Missing: unknown.
-    local_networks: Optional[list[Annotated[str, Field(max_length=64)]]] = Field(None, max_length=32)
+    # The device's local networks ("192.168.1.23/24" is kept as 192.168.1.0/24), for network-range
+    # posture checks. Never refuses the heartbeat: invalid entries are dropped, the rest normalized,
+    # de-duplicated, sorted and capped at 32 (the tunnel's own subnets are dropped by the handler).
+    # Missing: unknown.
+    local_networks: Optional[list] = None
     # Whether each process GET /config's posture.processes asked about is running. Missing: unknown.
-    processes: Optional[dict[Annotated[str, Field(max_length=512)], bool]] = None
+    # Entries that are not "<text up to 512>": bool are dropped; at most 64 are kept.
+    processes: Optional[dict] = None
 
-    @field_validator("local_networks")
+    @field_validator("local_networks", mode="before")
     @classmethod
     def _local_networks(cls, v):
-        if v is None:
-            return v
-        import ipaddress
-        out = []
-        for text in v:
-            try:
-                net = str(ipaddress.ip_network(text.strip(), strict=False))
-            except ValueError:
-                continue
-            if net not in out:
-                out.append(net)
-        return out
+        from app.services.posture_requirements import clean_reported_networks
+        return clean_reported_networks(v, limit=256)  # the handler drops tunnel subnets, then caps at 32
 
-    @field_validator("processes")
+    @field_validator("processes", mode="before")
     @classmethod
     def _processes(cls, v):
-        if v is not None and len(v) > 64:
-            raise ValueError("At most 64 processes")
-        return v
+        from app.services.posture_requirements import clean_reported_processes
+        return clean_reported_processes(v)
 
 
 class ClientStatusRequest(BaseModel):

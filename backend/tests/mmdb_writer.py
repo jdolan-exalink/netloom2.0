@@ -45,7 +45,9 @@ def write(path, networks: dict[str, str], build_epoch: int = 1_765_843_200,
         offsets[country] = len(data)
         data += encode({"country": {"iso_code": country, "names": {"en": country}}})
     nodes: list[list] = [[None, None]]
-    for cidr, country in networks.items():
+    # Shorter prefixes first: a longer one inside them splits their record (nested networks work).
+    for cidr, country in sorted(networks.items(), key=lambda kv: ipaddress.ip_network(kv[0]).prefixlen
+                                + (96 if ipaddress.ip_network(kv[0]).version == 4 else 0)):
         net = ipaddress.ip_network(cidr)
         if net.version == 4:
             bits, plen = int(net.network_address), net.prefixlen + 96
@@ -59,7 +61,7 @@ def write(path, networks: dict[str, str], build_epoch: int = 1_765_843_200,
                 break
             nxt = nodes[node][bit]
             if not (isinstance(nxt, tuple) and nxt[0] == "node"):
-                nodes.append([None, None])
+                nodes.append([nxt, nxt])  # an enclosing network's data goes down both sides
                 nodes[node][bit] = ("node", len(nodes) - 1)
             node = nodes[node][bit][1]
     count = len(nodes)

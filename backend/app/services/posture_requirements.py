@@ -11,6 +11,17 @@ ACTIONS = ("allow", "deny")
 PROCESS_PLATFORMS = ("windows", "macos", "linux")  # mobile apps cannot see other processes
 MAX_COUNTRIES, MAX_CIDRS, MAX_PROCESSES, MAX_PROCESS_LEN = 250, 64, 16, 512
 COUNTRY_RE = re.compile(r"^[A-Z]{2}$")
+MAX_REPORTED_PROCESSES = 64  # what an app reports and what GET /config may ask, per organization
+# ISO 3166-1 alpha-2 (officially assigned) plus XK (Kosovo, used by MaxMind and DB-IP).
+COUNTRIES = frozenset((
+    "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ "
+    "CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR "
+    "GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO "
+    "JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR "
+    "MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO "
+    "RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV "
+    "TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW XK"
+).split())
 
 
 class Source(NamedTuple):
@@ -52,7 +63,7 @@ def clean_location(value: dict | None) -> dict | None:
     countries: list[str] = []
     for code in _strings(value.get("countries")):
         code = code.strip().upper()
-        if not COUNTRY_RE.match(code):
+        if not COUNTRY_RE.match(code) or code not in COUNTRIES:
             raise ValueError(f"Código de país inválido: {code} (dos letras, ISO 3166-1)")
         if code not in countries:
             countries.append(code)
@@ -147,7 +158,7 @@ def processes_for(checks, platform: str | None) -> list[str]:
         for plat, names in processes(check).items():
             if platform is None or plat == platform:
                 out.update(names)
-    return sorted(out)
+    return sorted(out)[:MAX_REPORTED_PROCESSES]
 
 
 # --- evaluation --------------------------------------------------------------------------------
@@ -157,6 +168,7 @@ _UNKNOWN_WHY = {
     "not_public": "la IP {ip} no es pública",
     "no_database": "no hay base GeoIP cargada",
     "not_found": "la IP {ip} no figura en la base GeoIP",
+    "stale": "la IP pública {ip} se vio por última vez hace más de {fresh} min",
 }
 
 
@@ -170,11 +182,16 @@ def _nets(cidrs) -> list:
     return out
 
 
+def _fresh_minutes() -> int:
+    from app.services.posture_service import public_ip_fresh
+    return int(public_ip_fresh().total_seconds() // 60)
+
+
 def _location_failure(rule: dict, source: Source | None) -> str | None:
     country = source.country if source else None
     if not country:
         reason = (source.reason if source else None) or "no_ip"
-        why = _UNKNOWN_WHY.get(reason, _UNKNOWN_WHY["no_ip"]).format(ip=source.ip if source else "")
+        why = _UNKNOWN_WHY.get(reason, _UNKNOWN_WHY["no_ip"]).format(ip=source.ip if source else "", fresh=_fresh_minutes())
         return f"Ubicación: sin dato ({why})"
     listed = country in rule["countries"]
     if rule["action"] == "allow" and not listed:
@@ -185,6 +202,8 @@ def _location_failure(rule: dict, source: Source | None) -> str | None:
 
 
 def _public_failure(rule: dict, source: Source | None) -> str | None:
+    if source is not None and source.reason == "stale":
+        return "IP pública: sin dato (vieja)"
     try:
         ip = ipaddress.ip_address(source.ip) if source and source.ip else None
     except ValueError:
@@ -259,4 +278,47 @@ def failures(cfg, report: dict, source: Source | None) -> list[dict]:
     message = _process_failure(cfg, report)
     if message:
         out.append({"check": "process", "message": message})
+    return out
+
+
+# --- what the app reports ------------------------------------------------------------------------
+
+MAX_LOCAL_NETWORKS = 32
+
+
+def _net_key(net):
+    return (net.version, int(net.network_address), net.prefixlen)
+
+
+def clean_reported_networks(value, exclude=(), limit: int = MAX_LOCAL_NETWORKS) -> list[str] | None:
+    """The report's ``local_networks``: normalized (host bits dropped), without the tunnel's own
+    subnets (``exclude``), de-duplicated, sorted (IPv4 first, by address) and capped at ``limit``. Not a
+    list: unknown (None). Never raises: a heartbeat is not refused for this."""
+    if not isinstance(value, list):
+        return None
+    nets = set()
+    for text in value:
+        if not isinstance(text, str) or len(text) > 64:
+            continue
+        try:
+            net = ipaddress.ip_network(text.strip(), strict=False)
+        except ValueError:
+            continue
+        if any(net.version == t.version and net.subnet_of(t) for t in exclude):
+            continue
+        nets.add(net)
+    return [str(n) for n in sorted(nets, key=_net_key)[:limit]]
+
+
+def clean_reported_processes(value) -> dict[str, bool] | None:
+    """The report's ``processes``: ``{"<up to 512 chars>": bool}``, at most 64 entries (the most
+    GET /config asks for); anything else is dropped. Never raises."""
+    if not isinstance(value, dict):
+        return None
+    out: dict[str, bool] = {}
+    for key in sorted(k for k in value if isinstance(k, str)):
+        if len(out) >= MAX_REPORTED_PROCESSES:
+            break
+        if len(key) <= MAX_PROCESS_LEN and isinstance(value[key], bool):
+            out[key] = value[key]
     return out

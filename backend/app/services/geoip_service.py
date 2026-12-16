@@ -24,6 +24,14 @@ _lock = threading.Lock()
 _reader = None
 _signature: tuple | None = None  # (path, mtime_ns, size) of the loaded file; None: never looked
 _error: str | None = None
+_checked_at: float | None = None  # when _current last looked at the file (monotonic seconds)
+RECHECK_EVERY = 60.0  # any process notices a new file within a minute (passive nodes, the panel)
+_generation = 0  # bumps whenever another database (or none) is loaded
+
+
+def _monotonic() -> float:
+    import time
+    return time.monotonic()
 
 
 def db_path() -> str:
@@ -34,14 +42,10 @@ def db_path() -> str:
 
 def reset() -> None:
     """Forget the loaded database (tests; the next use loads it again)."""
-    global _reader, _signature, _error
+    global _reader, _signature, _error, _checked_at, _generation
     with _lock:
-        if _reader is not None:
-            try:
-                _reader.close()
-            except Exception:  # noqa: BLE001
-                pass
-        _reader, _signature, _error = None, None, None
+        _reader, _signature, _error, _checked_at = None, None, None, None
+        _generation += 1
 
 
 def _file_signature(path: str) -> tuple:
@@ -54,33 +58,44 @@ def _file_signature(path: str) -> tuple:
 
 def reload_if_changed() -> bool:
     """Open the database again when its file appeared, changed or went away. True when what is
-    loaded changed (the caller re-evaluates location checks)."""
-    global _reader, _signature, _error
+    loaded changed (the caller re-evaluates location checks).
+
+    The whole file is read into memory (MODE_MEMORY): overwriting it in place cannot break lookups,
+    and the old reader is not closed (lookups running in other threads may hold it; it goes away
+    with its last reference). Update the file with an atomic ``mv`` anyway, so no process reads a
+    half-written copy."""
+    global _reader, _signature, _error, _checked_at, _generation
     path = db_path()
     sig = _file_signature(path)
     with _lock:
+        _checked_at = _monotonic()
         if sig == _signature:
             return False
-        old = _reader
-        _reader, _error = None, None
+        reader, error = None, None
         if sig[1] is not None:
             try:
                 import maxminddb
-                _reader = maxminddb.open_database(path)
+                reader = maxminddb.open_database(path, maxminddb.MODE_MEMORY)
             except Exception as exc:  # noqa: BLE001  a broken or foreign file: no database
-                _error = str(exc) or exc.__class__.__name__
-                logger.warning("GeoIP database %s could not be opened: %s", path, _error)
-        _signature = sig
-        if old is not None:
-            try:
-                old.close()
-            except Exception:  # noqa: BLE001
-                pass
+                error = str(exc) or exc.__class__.__name__
+                logger.warning("GeoIP database %s could not be opened: %s", path, error)
+        if reader is None and error is not None and _reader is not None:
+            # A broken copy (half-written, wrong file): keep answering with the last good one.
+            _error, _signature = error, sig
+            return False
+        _reader, _error, _signature = reader, error, sig
+        _generation += 1
         return True
 
 
+def generation() -> int:
+    """Changes whenever the loaded database changes (whoever noticed it first)."""
+    _current()
+    return _generation
+
+
 def _current():
-    if _signature is None:
+    if _signature is None or _checked_at is None or _monotonic() - _checked_at >= RECHECK_EVERY:
         reload_if_changed()
     return _reader
 

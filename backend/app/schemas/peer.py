@@ -108,9 +108,11 @@ def _source_fields(peer) -> dict:
     ip = getattr(peer, "public_ip", None)
     if getattr(peer, "peer_type", None) != "roadwarrior" or not ip:
         return {}
-    from app.services import geoip_service
+    from app.services import geoip_service, posture_service
     at = getattr(peer, "public_ip_at", None)
+    stale = posture_service.source_of(peer).reason == "stale"
     return {
+        "posture_public_ip_stale": stale,
         "posture_public_ip": ip,
         "posture_public_ip_source": getattr(peer, "public_ip_source", None),
         "posture_public_ip_at": _utc_iso(at) if at else None,
@@ -205,6 +207,7 @@ class PeerResponse(BaseModel):
     posture_public_ip_source: str | None = None  # wireguard | api
     posture_public_ip_at: str | None = None
     posture_country: str | None = None
+    posture_public_ip_stale: bool = False  # last seen too long ago: location / network checks fail
     is_system: bool = False
     group_ids: list[int] = []
     created_at: str

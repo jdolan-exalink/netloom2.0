@@ -98,3 +98,30 @@ PostgreSQL.
   Queda documentado en `docs/CLIENT_API.md`.
 - Terraform.
 - Ubicación por ciudad o ASN.
+
+## Correcciones de la revisión
+- **IP vieja = sin dato.** Una IP pública que no se vuelve a ver en `public_ip_fresh` (30 min, o
+  dos ventanas de WireGuard si `NETLOOM_ALERT_INTERVAL` es más largo) pasa a "stale": ubicación e
+  IP pública no se cumplen. Elegí 30 min porque un equipo conectado se re-sella cada 5 min (poller
+  o heartbeat) y la ventana de WireGuard es de 15: dos ventanas sin verlo es que se fue. La vuelta
+  de alertas reevalúa a los equipos cuya IP se vence con un check todavía cumplido; volver a verla
+  reevalúa.
+- Ventanas derivadas del intervalo de alertas (`t = max(15 s, NETLOOM_ALERT_INTERVAL)`): re-sellado
+  5·t, preferencia de WireGuard/relay 15·t, frescura máx(30 min, 30·t).
+- **Relay TLS:** registra el par TCP como IP pública (fuente `relay`, misma prioridad que
+  WireGuard) al conectar y cada 5 min; sin peer id, el único equipo activo del usuario.
+- **IPv4/IPv6:** **decisión propia:** el heartbeat no cambia de familia mientras la IP guardada
+  esté fresca; WireGuard y el relay sí pueden.
+- **Heartbeat nunca rechazado** por `local_networks` (normalizadas, sin las subredes del túnel,
+  sin repetidas, ordenadas y recortadas a 32) ni por `processes` (se descarta lo inválido y lo que
+  pase de 64). Una organización pide como máximo 64 procesos distintos en total (422 al crear o
+  editar un check que lo supere), así `GET /config` nunca pide más de lo que el heartbeat acepta.
+- **Cambios de procesos:** `config_changed` por el socket de eventos a los equipos de la
+  organización, y la respuesta del heartbeat trae `posture.processes`.
+- **Base GeoIP:** se lee entera a memoria (`MODE_MEMORY`); el lector viejo no se cierra (lo pueden
+  estar usando); cualquier proceso vuelve a mirar el archivo cada 60 s; una copia rota deja la
+  última buena; se recomienda reemplazarla con `mv` atómico.
+- **Costo:** sin checks de ubicación ni de IP pública, la vuelta de alertas no hace `wg show` ni
+  toca equipos.
+- **Países:** se validan contra ISO 3166-1 alfa-2 más `XK` ("UK" y "XX" son 422).
+- `FORWARDED_ALLOW_IPS="*"` permite falsear la IP del heartbeat con `X-Forwarded-For`: documentado.

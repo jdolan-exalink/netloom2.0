@@ -99,6 +99,8 @@
     "unknown": "No data",
     "publicIp": "Public IP:",
     "countryUnknown": "unknown country",
+    "seen": "seen {{ago}}",
+    "stale": "Seen too long ago: location and public IP checks fail until it is seen again.",
     "source": {
       "wireguard": "WireGuard",
       "api": "App API"

@@ -16,9 +16,12 @@ Newest first.
   **processes** that must be running, per desktop platform. Unknown (no database, private/CGNAT
   address, an app that does not report the new fields) fails, and the failure says why. The hub
   keeps each device's public IP (WireGuard endpoint while online, otherwise the heartbeat's
-  address) and re-evaluates only when it changes or the database file changes. Access → Posture
-  shows the GeoIP database status and the check form gets Location, Network and Processes
-  sections; the device detail shows the public IP, its source and country. Client API: optional
+  address; for relayed devices the relay's TCP peer) and re-evaluates only when it changes, goes
+  stale (not seen for 30 minutes: then location and public-IP checks fail) or the database file
+  changes. Access → Posture shows the GeoIP database status and the check form gets Location,
+  Network and Processes sections; the device detail shows the public IP, its source, country and
+  age. Process list changes reach the apps through `config_changed` and the heartbeat response.
+  Client API: optional
   `local_networks` and `processes` in the heartbeat's `posture`, and `posture.processes` in
   `GET /config` (what to look for). Not part of the global requirements. New dependency:
   `maxminddb`. New: `GET /api/posture-checks/geoip`. Migration `6e0c0de00001`.

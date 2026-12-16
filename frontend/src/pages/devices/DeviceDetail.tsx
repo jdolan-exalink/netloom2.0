@@ -20,6 +20,7 @@ import { DeviceIcon } from "./DeviceIcon";
 import { awaitsApproval } from "./DeviceFilters";
 import { Switch } from "@/components/ui/switch";
 import { countryName } from "@/lib/countries";
+import { parseServerDate } from "@/api/alerts";
 
 interface Props {
   peer: Peer;
@@ -196,7 +197,7 @@ export function DeviceDetail({ peer, groups, now, onAction, embedded }: Props) {
 
       {peer.peer_type === "roadwarrior" && (peer.posture_status || peer.posture_exempt || peer.posture_quarantined
         || (peer.posture_checks ?? []).length > 0 || !!peer.posture_public_ip) && (
-        <PostureBox peer={peer} />
+        <PostureBox peer={peer} now={now} />
       )}
 
       {peer.peer_type === "roadwarrior" && (peer.session_expiry_applies || peer.session_expiry_exempt) && (
@@ -434,8 +435,10 @@ export function DeviceDetail({ peer, groups, now, onAction, embedded }: Props) {
 
 
 /** Where the device's traffic comes from: location and network posture checks use it. */
-function PublicIpLine({ peer }: { peer: Peer }) {
+function PublicIpLine({ peer, now }: { peer: Peer; now: number }) {
   const { t, i18n } = useTranslation();
+  const seenAt = peer.posture_public_ip_at ? parseServerDate(peer.posture_public_ip_at).getTime() : NaN;
+  const ago = Number.isNaN(seenAt) ? null : formatAgo(Math.max(0, Math.floor((now - seenAt) / 1000)), t);
   const country = peer.posture_country
     ? `${countryName(peer.posture_country, i18n.language || "es")} (${peer.posture_country})`
     : t("postureChecks.device.countryUnknown");
@@ -447,12 +450,16 @@ function PublicIpLine({ peer }: { peer: Peer }) {
         <span className="text-on-surface-variant"> · {t(`postureChecks.device.source.${peer.posture_public_ip_source}`)}</span>
       )}
       {" · "}{country}
+      {ago && <span className="text-on-surface-variant"> · {t("postureChecks.device.seen", { ago })}</span>}
+      {peer.posture_public_ip_stale && (
+        <span className="block text-xs text-danger">{t("postureChecks.device.stale")}</span>
+      )}
     </p>
   );
 }
 
 /** Device posture: what the device reported, what fails, and the exemption switch. */
-function PostureBox({ peer }: { peer: Peer }) {
+function PostureBox({ peer, now }: { peer: Peer; now: number }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const exempt = useMutation({
@@ -473,7 +480,7 @@ function PostureBox({ peer }: { peer: Peer }) {
         )}
       </p>
       {peer.posture_quarantined && <p className="text-sm text-on-surface">{t("devices.posture.quarantineDesc")}</p>}
-      {peer.posture_public_ip && <PublicIpLine peer={peer} />}
+      {peer.posture_public_ip && <PublicIpLine peer={peer} now={now} />}
       {!peer.posture_exempt && failures.length > 0 && (
         <ul className="list-disc pl-5 text-sm text-on-surface">
           {failures.map((f) => <li key={f.check}>{f.message}</li>)}

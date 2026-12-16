@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { PLATFORMS, REQUIREMENTS, requirementLabelKey } from "@/pages/settings/PostureSettings";
+import { errorDetail } from "@/lib/roles";
 import { usePostureChecks } from "./PostureCheckPicker";
 import { LocationFields, NetworkFields, ProcessFields } from "./RequirementFields";
 
@@ -282,7 +283,9 @@ function CheckForm({ initial, onClose, onSaved }: { initial: PostureCheck | null
           <ProcessFields value={form.processes} onChange={(processes) => set({ processes })} />
           {save.isError && (
             <p role="alert" className="text-sm text-danger">
-              {errorStatus(save.error) === 409 ? t("postureChecks.form.nameTaken") : t("postureChecks.form.saveError")}
+              {errorStatus(save.error) === 409
+                ? t("postureChecks.form.nameTaken")
+                : errorDetail(save.error) ?? t("postureChecks.form.saveError")}
             </p>
           )}
           <DialogFooter>

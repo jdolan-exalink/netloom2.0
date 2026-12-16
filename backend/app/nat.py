@@ -29,6 +29,7 @@ BINDING_SUCCESS = 0x0101
 XOR_MAPPED_ADDRESS = 0x0020
 MAX_FRAME = 65535
 RELAY_HELLO = b"NLRELAY1 "
+RELAY_SEEN_EVERY = 300  # seconds between "this device is still at this address" while relayed
 
 
 # ── STUN ─────────────────────────────────────────────────────────────────────
@@ -113,8 +114,12 @@ def parse_hello(line: bytes) -> tuple[str, int | None] | None:
 
 
 async def handle_relay(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, wg_addr: tuple[str, int],
-                       verify, route=None) -> None:
+                       verify, route=None, seen=None) -> None:
     """One agent connection: authenticate, then shuttle frames <-> one UDP socket to WireGuard.
+
+    `seen(user_id, peer_id, (ip, port))` (blocking, run in a worker thread) records the TCP peer as
+    the device's public source IP (posture checks by location / network): on connect and every
+    RELAY_SEEN_EVERY seconds while frames flow. WireGuard itself only sees 127.0.0.1 here.
 
     `route(user_id, peer_id)` (blocking, run in a worker thread) picks the local WireGuard
     port for that agent; None refuses the session. Without it every agent goes to `wg_addr`.
@@ -135,12 +140,26 @@ async def handle_relay(reader: asyncio.StreamReader, writer: asyncio.StreamWrite
             return
         writer.write(b"OK\n")
         loop = asyncio.get_running_loop()
+        last_seen = None
+
+        async def note() -> None:
+            nonlocal last_seen
+            last_seen = loop.time()
+            if seen is not None and peer:
+                try:
+                    await loop.run_in_executor(None, seen, user_id, hello[1], peer)
+                except Exception as e:  # noqa: BLE001  never drops the session
+                    logger.warning("relay: recording the source of %s failed: %s", peer, e)
+
+        await note()
         transport, _ = await loop.create_datagram_endpoint(lambda: _ToWireGuard(writer), remote_addr=target)
         logger.info("relay: %s connected", peer)
         while True:
             head = await reader.readexactly(2)
             (size,) = struct.unpack("!H", head)
             transport.sendto(await reader.readexactly(size))
+            if loop.time() - last_seen >= RELAY_SEEN_EVERY:
+                await note()
     except (asyncio.IncompleteReadError, asyncio.TimeoutError, ConnectionError, ssl.SSLError):
         pass
     finally:
@@ -151,9 +170,32 @@ async def handle_relay(reader: asyncio.StreamReader, writer: asyncio.StreamWrite
 
 
 async def serve_relay(port: int, wg_port: int, ssl_ctx: ssl.SSLContext | None, verify, host: str = "0.0.0.0",
-                      route=None):
+                      route=None, seen=None):
     return await asyncio.start_server(
-        lambda r, w: handle_relay(r, w, ("127.0.0.1", wg_port), verify, route), host, port, ssl=ssl_ctx)
+        lambda r, w: handle_relay(r, w, ("127.0.0.1", wg_port), verify, route, seen), host, port, ssl=ssl_ctx)
+
+
+def relay_seen(db, user_id: int, peer_id: int | None, addr, now=None) -> None:
+    """A relayed agent connected from ``addr``: that is its device's public source IP, seen by the
+    hub itself (source "relay", like a WireGuard endpoint). Without a peer id (older agents): the
+    user's only active device. Re-evaluates its posture checks when the address changed."""
+    from app.models.peer import Peer
+    from app.services import posture_service
+
+    q = db.query(Peer).filter(Peer.user_id == user_id, Peer.peer_type == "roadwarrior",
+                              Peer.revoked_at.is_(None), Peer.is_enabled == True)  # noqa: E712
+    if peer_id is not None:
+        q = q.filter(Peer.id == peer_id)
+    peers = q.all()
+    if len(peers) != 1:
+        return
+    peer = peers[0]
+    now = now or posture_service._utcnow()
+    moved = posture_service.note_public_ip(peer, addr[0] if addr else None, "relay", now,
+                                           posture_service.tunnel_networks(db))
+    db.commit()
+    if moved and posture_service.source_matters(db, peer):
+        posture_service.refresh(db, [peer], now)
 
 
 def relay_port_for(db, user_id: int, peer_id: int | None, default_port: int) -> int | None:
@@ -200,10 +242,14 @@ def start_relay(port: int, wg_port: int, cert: str, key: str) -> None:
             logger.warning("relay: %s", e)
             return wg_port if peer_id is None else None
 
+    def seen(user_id: int, peer_id: int | None, addr) -> None:
+        with SessionLocal() as db:
+            relay_seen(db, user_id, peer_id, addr)
+
     def run() -> None:
         loop = asyncio.new_event_loop()
         server = loop.run_until_complete(serve_relay(port, wg_port, ctx, lambda tok: verify_token(tok, CLIENT),
-                                                     route=route))
+                                                     route=route, seen=seen))
         print(f"==> WireGuard relay on tls://0.0.0.0:{port}")
         loop.run_until_complete(server.serve_forever())
 

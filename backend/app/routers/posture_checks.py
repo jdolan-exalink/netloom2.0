@@ -114,6 +114,13 @@ def _taken(db: Session, org_id: int, name: str, exclude: int | None = None) -> b
     return q.first() is not None
 
 
+def _budget(db: Session, org_id: int, check_id: int | None, processes: dict | None) -> None:
+    try:
+        posture_check_service.check_process_budget(db, org_id, check_id, processes)
+    except posture_check_service.PostureCheckError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from None
+
+
 def _reapply(db: Session) -> None:
     """Results for every device now, then routes, hub firewall and mesh."""
     from app.services.sync_service import apply_permission_changes
@@ -155,12 +162,15 @@ def create_check(body: PostureCheckCreate, db: Session = Depends(get_db), user: 
     data = body.model_dump()
     data["min_os"] = json.dumps(data["min_os"]) if data["min_os"] else None
     data["processes"] = data["processes"] or None
+    _budget(db, org_id, None, data["processes"])
     check = PostureCheck(org_id=org_id, **data)
     db.add(check)
     db.commit()
     audit_log(db, "posture_check.create", user_id=user.id, target_type="posture_check", target_id=check.id,
               changes=audit_diff({}, audit_snapshot(check, AUDIT_FIELDS)), org_id=org_id)
     posture_service.refresh(db, apply=False)  # no rule uses it yet: nothing to re-apply
+    if check.processes:
+        posture_check_service.notify_process_change(db, org_id)
     return _out(db, [check])[0]
 
 
@@ -171,6 +181,9 @@ def update_check(check_id: int, body: PostureCheckUpdate, db: Session = Depends(
     data = body.model_dump(exclude_unset=True)
     if data.get("name") and _taken(db, check.org_id, data["name"], exclude=check.id):
         raise HTTPException(status.HTTP_409_CONFLICT, "Ya hay un check de postura con ese nombre")
+    if "processes" in data:
+        _budget(db, check.org_id, check.id, data["processes"])
+    processes_before = posture_check_service.org_processes(db, check.org_id)
     before = audit_snapshot(check, AUDIT_FIELDS)
     for key, value in data.items():
         if key == "min_os":
@@ -185,6 +198,8 @@ def update_check(check_id: int, body: PostureCheckUpdate, db: Session = Depends(
         audit_log(db, "posture_check.update", user_id=user.id, target_type="posture_check", target_id=check.id,
                   changes=changes, org_id=check.org_id)
     _reapply(db)
+    if posture_check_service.org_processes(db, check.org_id) != processes_before:
+        posture_check_service.notify_process_change(db, check.org_id)
     return _out(db, [check])[0]
 
 
@@ -197,6 +212,7 @@ def delete_check(check_id: int, force: bool = False, db: Session = Depends(get_d
         raise HTTPException(status.HTTP_409_CONFLICT, detail={
             "message": "Hay reglas que piden este check de postura", "rules": rules})
     before = audit_snapshot(check, AUDIT_FIELDS)
+    had_processes = bool(check.processes)
     org_id = check.org_id
     db.delete(check)  # the links to rules go with it (ON DELETE CASCADE / ORM secondary)
     db.commit()
@@ -204,3 +220,5 @@ def delete_check(check_id: int, force: bool = False, db: Session = Depends(get_d
               changes={f: {"old": v, "new": None} for f, v in before.items() if v not in (None, False)},
               details={"detached_rules": rules} if rules else None, org_id=org_id)
     _reapply(db)
+    if had_processes:
+        posture_check_service.notify_process_change(db, org_id)
