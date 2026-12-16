@@ -68,6 +68,9 @@ export interface Peer {
   last_seen_at: string | null;
   last_handshake: number;
   owner: string | null;
+  /** Traffic over the last 24 hours (device list only). */
+  rx_24h?: number | null;
+  tx_24h?: number | null;
 }
 
 export interface PeerStatus {
@@ -124,4 +127,26 @@ export interface PeerSyncStatus {
   is_online: boolean;
   last_config_downloaded_at: string | null;
   last_config_changed_at: string | null;
+}
+
+export type MetricsRange = "1h" | "24h" | "7d" | "30d";
+
+export interface MetricBucket {
+  ts: string;
+  /** Bytes the hub received from the device (its upload). */
+  rx: number;
+  /** Bytes the hub sent to the device (its download). */
+  tx: number;
+  /** Share of the bucket with a recent handshake; null = no data. */
+  connected_ratio: number | null;
+}
+
+export interface PeerMetrics {
+  range: MetricsRange;
+  bucket_seconds: number;
+  sample_interval: number;
+  buckets: MetricBucket[];
+  totals: { rx: number; tx: number; connected_ratio: number | null };
+  last_handshake: number;
+  last_connected_at: string | null;
 }

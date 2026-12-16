@@ -1,5 +1,5 @@
 import client from "./client";
-import type { Peer, RoadWarriorCreate, BranchOfficeCreate, PermissionSummary, PeerSyncStatus } from "@/types/peer";
+import type { Peer, RoadWarriorCreate, BranchOfficeCreate, PermissionSummary, PeerSyncStatus, MetricsRange, PeerMetrics } from "@/types/peer";
 
 function buildSameOriginApiUrl(path: string): string {
   if (typeof window === "undefined") {
@@ -57,6 +57,10 @@ export const peersApi = {
 
   getPermissions: (id: number) =>
     client.get<PermissionSummary>(`/peers/${id}/permissions`),
+
+  /** Traffic and connection history (raw samples up to 24 h, hourly rollups beyond). */
+  getMetrics: (id: number, range: MetricsRange) =>
+    client.get<PeerMetrics>(`/peers/${id}/metrics`, { params: { range } }),
 
   acknowledgeConfig: (id: number, revision: number) => client.post(`/peers/${id}/config/ack`, { revision }),
 

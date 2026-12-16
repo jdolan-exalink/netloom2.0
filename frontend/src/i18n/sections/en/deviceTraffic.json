@@ -1,0 +1,24 @@
+{
+  "title": "Traffic",
+  "hint": "What the device uploaded and downloaded through the hub, and when it was connected.",
+  "range": {
+    "label": "Range",
+    "1h": "1 h",
+    "24h": "24 h",
+    "7d": "7 days",
+    "30d": "30 days"
+  },
+  "upload": "Upload",
+  "download": "Download",
+  "connectedShare": "Time connected",
+  "lastConnection": "Last connection",
+  "now": "Now",
+  "never": "Never",
+  "noData": "No data for this period yet.",
+  "loading": "Loading…",
+  "error": "Could not load the traffic.",
+  "chartLabel": "Upload and download over time",
+  "connectedStrip": "Connected periods",
+  "bucketConnected": "{{time}}: connected {{pct}} %",
+  "bucketNoData": "{{time}}: no data"
+}

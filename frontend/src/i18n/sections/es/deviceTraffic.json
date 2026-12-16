@@ -1,0 +1,24 @@
+{
+  "title": "Tráfico",
+  "hint": "Lo que el equipo subió y bajó a través del hub y cuándo estuvo conectado.",
+  "range": {
+    "label": "Rango",
+    "1h": "1 h",
+    "24h": "24 h",
+    "7d": "7 días",
+    "30d": "30 días"
+  },
+  "upload": "Subida",
+  "download": "Bajada",
+  "connectedShare": "Tiempo conectado",
+  "lastConnection": "Última conexión",
+  "now": "Ahora",
+  "never": "Nunca",
+  "noData": "Todavía no hay datos de este período.",
+  "loading": "Cargando…",
+  "error": "No se pudo cargar el tráfico.",
+  "chartLabel": "Subida y bajada en el tiempo",
+  "connectedStrip": "Períodos conectado",
+  "bucketConnected": "{{time}}: conectado {{pct}} %",
+  "bucketNoData": "{{time}}: sin datos"
+}
