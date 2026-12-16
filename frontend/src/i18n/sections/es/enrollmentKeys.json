@@ -1,0 +1,17 @@
+{
+  "title": "Claves de alta",
+  "intro": "Para unir equipos sin persona: servidores, routers y kioscos. Cada clave pone a sus equipos en grupos y en una red VPN.",
+  "new": "Nueva clave",
+  "never": "Nunca",
+  "defaultNetwork": "Red principal",
+  "columns": {
+    "name": "Nombre",
+    "key": "Clave",
+    "uses": "Usos",
+    "groups": "Grupos",
+    "network": "Red VPN",
+    "expires": "Vence",
+    "status": "Estado",
+    "actions": "Acciones"
+  }
+}

@@ -16,6 +16,7 @@ import { RoutesPage } from "@/pages/RoutesPage";
 import { SyncPage } from "@/pages/sync/SyncPage";
 import { NetworksPage } from "@/pages/networks/NetworksPage";
 import { GatewaysPage } from "@/pages/gateways/GatewaysPage";
+import { EnrollmentKeysPage } from "@/pages/enrollment/EnrollmentKeysPage";
 import { OverlaysPage } from "@/pages/overlays/OverlaysPage";
 import { UsersPage } from "@/pages/users/UsersPage";
 import { GroupsPage } from "@/pages/groups/GroupsPage";
@@ -93,6 +94,7 @@ export default function App() {
               <Route path="/" element={<MapPage />} />
               <Route path="/peers" element={<DevicesPage />} />
               <Route path="/peers/:id" element={<DevicesPage />} />
+              <Route path="/enrollment-keys" element={<EnrollmentKeysPage />} />
               <Route path="/networks" element={<NetworksPage />} />
               <Route path="/gateways" element={<GatewaysPage />} />
               <Route path="/overlays" element={<OverlaysPage />} />

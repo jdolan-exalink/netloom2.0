@@ -1,0 +1,17 @@
+{
+  "title": "Enrollment keys",
+  "intro": "To join machines without a person: servers, routers and kiosks. Each key puts its machines in groups and in a VPN network.",
+  "new": "New key",
+  "never": "Never",
+  "defaultNetwork": "Main network",
+  "columns": {
+    "name": "Name",
+    "key": "Key",
+    "uses": "Uses",
+    "groups": "Groups",
+    "network": "VPN network",
+    "expires": "Expires",
+    "status": "Status",
+    "actions": "Actions"
+  }
+}

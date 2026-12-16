@@ -8,7 +8,7 @@ import { enrollmentApi, type EnrollmentQrCreated } from "@/api/enrollment";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { OverlaySelect } from "@/pages/overlays/OverlaySelect";
 import { errorText } from "@/pages/sync/errors";
-import { CopyBlock } from "./EnrollDialog";
+import { CopyBlock } from "@/pages/enrollment/InstallTabs";
 
 export const QR_EXPIRY_HOURS = [1, 24, 24 * 7, 24 * 30] as const;
 
