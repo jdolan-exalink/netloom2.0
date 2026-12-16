@@ -2,16 +2,53 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ListChecks, Pencil, Plus, Trash2 } from "lucide-react";
-import { postureChecksApi, type PostureCheck, type PostureCheckInUse, type PostureCheckInput } from "@/api/posture-checks";
+import {
+  postureChecksApi, type NetworkRule, type PostureCheck, type PostureCheckInUse, type PostureCheckInput,
+} from "@/api/posture-checks";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { PLATFORMS, REQUIREMENTS, requirementLabelKey } from "@/pages/settings/PostureSettings";
 import { usePostureChecks } from "./PostureCheckPicker";
+import { LocationFields, NetworkFields, ProcessFields } from "./RequirementFields";
 
 const EMPTY: PostureCheckInput = {
   name: "", description: null, min_os: {}, disk_encryption: false, antivirus: false, firewall: false, managed: false,
+  location: null, network: null, processes: {},
 };
+
+/** The form keeps every section filled in; empty lists go to the server as "no requirement". */
+type FormState = Omit<PostureCheckInput, "location" | "network"> & {
+  location: NonNullable<PostureCheckInput["location"]>;
+  network: { public: NonNullable<NetworkRule["public"]>; local: NonNullable<NetworkRule["local"]> };
+};
+
+function toForm(c: PostureCheckInput): FormState {
+  return {
+    ...c,
+    min_os: { ...c.min_os },
+    location: c.location ?? { action: "allow", countries: [] },
+    network: {
+      public: c.network?.public ?? { action: "allow", cidrs: [] },
+      local: c.network?.local ?? { action: "allow", cidrs: [] },
+    },
+    processes: { ...c.processes },
+  };
+}
+
+function fromForm(f: FormState): PostureCheckInput {
+  const range = (r: FormState["network"]["public"]) => (r.cidrs.length ? r : null);
+  const network = { public: range(f.network.public), local: range(f.network.local) };
+  const processes = Object.fromEntries(Object.entries(f.processes).filter(([, v]) => v.length > 0));
+  return {
+    ...f,
+    name: f.name.trim(),
+    description: f.description?.trim() || null,
+    location: f.location.countries.length ? f.location : null,
+    network: network.public || network.local ? network : null,
+    processes,
+  };
+}
 
 function errorStatus(err: unknown): number | undefined {
   return (err as { response?: { status?: number } }).response?.status;
@@ -51,6 +88,15 @@ export function PostureChecks() {
     for (const p of PLATFORMS) {
       if (c.min_os[p.key]) parts.push(t("postureChecks.minOsSummary", { platform: p.label, version: c.min_os[p.key] }));
     }
+    if (c.location?.countries.length) {
+      parts.push(t(`postureChecks.summary.location.${c.location.action}`, { countries: c.location.countries.join(", ") }));
+    }
+    for (const key of ["public", "local"] as const) {
+      const r = c.network?.[key];
+      if (r?.cidrs.length) parts.push(t(`postureChecks.summary.${key}.${r.action}`, { count: r.cidrs.length }));
+    }
+    const processes = Object.values(c.processes ?? {}).reduce((n, v) => n + v.length, 0);
+    if (processes) parts.push(t("postureChecks.summary.processes", { count: processes }));
     return parts.length ? parts.join(" · ") : t("postureChecks.none");
   };
 
@@ -164,18 +210,21 @@ export function PostureChecks() {
 
 function CheckForm({ initial, onClose, onSaved }: { initial: PostureCheck | null; onClose: () => void; onSaved: () => void }) {
   const { t } = useTranslation();
-  const [form, setForm] = useState<PostureCheckInput>(() =>
-    initial
-      ? {
-          name: initial.name, description: initial.description, min_os: { ...initial.min_os },
-          disk_encryption: initial.disk_encryption, antivirus: initial.antivirus, firewall: initial.firewall, managed: initial.managed,
-        }
-      : EMPTY,
+  const [form, setForm] = useState<FormState>(() =>
+    toForm(
+      initial
+        ? {
+            name: initial.name, description: initial.description, min_os: initial.min_os,
+            disk_encryption: initial.disk_encryption, antivirus: initial.antivirus, firewall: initial.firewall,
+            managed: initial.managed, location: initial.location, network: initial.network, processes: initial.processes ?? {},
+          }
+        : EMPTY,
+    ),
   );
-  const set = (patch: Partial<PostureCheckInput>) => setForm((f) => ({ ...f, ...patch }));
+  const set = (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch }));
   const save = useMutation({
     mutationFn: () => {
-      const body = { ...form, name: form.name.trim(), description: form.description?.trim() || null };
+      const body = fromForm(form);
       return initial ? postureChecksApi.update(initial.id, body) : postureChecksApi.create(body);
     },
     onSuccess: onSaved,
@@ -183,7 +232,7 @@ function CheckForm({ initial, onClose, onSaved }: { initial: PostureCheck | null
 
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
         <form
           onSubmit={(e) => { e.preventDefault(); save.mutate(); }}
           className="space-y-4"
@@ -225,6 +274,12 @@ function CheckForm({ initial, onClose, onSaved }: { initial: PostureCheck | null
               ))}
             </div>
           </fieldset>
+          <LocationFields value={form.location} onChange={(location) => set({ location })} />
+          <NetworkFields
+            value={form.network}
+            onChange={(n) => set({ network: { public: n.public ?? form.network.public, local: n.local ?? form.network.local } })}
+          />
+          <ProcessFields value={form.processes} onChange={(processes) => set({ processes })} />
           {save.isError && (
             <p role="alert" className="text-sm text-danger">
               {errorStatus(save.error) === 409 ? t("postureChecks.form.nameTaken") : t("postureChecks.form.saveError")}

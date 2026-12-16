@@ -19,6 +19,7 @@ import { CONFIG_PILL, PRESENCE_DOT, type RowAction } from "./DeviceTable";
 import { DeviceIcon } from "./DeviceIcon";
 import { awaitsApproval } from "./DeviceFilters";
 import { Switch } from "@/components/ui/switch";
+import { countryName } from "@/lib/countries";
 
 interface Props {
   peer: Peer;
@@ -194,7 +195,7 @@ export function DeviceDetail({ peer, groups, now, onAction, embedded }: Props) {
       )}
 
       {peer.peer_type === "roadwarrior" && (peer.posture_status || peer.posture_exempt || peer.posture_quarantined
-        || (peer.posture_checks ?? []).length > 0) && (
+        || (peer.posture_checks ?? []).length > 0 || !!peer.posture_public_ip) && (
         <PostureBox peer={peer} />
       )}
 
@@ -432,6 +433,24 @@ export function DeviceDetail({ peer, groups, now, onAction, embedded }: Props) {
 }
 
 
+/** Where the device's traffic comes from: location and network posture checks use it. */
+function PublicIpLine({ peer }: { peer: Peer }) {
+  const { t, i18n } = useTranslation();
+  const country = peer.posture_country
+    ? `${countryName(peer.posture_country, i18n.language || "es")} (${peer.posture_country})`
+    : t("postureChecks.device.countryUnknown");
+  return (
+    <p className="text-sm text-on-surface">
+      <span className="font-semibold">{t("postureChecks.device.publicIp")}</span>{" "}
+      <span className="font-mono">{peer.posture_public_ip}</span>
+      {peer.posture_public_ip_source && (
+        <span className="text-on-surface-variant"> · {t(`postureChecks.device.source.${peer.posture_public_ip_source}`)}</span>
+      )}
+      {" · "}{country}
+    </p>
+  );
+}
+
 /** Device posture: what the device reported, what fails, and the exemption switch. */
 function PostureBox({ peer }: { peer: Peer }) {
   const { t } = useTranslation();
@@ -454,6 +473,7 @@ function PostureBox({ peer }: { peer: Peer }) {
         )}
       </p>
       {peer.posture_quarantined && <p className="text-sm text-on-surface">{t("devices.posture.quarantineDesc")}</p>}
+      {peer.posture_public_ip && <PublicIpLine peer={peer} />}
       {!peer.posture_exempt && failures.length > 0 && (
         <ul className="list-disc pl-5 text-sm text-on-surface">
           {failures.map((f) => <li key={f.check}>{f.message}</li>)}

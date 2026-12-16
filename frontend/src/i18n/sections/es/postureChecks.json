@@ -29,7 +29,34 @@
     "description": "Descripción (opcional)",
     "save": "Guardar",
     "saveError": "No se pudo guardar el check de postura",
-    "nameTaken": "Ya hay un check de postura con ese nombre"
+    "nameTaken": "Ya hay un check de postura con ese nombre",
+    "add": "Agregar",
+    "addAria": "Agregar a {{what}}",
+    "remove": "Quitar {{value}}",
+    "location": {
+      "title": "Ubicación",
+      "hint": "El país de la IP pública del equipo, según la base GeoIP del servidor. Sin base, con una IP privada o un país desconocido, el equipo no cumple.",
+      "allow": "Permitir solo desde estos países",
+      "deny": "Bloquear estos países",
+      "add": "Agregar país"
+    },
+    "network": {
+      "title": "Red",
+      "public": "IP pública",
+      "publicHint": "La IP de origen que ve el hub (el endpoint de WireGuard o la del último heartbeat).",
+      "local": "Redes locales",
+      "localHint": "Las redes que informa la app. Permitir: alguna red local tiene que estar dentro de un rango. Bloquear: ninguna puede superponerse con un rango. Una app que no las informa no cumple.",
+      "allow": "Permitir solo en estos rangos",
+      "deny": "Bloquear estos rangos",
+      "cidrLabel": "Rangos de {{what}}",
+      "invalid": "«{{value}}» no es un rango válido (por ejemplo 192.168.1.0/24)"
+    },
+    "processes": {
+      "title": "Procesos",
+      "hint": "Tienen que estar corriendo todos los de la plataforma del equipo (nombre o ruta completa). Una app que no los informa no cumple. Android e iOS no se evalúan.",
+      "label": "Procesos de {{platform}}",
+      "tooLong": "Máximo 512 caracteres"
+    }
   },
   "deleteDialog": {
     "title": "¿Borrar «{{name}}»?",
@@ -69,6 +96,40 @@
     "title": "Checks de postura",
     "ok": "Cumple",
     "failing": "No cumple",
-    "unknown": "Sin datos"
+    "unknown": "Sin datos",
+    "publicIp": "IP pública:",
+    "countryUnknown": "país desconocido",
+    "source": {
+      "wireguard": "WireGuard",
+      "api": "API de la app"
+    }
+  },
+  "summary": {
+    "location": {
+      "allow": "Solo desde {{countries}}",
+      "deny": "Bloquea {{countries}}"
+    },
+    "public": {
+      "allow_one": "IP pública en {{count}} rango",
+      "allow_other": "IP pública en {{count}} rangos",
+      "deny_one": "IP pública fuera de {{count}} rango",
+      "deny_other": "IP pública fuera de {{count}} rangos"
+    },
+    "local": {
+      "allow_one": "Red local en {{count}} rango",
+      "allow_other": "Red local en {{count}} rangos",
+      "deny_one": "Red local fuera de {{count}} rango",
+      "deny_other": "Red local fuera de {{count}} rangos"
+    },
+    "processes_one": "{{count}} proceso",
+    "processes_other": "{{count}} procesos"
+  },
+  "geoip": {
+    "title": "Base GeoIP (países)",
+    "loaded": "Cargada: {{type}}, compilada el {{date}}.",
+    "missing": "No hay base de países cargada: ningún equipo cumple los checks con ubicación.",
+    "broken": "Hay un archivo, pero no se pudo abrir como base de países.",
+    "howTo": "Copiá un archivo .mmdb de países (GeoLite2-Country de MaxMind o DB-IP Country Lite) en {{path}}, o indicá otra ruta con NETLOOM_GEOIP_DB_PATH. NetLoom no la incluye ni la descarga.",
+    "askAdmin": "Pedile a quien administra el servidor que cargue una."
   }
 }

@@ -53,6 +53,11 @@ export interface Peer {
   session_expiry_exempt?: boolean;
   /** Per-rule posture checks of the device's organization and what each made of it. */
   posture_checks?: { id: number; name: string; status: "ok" | "failing" | "unknown"; failures: { check: string; message: string }[] }[];
+  /** The public source IP the hub sees (WireGuard endpoint or the app's heartbeat) and its GeoIP country. */
+  posture_public_ip?: string | null;
+  posture_public_ip_source?: "wireguard" | "api" | null;
+  posture_public_ip_at?: string | null;
+  posture_country?: string | null;
   is_system: boolean;
   group_ids: number[];
   created_at: string;

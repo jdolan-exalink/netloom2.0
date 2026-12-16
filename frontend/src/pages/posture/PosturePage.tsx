@@ -3,6 +3,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { canSeeSystemPages } from "@/lib/roles";
 import { PostureSettings } from "@/pages/settings/PostureSettings";
 import { SessionExpirySettings } from "@/pages/settings/SessionExpirySettings";
+import { GeoIpStatus } from "./GeoIpStatus";
 import { PostureChecks } from "./PostureChecks";
 
 /** Acceso → Postura: requirements for people's devices and what failing them means.
@@ -23,6 +24,7 @@ export function PosturePage() {
           <SessionExpirySettings />
         </>
       )}
+      <GeoIpStatus />
       <PostureChecks />
     </div>
   );
