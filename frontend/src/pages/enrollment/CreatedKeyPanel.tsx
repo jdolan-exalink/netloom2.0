@@ -6,7 +6,13 @@ import { CopyBlock, InstallTabs, NO_INFO } from "./InstallTabs";
 import { JoinWaiter } from "./JoinWaiter";
 
 /** A key that was just created: shown once, with the install command for each platform. */
-export function CreatedKeyPanel({ created, onAnother, onDone }: { created: CreatedKey; onAnother: () => void; onDone: () => void }) {
+export function CreatedKeyPanel({ created, onAnother, onDone, onNavigate }: {
+  created: CreatedKey;
+  onAnother: () => void;
+  onDone: () => void;
+  /** The device link was followed (the enroll dialog closes itself). */
+  onNavigate?: () => void;
+}) {
   const { t } = useTranslation();
   const info = useQuery({ queryKey: ["enrollment-install-info"], queryFn: () => enrollmentApi.installInfo().then((r) => r.data) });
   return (
@@ -17,7 +23,7 @@ export function CreatedKeyPanel({ created, onAnother, onDone }: { created: Creat
       <CopyBlock label={t("devices.enroll.keyLabel")} value={created.key} />
       <InstallTabs info={info.data ?? NO_INFO} enrollKey={created.key} />
       {info.data && !info.data.client_api_url && <p className="text-xs text-danger">{t("devices.enroll.noEndpoint")}</p>}
-      <JoinWaiter keyId={created.id} />
+      <JoinWaiter enrollKey={created} onNavigate={onNavigate} />
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onAnother} className="min-h-11 rounded-full border border-outline px-5 text-sm font-semibold text-on-surface hover:bg-surface-2">
           {t("devices.enroll.another")}

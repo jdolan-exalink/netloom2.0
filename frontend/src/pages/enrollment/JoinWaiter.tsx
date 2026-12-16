@@ -1,12 +1,12 @@
 import { CheckCircle2, Clock } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { useJoinWatcher } from "./useJoinWatcher";
+import { useJoinWatcher, type WatchedKey } from "./useJoinWatcher";
 
 /** Under the install command: waits live until a device uses the key, then says which one. */
-export function JoinWaiter({ keyId }: { keyId: number }) {
+export function JoinWaiter({ enrollKey, onNavigate }: { enrollKey: WatchedKey; onNavigate?: () => void }) {
   const { t } = useTranslation();
-  const { state, peer, retry } = useJoinWatcher(keyId);
+  const { state, peer, retry } = useJoinWatcher(enrollKey);
   const box = "flex flex-col gap-2 rounded-m3-md border border-outline-variant bg-surface-2 px-4 py-3 text-sm";
 
   if (state === "waiting") {
@@ -46,7 +46,7 @@ export function JoinWaiter({ keyId }: { keyId: number }) {
         <span className="font-mono text-xs text-on-surface-variant">{peer.assigned_ip}</span>
       )}
       {peer && (
-        <Link to={`/peers/${peer.id}`} className="self-start text-xs font-semibold text-primary underline-offset-2 hover:underline">
+        <Link to={`/peers/${peer.id}`} onClick={onNavigate} className="self-start text-xs font-semibold text-primary underline-offset-2 hover:underline">
           {t(state === "joined" ? "enrollmentKeys.join.viewDevice" : "enrollmentKeys.join.review")}
         </Link>
       )}

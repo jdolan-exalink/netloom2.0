@@ -34,7 +34,7 @@ export function EnrollDialog({ open, onClose }: { open: boolean; onClose: () => 
         </DialogHeader>
 
         {created ? (
-          <CreatedKeyPanel created={created} onAnother={reset} onDone={close} />
+          <CreatedKeyPanel created={created} onAnother={reset} onDone={close} onNavigate={close} />
         ) : (
           <EnrollKeyForm key={formKey} onCreated={setCreated} onCancel={close} />
         )}

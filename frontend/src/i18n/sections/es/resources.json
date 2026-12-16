@@ -1,6 +1,6 @@
 {
   "title": "Recursos",
-  "intro": "Agrupá destinos para usarlos en las reglas de Firewall. Cada destino puede ser una IP o subred completa, o una IP limitada a un puerto o rango TCP/UDP. Ejemplo: «Servidores» con db=192.168.70.4 y ts=192.168.70.5:5432. Después usá el recurso como destino de una regla grupo → recurso.",
+  "intro": "Agrupá destinos para usarlos en las reglas de acceso. Cada destino puede ser una IP o subred completa, o una IP limitada a un puerto o rango TCP/UDP. Ejemplo: «Servidores» con db=192.168.70.4 y ts=192.168.70.5:5432. Después usá el recurso como destino de una regla grupo → recurso.",
   "new": "Nuevo recurso",
   "count_one": "{{count}} recurso definido",
   "count_other": "{{count}} recursos definidos",

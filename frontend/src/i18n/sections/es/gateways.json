@@ -47,7 +47,7 @@
     "deleteBody": "Los equipos dejan de poder resolver ese nombre.",
     "deleteAction": "Eliminar"
   },
-  "intro": "Por dónde entran las redes de cada sitio, por dónde salen a internet los equipos y qué nombres resuelve la VPN.",
+  "intro": "Por dónde entran las redes de cada sitio, y por dónde salen a internet los equipos.",
   "forwards": {
     "title": "Reenvíos por dominio",
     "desc": "Split DNS: los nombres de un dominio (y sus subdominios) se resuelven con otros servidores DNS, por ejemplo el de la empresa. Sin grupos aplica a toda la organización; si los servidores no contestan, el nombre no se resuelve (no sale a internet).",
