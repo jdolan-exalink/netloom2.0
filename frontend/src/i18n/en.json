@@ -146,7 +146,8 @@
       "pending": "Not applied",
       "sites": "Sites",
       "approval": "To approve",
-      "posture": "Non-compliant"
+      "posture": "Non-compliant",
+      "session": "Session expired"
     },
     "col": {
       "device": "Device",
@@ -538,6 +539,20 @@
       "exempt": "Exempt from the security requirements",
       "selfReport": "The device reports on itself: this guards against carelessness, not against a modified client.",
       "reported": "Last report"
+    },
+    "session": {
+      "title": "Session",
+      "expired": "Session expired",
+      "expiredDesc": "Expired: it reaches no network until the person signs in again from the app.",
+      "left_one": "expires in {{count}} day",
+      "left_other": "expires in {{count}} days",
+      "today": "expires today",
+      "exemptState": "does not expire (exempt)",
+      "exempt": "Do not expire this device's session",
+      "require": "Ask for a new sign-in",
+      "confirm": "The device loses access now and gets it back when the person signs in again.",
+      "confirmYes": "Yes, expire the session now",
+      "cancel": "Cancel"
     }
   },
   "map": {

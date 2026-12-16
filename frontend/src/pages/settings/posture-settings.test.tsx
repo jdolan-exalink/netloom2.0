@@ -6,6 +6,7 @@ import { PostureSettings } from "./PostureSettings";
 
 const systemApi = vi.hoisted(() => ({
   getPosture: vi.fn(), updatePosture: vi.fn(),
+  getSessionExpiry: vi.fn(), updateSessionExpiry: vi.fn(),
   listDeviceIntegrations: vi.fn(), createDeviceIntegration: vi.fn(), updateDeviceIntegration: vi.fn(),
   deleteDeviceIntegration: vi.fn(), syncDeviceIntegration: vi.fn(), rotateDeviceIntegrationToken: vi.fn(),
 }));
@@ -24,6 +25,7 @@ function renderIt() {
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   systemApi.getPosture.mockResolvedValue({ data: SETTINGS });
+  systemApi.getSessionExpiry.mockResolvedValue({ data: { days: null, devices: 0, expired: 0, would_expire: 0 } });
   systemApi.listDeviceIntegrations.mockResolvedValue({ data: [] });
   systemApi.updatePosture.mockImplementation((body: object) => Promise.resolve({ data: { ...SETTINGS, ...body } }));
 });
@@ -65,5 +67,6 @@ describe("Postura page", () => {
     expect(await screen.findByRole("radio", { name: "Solo avisar" })).toBeChecked();
     expect(screen.queryByRole("heading", { name: "MDM / EDR" })).toBeNull();
     expect(systemApi.listDeviceIntegrations).not.toHaveBeenCalled();
+    expect(await screen.findByRole("heading", { name: "Vencimiento de sesión" })).toBeInTheDocument();
   });
 });

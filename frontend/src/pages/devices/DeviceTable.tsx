@@ -23,7 +23,7 @@ import type { PeerGroup } from "@/types/network";
 import type { Peer, PeerStatus } from "@/types/peer";
 import type { SyncItem } from "@/api/sync";
 import { DeviceIcon } from "./DeviceIcon";
-import { awaitsApproval, failsPosture } from "./DeviceFilters";
+import { awaitsApproval, failsPosture, sessionExpired } from "./DeviceFilters";
 import { OverlayBadge } from "@/pages/overlays/OverlaySelect";
 
 export const PRESENCE_DOT: Record<Presence, string> = {
@@ -358,6 +358,11 @@ export function DeviceTable({ peers, groups, statuses, syncItems, selectedId, on
                           {isSite && (
                             <span className="shrink-0 rounded-full bg-secondary-container px-2 py-0.5 text-[10px] font-bold text-on-secondary-container">
                               {t("devices.site")}
+                            </span>
+                          )}
+                          {sessionExpired(p) && (
+                            <span className="shrink-0 rounded-full bg-danger/15 px-2 py-0.5 text-[10px] font-bold text-danger">
+                              {t("devices.session.expired")}
                             </span>
                           )}
                           {failsPosture(p) && (

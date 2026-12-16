@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { PostureSettings } from "@/pages/settings/PostureSettings";
+import { SessionExpirySettings } from "@/pages/settings/SessionExpirySettings";
 
 /** Acceso → Postura: requirements for people's devices and what failing them means. */
 export function PosturePage() {
@@ -11,6 +12,7 @@ export function PosturePage() {
         <p className="mt-1.5 max-w-2xl text-sm text-on-surface-variant">{t("pages.posture.intro")}</p>
       </header>
       <PostureSettings />
+      <SessionExpirySettings />
     </div>
   );
 }

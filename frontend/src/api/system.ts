@@ -136,6 +136,18 @@ export interface PostureSettings {
 
 export type PostureUpdate = Partial<Pick<PostureSettings, "mode" | "disk_encryption" | "antivirus" | "firewall" | "managed" | "min_os">>;
 
+/** Acceso → Postura → Vencimiento de sesión (docs/CLIENT_API.md, "Session expiry"). */
+export interface SessionExpirySettings {
+  /** Days after the last sign-in; null: off. */
+  days: number | null;
+  /** People's devices it applies to (not exempt). */
+  devices: number;
+  /** Of those, expired now. */
+  expired: number;
+  /** Expired right away with the previewed period. */
+  would_expire: number;
+}
+
 export type DeviceIntegrationProvider = "intune" | "crowdstrike" | "sentinelone" | "webhook";
 
 /** An MDM/EDR integration (docs/MDM-EDR.md). Secrets are never returned. */
@@ -271,6 +283,9 @@ export const systemApi = {
   deleteADGroupMapping: (id: number) => client.delete(`/system/ad/group-mappings/${id}`),
   getPosture: () => client.get<PostureSettings>("/system/posture"),
   updatePosture: (data: PostureUpdate) => client.put<PostureSettings>("/system/posture", data),
+  getSessionExpiry: (days?: number) =>
+    client.get<SessionExpirySettings>("/system/session-expiry", { params: days ? { days } : undefined }),
+  updateSessionExpiry: (days: number | null) => client.put<SessionExpirySettings>("/system/session-expiry", { days }),
   listDeviceIntegrations: () => client.get<DeviceIntegration[]>("/system/device-integrations"),
   createDeviceIntegration: (data: DeviceIntegrationCreate) => client.post<DeviceIntegration>("/system/device-integrations", data),
   updateDeviceIntegration: (id: number, data: Partial<DeviceIntegrationCreate> & { enabled?: boolean }) =>
