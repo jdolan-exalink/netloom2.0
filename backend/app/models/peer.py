@@ -10,6 +10,11 @@ from app.models.organization import org_id_column
 from app.database import Base
 from sqlalchemy import event
 
+def _utcnow() -> datetime:
+    from datetime import timezone
+    return datetime.now(timezone.utc).replace(tzinfo=None)  # naive UTC, like the DateTime columns
+
+
 if TYPE_CHECKING:
     from app.models.user import User
     from app.models.device import Device
@@ -40,6 +45,12 @@ class Peer(Base):
     posture_status: Mapped[str | None] = mapped_column(String, nullable=True)  # ok | failing | unknown
     posture_failures: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON list
     posture_exempt: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
+    # Session expiry (session_expiry_service): the last interactive sign-in from this device (a new
+    # device starts at creation; NULL: an admin asked for a new sign-in), whether it is expired (the
+    # state permissions were applied with) and whether the device is left out.
+    session_started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, default=lambda: _utcnow())
+    session_expired: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
+    session_expiry_exempt: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
     pending_public_key: Mapped[str | None] = mapped_column(String, nullable=True)
     public_key: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     preshared_key: Mapped[str | None] = mapped_column(String, nullable=True)

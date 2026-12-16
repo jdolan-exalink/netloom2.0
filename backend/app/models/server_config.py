@@ -42,6 +42,9 @@ class ServerConfig(Base):
     posture_min_os: Mapped[str | None] = mapped_column(String, nullable=True)  # JSON {"windows": "10.0.19045"}
     # At least one MDM/EDR integration says the device is compliant (docs/MDM-EDR.md).
     posture_managed: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
+    # Session expiry (docs/CLIENT_API.md, "Session expiry"): people's devices lose access this many
+    # days after the last sign-in from them. NULL: off.
+    session_expiry_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     vpn_domain: Mapped[str | None] = mapped_column(String, nullable=True)
     # Internal DNS on the hub's tunnel address: <device>.<vpn_domain> plus dns_records; the rest is forwarded.
     dns_enabled: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
