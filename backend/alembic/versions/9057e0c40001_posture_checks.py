@@ -4,15 +4,15 @@
 * policy_posture_checks, group_network_access_posture_checks: the allow rules that require them.
 * peers.posture_check_results: what each check made of the device's last report (JSON).
 
-Revision ID: d1e2f3a4b5c6
-Revises: c0d1e2f3a4b5
+Revision ID: 9057e0c40001
+Revises: 1a71e0000001
 Create Date: 2026-12-16
 """
 import sqlalchemy as sa
 from alembic import op
 
-revision = "d1e2f3a4b5c6"
-down_revision = "c0d1e2f3a4b5"
+revision = "9057e0c40001"
+down_revision = "1a71e0000001"
 branch_labels = None
 depends_on = None
 
