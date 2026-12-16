@@ -3,6 +3,7 @@ import { ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
+import { eventExportApi } from "@/api/event-export";
 import { scimApi } from "@/api/scim";
 import { systemApi } from "@/api/system";
 import { tokensApi } from "@/api/tokens";
@@ -64,6 +65,7 @@ export function IntegrationsPage() {
   const scim = useFlag("scim", () => scimApi.listTokens().then((r) => r.data.length > 0));
   const ad = useFlag("ad", () => systemApi.getADConfig().then((r) => r.data.ad_enabled));
   const api = useFlag("api", () => tokensApi.list().then((r) => r.data.length > 0));
+  const siem = useFlag("siem", () => eventExportApi.list().then((r) => r.data.some((d) => d.enabled)));
   const metricsUrl = `${window.location.origin}/metrics`;
 
   const group = (id: string, children: ReactNode) => (
@@ -98,6 +100,7 @@ export function IntegrationsPage() {
       {group("automation", (
         <div className={grid}>
           <Card id="api" state={api} action={<Configure to="/system/tokens" />} />
+          <Card id="siem" state={siem} action={<Configure to="/system/siem" />} />
           <Card
             id="terraform"
             action={

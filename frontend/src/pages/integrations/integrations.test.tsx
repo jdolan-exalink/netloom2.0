@@ -14,6 +14,8 @@ const scimApi = vi.hoisted(() => ({ listTokens: vi.fn() }));
 vi.mock("@/api/scim", () => ({ scimApi }));
 const tokensApi = vi.hoisted(() => ({ list: vi.fn() }));
 vi.mock("@/api/tokens", () => ({ tokensApi }));
+const eventExportApi = vi.hoisted(() => ({ list: vi.fn() }));
+vi.mock("@/api/event-export", () => ({ eventExportApi }));
 
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -35,6 +37,7 @@ beforeEach(() => {
   systemApi.listDeviceIntegrations.mockResolvedValue({ data: [] });
   scimApi.listTokens.mockResolvedValue({ data: [{ id: 1 }] });
   tokensApi.list.mockRejectedValue(new Error("boom"));
+  eventExportApi.list.mockResolvedValue({ data: [{ id: 1, enabled: false }, { id: 2, enabled: true }] });
 });
 
 describe("Integraciones", () => {
@@ -56,6 +59,18 @@ describe("Integraciones", () => {
     expect(within(card("API y netloomctl")).getByRole("link", { name: "Configurar" })).toHaveAttribute("href", "/system/tokens");
     expect(within(card("Terraform")).getByRole("link", { name: /Ver la guía/ })).toHaveAttribute("href", expect.stringContaining("docs/TERRAFORM.md"));
     expect(within(card("Prometheus")).getByText(/\/metrics$/)).toBeInTheDocument();
+    expect(within(card("Exportar eventos (SIEM)")).getByRole("link", { name: "Configurar" })).toHaveAttribute("href", "/system/siem");
+  });
+
+  it("shows event export as connected when a destination is active", async () => {
+    renderPage();
+    expect(await within(card("Exportar eventos (SIEM)")).findByText("Conectada")).toBeInTheDocument();
+  });
+
+  it("shows event export as not set up when every destination is paused", async () => {
+    eventExportApi.list.mockResolvedValue({ data: [{ id: 1, enabled: false }] });
+    renderPage();
+    expect(await within(card("Exportar eventos (SIEM)")).findByText("Sin configurar")).toBeInTheDocument();
   });
 
   it("shows MDM/EDR here and survives a failing request", async () => {

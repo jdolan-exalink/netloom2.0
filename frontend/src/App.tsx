@@ -21,6 +21,7 @@ import { EnrollmentKeysPage } from "@/pages/enrollment/EnrollmentKeysPage";
 import { DnsPage } from "@/pages/dns/DnsPage";
 import { PosturePage } from "@/pages/posture/PosturePage";
 import { IntegrationsPage } from "@/pages/integrations/IntegrationsPage";
+import { SiemPage } from "@/pages/siem/SiemPage";
 import { OverlaysPage } from "@/pages/overlays/OverlaysPage";
 import { UsersPage } from "@/pages/users/UsersPage";
 import { GroupsPage } from "@/pages/groups/GroupsPage";
@@ -119,6 +120,7 @@ export default function App() {
               <Route path="/system/backup" element={<RequireSystem><BackupPage /></RequireSystem>} />
               <Route path="/system/ad" element={<RequireSystem><AdPage /></RequireSystem>} />
               <Route path="/system/sso" element={<RequireSystem><SsoPage /></RequireSystem>} />
+              <Route path="/system/siem" element={<RequireSystem><SiemPage /></RequireSystem>} />
               <Route path="/system/diagnostics" element={<RequireSystem><DiagnosticsPage /></RequireSystem>} />
               <Route path="/system/organizations" element={<RequireSystem superadmin><OrganizationsPage /></RequireSystem>} />
               <Route path="/system/tokens" element={<TokensPage />} />
