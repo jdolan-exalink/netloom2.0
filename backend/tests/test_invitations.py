@@ -368,3 +368,275 @@ def test_smtp_settings_are_for_superadmins_only(client, db, admin):
     _as(client, other)
     assert client.get("/api/system/smtp").status_code == 403
     assert client.put("/api/system/smtp", json={"host": "x"}).status_code == 403
+
+
+# ── Accepting ────────────────────────────────────────────────────────────────
+
+def _accept(client, token, **kw):
+    body = {"username": "ana", "password": "nueva-clave-1", "password_confirm": "nueva-clave-1", **kw}
+    return client.post(f"/api/auth/invitations/{token}/accept", json=body)
+
+
+def test_public_summary_shows_only_org_email_and_role(client, db, admin):
+    _as(client, admin)
+    inv = _invite(client, role="viewer")
+    _anon(client)
+    r = client.get(f"/api/auth/invitations/{inv['token']}")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert set(body) == {"org_name", "email", "role", "expires_at", "suggested_username", "sso_enabled", "sso_label"}
+    assert body["org_name"] == "Default" and body["email"] == "ana@acme.test" and body["role"] == "viewer"
+    assert body["suggested_username"] == "ana" and body["sso_enabled"] is False
+    assert r.headers["cache-control"] == "no-store"
+    assert client.get("/api/auth/invitations/nli_unknown").json()["detail"] == "invitation_not_found"
+    assert client.get("/api/auth/invitations/whatever").status_code == 404
+
+
+def test_suggested_username_avoids_taken_names(client, db, admin):
+    db.add(User(username="ana", password_hash="x"))
+    db.commit()
+    _as(client, admin)
+    inv = _invite(client, email="Ana@acme.test")
+    _anon(client)
+    assert client.get(f"/api/auth/invitations/{inv['token']}").json()["suggested_username"] == "ana-2"
+
+
+def test_vpn_user_accepts_with_a_password(client, db, admin):
+    g = PeerGroup(name="soporte", org_id=1)
+    db.add(g)
+    db.commit()
+    _as(client, admin)
+    inv = _invite(client, group_ids=[g.id])
+    _anon(client)
+    r = _accept(client, inv["token"], username="Ana_R")
+    assert r.status_code == 200, r.text
+    assert r.json() == {"username": "ana_r", "dashboard": False}
+    assert "netloom_token" not in r.cookies  # VPN people never get a dashboard session
+    user = db.query(User).filter_by(username="ana_r").one()
+    assert user.email == "ana@acme.test" and not user.is_admin and user.role == "viewer"
+    assert user.auth_source == "local" and not user.must_change_password and user.org_id == 1
+    names = {name for (name,) in db.query(PeerGroup.name).join(UserGroup, UserGroup.group_id == PeerGroup.id)
+             .filter(UserGroup.user_id == user.id)}
+    assert names == {"All", "soporte"}
+    row = db.get(Invitation, inv["id"])
+    assert row.accepted_at and row.accepted_user_id == user.id
+    log = db.query(AuditLog).filter(AuditLog.action == "invitation.accept").one()
+    assert log.details and "password" in str(log.details) and "nueva-clave-1" not in str(log.details)
+    # The VPN account signs in to the client API with that password.
+    from app.services.auth_service import authenticate_user
+    assert authenticate_user(db, "ana_r", "nueva-clave-1") is not None
+    # A used link is dead.
+    again = _accept(client, inv["token"], username="otra")
+    assert again.status_code == 410 and again.json()["detail"] == "invitation_accepted"
+
+
+def test_dashboard_role_accepts_and_is_signed_in(client, db, admin):
+    _as(client, admin)
+    inv = _invite(client, role="operator")
+    _anon(client)
+    r = _accept(client, inv["token"])
+    assert r.status_code == 200 and r.json()["dashboard"] is True
+    assert "netloom_token" in r.cookies and "csrf_token" in r.cookies
+    me = client.get("/api/auth/me").json()
+    assert me["username"] == "ana" and me["role"] == "operator" and me["is_superadmin"] is False
+
+
+def test_forced_mfa_still_applies_to_invited_admins(client, db, admin, cfg):
+    _as(client, admin)
+    inv = _invite(client, role="admin")
+    cfg.mfa_required = True
+    db.commit()
+    _anon(client)
+    assert _accept(client, inv["token"]).status_code == 200
+    assert client.get("/api/auth/me").json()["mfa_setup_required"] is True
+    assert client.get("/api/peers").json()["detail"] == "mfa_setup_required"
+
+
+def test_accept_validates_password_and_username(client, db, admin):
+    _as(client, admin)
+    inv = _invite(client)
+    _anon(client)
+    assert _accept(client, inv["token"], password="corta", password_confirm="corta").status_code == 422
+    r = _accept(client, inv["token"], password_confirm="otra-clave-1")
+    assert r.status_code == 400 and r.json()["detail"] == "password_mismatch"
+    assert _accept(client, inv["token"], username="a b").status_code == 422
+    r = _accept(client, inv["token"], username="root")
+    assert r.status_code == 409 and r.json()["detail"] == "username_taken"
+    assert db.get(Invitation, inv["id"]).accepted_at is None  # still usable
+    assert _accept(client, inv["token"]).status_code == 200
+
+
+def test_expired_and_revoked_links_never_create_accounts(client, db, admin):
+    _as(client, admin)
+    a = _invite(client, email="a@acme.test")
+    b = _invite(client, email="b@acme.test")
+    client.post(f"/api/v1/invitations/{b['id']}/revoke")
+    db.get(Invitation, a["id"]).expires_at = _utcnow() - timedelta(seconds=1)
+    db.commit()
+    _anon(client)
+    r = _accept(client, a["token"], username="aaa")
+    assert r.status_code == 410 and r.json()["detail"] == "invitation_expired"
+    r = _accept(client, b["token"], username="bbb")
+    assert r.status_code == 410 and r.json()["detail"] == "invitation_revoked"
+    assert db.query(User).filter(User.username.in_(["aaa", "bbb"])).count() == 0
+
+
+def test_email_taken_meanwhile_is_refused(client, db, admin):
+    _as(client, admin)
+    inv = _invite(client)
+    db.add(User(username="ana-otra", email="ANA@acme.test", password_hash="x"))
+    db.commit()
+    _anon(client)
+    r = _accept(client, inv["token"])
+    assert r.status_code == 409 and r.json()["detail"] == "email_taken"
+
+
+def test_invited_into_another_organization(client, db, admin):
+    db.add(Organization(id=2, name="Otra", slug="otra"))
+    db.add(PeerGroup(name="ventas", org_id=2))
+    db.commit()
+    g = db.query(PeerGroup).filter_by(name="ventas").one()
+    org_admin = User(username="jefa", password_hash="x", is_admin=True, is_superadmin=False,
+                     must_change_password=False, org_id=2)
+    db.add(org_admin)
+    db.commit()
+    _as(client, org_admin)
+    inv = _invite(client, role="admin", group_ids=[g.id])
+    _anon(client)
+    assert client.get(f"/api/auth/invitations/{inv['token']}").json()["org_name"] == "Otra"
+    assert _accept(client, inv["token"]).status_code == 200
+    user = db.query(User).filter_by(username="ana").one()
+    assert user.org_id == 2 and user.is_admin and not user.is_superadmin
+    groups = {gid for (gid,) in db.query(UserGroup.group_id).filter(UserGroup.user_id == user.id)}
+    assert g.id in groups and all(db.get(PeerGroup, x).org_id == 2 for x in groups)
+
+
+def test_public_endpoints_are_rate_limited(client, db, admin):
+    _anon(client)
+    codes = [client.get("/api/auth/invitations/nli_nope").status_code for _ in range(12)]
+    assert codes[:10] == [404] * 10 and codes[-1] == 429
+
+
+# ── Accepting with SSO ───────────────────────────────────────────────────────
+
+@pytest.fixture
+def idp(monkeypatch, db, cfg):
+    import time
+    import urllib.parse
+
+    from jose import jwt
+
+    from app.services import oidc_service
+    from app.utils import secret_box
+    from tests.test_roles_mfa_oidc import ISSUER, JWK, META, PEM, _Resp
+
+    oidc_service._cache.clear()
+    claims = {"sub": "abc", "email": "ana@acme.test", "email_verified": True}
+    state = {"nonce": None}
+
+    def fake_get(url, timeout=10):
+        return _Resp(META if url.endswith("openid-configuration") else {"keys": [JWK]})
+
+    def fake_post(url, data, timeout=10):
+        token = jwt.encode({**claims, "iss": ISSUER, "aud": "netloom", "exp": int(time.time()) + 300,
+                            "iat": int(time.time()), "nonce": state["nonce"]}, PEM, algorithm="RS256",
+                           headers={"kid": "k1"})
+        return _Resp({"id_token": token})
+
+    monkeypatch.setattr(oidc_service.httpx, "get", fake_get)
+    monkeypatch.setattr(oidc_service.httpx, "post", fake_post)
+    cfg.oidc_enabled, cfg.oidc_issuer, cfg.oidc_client_id = True, ISSUER, "netloom"
+    cfg.oidc_client_secret = secret_box.encrypt("s3cret", secret_box.OIDC)
+    cfg.oidc_button_label = "Google"
+    db.commit()
+
+    def round_trip(client, token):
+        start = client.get(f"/api/auth/oidc/start?invite={token}", follow_redirects=False)
+        assert start.status_code == 303
+        loc = start.headers["location"]
+        if not loc.startswith(ISSUER):
+            return start
+        q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(loc).query))
+        state["nonce"] = q["nonce"]
+        return client.get(f"/api/auth/oidc/callback?code=c&state={q['state']}", follow_redirects=False)
+
+    return claims, round_trip
+
+
+def test_sso_accept_binds_the_identity(client, db, admin, idp):
+    claims, round_trip = idp
+    _as(client, admin)
+    inv = _invite(client, role="viewer")
+    _anon(client)
+    summary = client.get(f"/api/auth/invitations/{inv['token']}").json()
+    assert summary["sso_enabled"] is True and summary["sso_label"] == "Google"
+    r = round_trip(client, inv["token"])
+    assert r.status_code == 303 and r.headers["location"] == "/", r.headers["location"]
+    assert "netloom_token" in r.cookies
+    user = db.query(User).filter_by(email="ana@acme.test").one()
+    assert user.oidc_subject.endswith("|abc") and user.auth_source == "oidc" and user.role == "viewer"
+    assert user.password_hash.startswith("!")
+    assert db.get(Invitation, inv["id"]).accepted_user_id == user.id
+    assert "oidc" in str(db.query(AuditLog).filter(AuditLog.action == "invitation.accept").one().details)
+
+
+def test_sso_accept_for_a_vpn_user_goes_to_the_done_page(client, db, admin, idp):
+    _claims, round_trip = idp
+    _as(client, admin)
+    inv = _invite(client)
+    _anon(client)
+    r = round_trip(client, inv["token"])
+    assert r.headers["location"] == "/invite/done?sso=1" and "netloom_token" not in r.cookies
+    assert not db.query(User).filter_by(email="ana@acme.test").one().is_admin
+
+
+def test_sso_email_must_match_the_invitation(client, db, admin, idp):
+    claims, round_trip = idp
+    claims["email"] = "otra@acme.test"
+    _as(client, admin)
+    inv = _invite(client)
+    _anon(client)
+    r = round_trip(client, inv["token"])
+    assert r.headers["location"].startswith(f"/invite/{inv['token']}?sso_error=sso_email_mismatch")
+    assert db.query(User).filter_by(email="ana@acme.test").count() == 0
+    assert db.get(Invitation, inv["id"]).accepted_at is None
+
+
+def test_sso_unverified_email_is_refused(client, db, admin, idp):
+    claims, round_trip = idp
+    claims["email_verified"] = False
+    _as(client, admin)
+    inv = _invite(client)
+    _anon(client)
+    assert "sso_email_mismatch" in round_trip(client, inv["token"]).headers["location"]
+
+
+def test_sso_identity_already_linked_is_refused(client, db, admin, idp):
+    _claims, round_trip = idp
+    from tests.test_roles_mfa_oidc import ISSUER
+    db.add(User(username="vieja", password_hash="x", oidc_subject=f"{ISSUER}|abc"))
+    db.commit()
+    _as(client, admin)
+    inv = _invite(client)
+    _anon(client)
+    assert "sso_identity_linked" in round_trip(client, inv["token"]).headers["location"]
+
+
+def test_sso_start_with_a_dead_invitation_goes_back_to_the_page(client, db, admin, idp):
+    _claims, round_trip = idp
+    _as(client, admin)
+    inv = _invite(client)
+    client.post(f"/api/v1/invitations/{inv['id']}/revoke")
+    _anon(client)
+    r = round_trip(client, inv["token"])
+    assert r.headers["location"] == f"/invite/{inv['token']}?sso_error=invitation_revoked"
+
+
+def test_plain_sso_sign_in_is_unchanged(client, db, admin, idp):
+    """Without an invitation the callback still only signs in existing administrators."""
+    import urllib.parse
+    _claims, _rt = idp
+    _anon(client)
+    start = client.get("/api/auth/oidc/start", follow_redirects=False)
+    q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(start.headers["location"]).query))
+    assert q["client_id"] == "netloom"
