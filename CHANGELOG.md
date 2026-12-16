@@ -7,6 +7,17 @@ Newest first.
 
 ## Unreleased
 
+- **Email invitations.** Manage → People → "Invite by email": an admin picks the email, role
+  (administrator, operator, read-only or VPN user), groups, expiry (1–30 days, 7 by default) and
+  the email's language. The person opens `/invite/<token>` and either chooses a username and
+  password or signs in with SSO (the provider's email must be the invited one); the account lands
+  in the inviting organization with that role and groups. Dashboard roles are signed in right away
+  (required MFA still applies). Pending invitations can be resent (new link and expiry) or revoked;
+  the token is stored hashed, so the link is shown only when created or resent. Public endpoints
+  share the login rate limit. **Optional SMTP** in Settings → Server, with a test email: when set,
+  invitations are emailed; send errors are shown and never block the invitation. See
+  [docs/INVITACIONES.md](docs/INVITACIONES.md). Migration `d1e2f3a4b5c6`.
+
 - **Device session expiry** (like NetBird's login expiration). Off by default; Access → Posture
   turns it on with a period of 1–180 days. A person's device loses all access (no routes, not even
   remediation networks; the hub drops its traffic; no mesh links) that many days after the last
