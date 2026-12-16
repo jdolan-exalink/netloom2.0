@@ -37,7 +37,7 @@ from app.models.peer import Peer, PeerNetworkAccess, PeerOverride
 from app.models.network import Network
 from app.models.server_config import ServerConfig
 from app.models.user import UserNetworkAccess
-from app.models.ip_group import IpGroup, IpGroupEntry
+from app.models.ip_group import IpGroup, IpGroupDomain, IpGroupEntry
 from app.models.user_group import UserGroup
 
 logger = logging.getLogger(__name__)
@@ -95,6 +95,9 @@ class AccessRules:
     port_allow: set[PortRule] = field(default_factory=set)
     # Allows left out by per-rule posture checks (explains "probar un acceso").
     skipped: list[SkippedAllow] = field(default_factory=list, compare=False)
+    # Domain destinations (exact and `*.` wildcard) of the resources the peer is allowed to
+    # reach: the device resolves them through the hub's DNS (dns_service.routes_for).
+    domains: set[str] = field(default_factory=set, compare=False)
 
     @property
     def reachable(self) -> set[str]:
@@ -121,17 +124,26 @@ def _resource_destinations(db: Session, ip_group_id: int) -> list[tuple[str, str
 
     Entries without a port expand to a full destination (protocol None).
     `both` expands to one rule per protocol.
+
+    Domain destinations contribute the IPv4 addresses the leader's job stored for them, as /32
+    (never a name, never resolved here; IPv6 is not applied: the hub firewall is IPv4 only).
+    Wildcards have no stored addresses: they only route DNS.
     """
-    out: list[tuple[str, str | None, int | None, int | None]] = []
+    rows: list[tuple[str, str | None, int | None, int | None]] = []
     for entry in db.query(IpGroupEntry).filter(IpGroupEntry.ip_group_id == ip_group_id).all():
-        destination = _normalize_destination(entry.ip_address)
-        if entry.port_start is None or entry.port_end is None:
+        rows.append((_normalize_destination(entry.ip_address), entry.protocol, entry.port_start, entry.port_end))
+    for domain in db.query(IpGroupDomain).filter(IpGroupDomain.ip_group_id == ip_group_id).all():
+        for ip in domain.ipv4:
+            rows.append((f"{ip}/32", domain.protocol, domain.port_start, domain.port_end))
+    out: list[tuple[str, str | None, int | None, int | None]] = []
+    for destination, protocol, port_start, port_end in rows:
+        if port_start is None or port_end is None:
             out.append((destination, None, None, None))
             continue
-        protocol = entry.protocol or "tcp"
+        protocol = protocol or "tcp"
         protocols = ("tcp", "udp") if protocol == "both" else (protocol,)
         for proto in protocols:
-            out.append((destination, proto, entry.port_start, entry.port_end))
+            out.append((destination, proto, port_start, port_end))
     return out
 
 
@@ -287,6 +299,7 @@ def compile_access(db: Session, peer_id: int, force_policies: bool = False,
     allowed_full: set[str] = set()
     blocked_full: set[str] = set()
     allowed_port_rules: set[PortRule] = set()
+    allowed_domains: set[str] = set()
 
     policy_checks: dict[int, list[tuple[int, str]]] = {}
 
@@ -308,6 +321,9 @@ def compile_access(db: Session, peer_id: int, force_policies: bool = False,
         entries = _resource_destinations(db, policy.dest_ip_group_id)
         if posture_skips(policy, destinations={d for d, _, _, _ in entries}):
             return
+        if policy.action == "allow":
+            allowed_domains.update(name for (name,) in db.query(IpGroupDomain.name).filter(
+                IpGroupDomain.ip_group_id == policy.dest_ip_group_id).all())
         for destination, protocol, port_start, port_end in entries:
             if policy.action == "allow":
                 if protocol is None:
@@ -451,7 +467,7 @@ def compile_access(db: Session, peer_id: int, force_policies: bool = False,
         peer = db.query(Peer).filter(Peer.id == peer_id).first()
         peer_name = peer.name if peer else f"peer-{peer_id}"
         logger.warning(f"Peer {peer_name} ({peer_id}): BLOCKED - no networks allowed (groups: {group_ids})")
-        return AccessRules(skipped=skipped)
+        return AccessRules(skipped=skipped, domains=allowed_domains)
 
     cidrs = sorted(final_cidrs)
     
@@ -467,7 +483,7 @@ def compile_access(db: Session, peer_id: int, force_policies: bool = False,
     if blocked_full:
         logger.warning(f"Peer {peer_name} ({peer_id}): BLOCKED destinations: {blocked_full}")
     
-    return AccessRules(full=set(cidrs), port_allow=port_allow, skipped=skipped)
+    return AccessRules(full=set(cidrs), port_allow=port_allow, skipped=skipped, domains=allowed_domains)
 
 
 def _foreign_ranges(db: Session, org_id: int | None) -> list:
@@ -632,8 +648,52 @@ def compile_client_allowed_ips(db: Session, peer_id: int, force_split: bool = Fa
                 allowed_cidrs.append(subnet)
     if vpn_subnet not in allowed_cidrs:
         allowed_cidrs.append(vpn_subnet)
-    
+
+    if not quarantine:
+        # Domain destinations: their hosts may lie outside every network of the organization.
+        covered = []
+        for c in set(allowed_cidrs) | owned:
+            try:
+                covered.append(ipaddress.ip_network(c, strict=False))
+            except ValueError:
+                pass
+        for host in domain_hosts(db, peer):
+            net = ipaddress.ip_network(host)
+            if not any(net.version == c.version and net.subnet_of(c) for c in covered):
+                allowed_cidrs.append(host)
+
     return sorted(allowed_cidrs)
+
+
+def org_has_domains(db: Session, org_id: int | None, resolved_only: bool = False) -> bool:
+    """Cheap guard: does the organization have domain destinations (with stored addresses)?"""
+    q = db.query(IpGroupDomain.id).join(IpGroup, IpGroup.id == IpGroupDomain.ip_group_id).filter(IpGroup.org_id == org_id)
+    if resolved_only:
+        q = q.filter(IpGroupDomain.resolved_ips != "[]")
+    return q.first() is not None
+
+
+def domain_access(db: Session, peer) -> AccessRules | None:
+    """What the peer's rules give it, for routing and DNS of domain destinations: the rules count
+    with the hub firewall off too (force_policies), like they decide everything else then.
+    None when its organization has no domain destinations (nothing to compile)."""
+    if peer is None or not org_has_domains(db, peer.org_id):
+        return None
+    return compile_access(db, peer.id, force_policies=True)
+
+
+def domain_hosts(db: Session, peer) -> list[str]:
+    """/32 of the stored domain addresses this peer may reach (see client AllowedIPs)."""
+    if peer is None or not org_has_domains(db, peer.org_id, resolved_only=True):
+        return []
+    access = compile_access(db, peer.id, force_policies=True)
+    hosts: set[str] = set()
+    rows = (db.query(IpGroupDomain).join(IpGroup, IpGroup.id == IpGroupDomain.ip_group_id)
+            .filter(IpGroup.org_id == peer.org_id, IpGroupDomain.resolved_ips != "[]").all())
+    reachable = access.reachable
+    for domain in rows:
+        hosts.update(f"{ip}/32" for ip in domain.ipv4 if f"{ip}/32" in reachable)
+    return sorted(hosts)
 
 
 def _remove_redundant_cidrs(cidrs: set[str]) -> set[str]:

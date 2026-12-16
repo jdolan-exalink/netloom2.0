@@ -101,13 +101,39 @@ def routes_for(db: Session, peer: Peer) -> list[dict]:
 
     from app.models.organization import DEFAULT_ORG_ID
 
+    out: list[dict] = []
     if peer.overlay_id is None and peer.org_id != DEFAULT_ORG_ID:
-        return []  # its listener (wg0) applies the Default organization's rules only
-    rules = db.query(DnsForward).filter(DnsForward.org_id == peer.org_id, DnsForward.enabled == True)  # noqa: E712
-    rules = rules.order_by(DnsForward.domain).all()
-    mine = effective_groups(db).get(peer.id, set()) if rules else set()
-    return [{"domain": r.domain, "servers": [s for s in r.servers.split(",") if s]} for r in rules
-            if not json.loads(r.group_ids or "[]") or mine & set(json.loads(r.group_ids))]
+        pass  # its listener (wg0) applies the Default organization's forwarding rules only
+    else:
+        rules = db.query(DnsForward).filter(DnsForward.org_id == peer.org_id, DnsForward.enabled == True)  # noqa: E712
+        rules = rules.order_by(DnsForward.domain).all()
+        mine = effective_groups(db).get(peer.id, set()) if rules else set()
+        out = [{"domain": r.domain, "servers": [s for s in r.servers.split(",") if s]} for r in rules
+               if not json.loads(r.group_ids or "[]") or mine & set(json.loads(r.group_ids))]
+    return out + _domain_routes(db, peer, {r["domain"] for r in out})
+
+
+def _domain_routes(db: Session, peer: Peer, taken: set[str]) -> list[dict]:
+    """Domain destinations of the resources this device may reach, resolved through the hub's DNS
+    over the tunnel (docs/DESTINOS-DOMINIO.md). `*.empresa.local` routes `empresa.local` (a route
+    covers the domain and everything below it). Only while the internal DNS is on: otherwise
+    nothing listens on the hub. A forwarding rule for the same domain wins."""
+    from app.services.policy_compiler import domain_access
+
+    cfg = db.query(ServerConfig).first()
+    if not cfg or not cfg.dns_enabled:
+        return []
+    access = domain_access(db, peer)
+    if access is None or not access.domains:
+        return []
+    server = hub_ip(cfg)
+    if peer.overlay_id is not None:
+        from app.models.overlay import Overlay
+        overlay = db.get(Overlay, peer.overlay_id)
+        if overlay is not None:
+            server = str(ipaddress.ip_interface(overlay.address).ip)  # the hub on its own VPN network
+    names = sorted({d[2:] if d.startswith("*.") else d for d in access.domains} - taken)
+    return [{"domain": name, "servers": [server]} for name in names]
 
 
 def build_forwards(db: Session, org_id: int, overlay_id: int | None = None) -> tuple[Forward, ...]:
