@@ -96,3 +96,131 @@ def test_public_ip_parses_endpoints():
     assert geoip_service.public_ip("127.0.0.1:40000") is None
     assert geoip_service.public_ip("10.0.0.2") is None
     assert geoip_service.public_ip(None) is None
+
+
+# --- Task 2: evaluation -----------------------------------------------------------------------
+
+from app.models.posture_check import PostureCheck  # noqa: E402
+from app.services import posture_service  # noqa: E402
+from app.services.posture_service import Source  # noqa: E402
+
+GOOD = {"os": "windows", "os_version": "10.0.22631", "disk_encrypted": True}
+
+
+def _eval(check, report=GOOD, source=None, at=NOW):
+    status, failures = posture_service.evaluate(check, report, at, NOW, source=source)
+    return status, [(f["check"], f["message"]) for f in failures]
+
+
+def test_location_allow_list():
+    check = PostureCheck(name="x", location={"action": "allow", "countries": ["AR", "UY"]})
+    assert _eval(check, source=Source(AR_IP, "AR", None)) == ("ok", [])
+    status, failures = _eval(check, source=Source(US_IP, "US", None))
+    assert status == "failing" and failures == [("location", "País US (IP 8.8.8.8) fuera de los permitidos")]
+
+
+def test_location_deny_list():
+    check = PostureCheck(name="x", location={"action": "deny", "countries": ["US"]})
+    assert _eval(check, source=Source(AR_IP, "AR", None)) == ("ok", [])
+    assert _eval(check, source=Source(US_IP, "US", None))[1] == [("location", "País US (IP 8.8.8.8) bloqueado")]
+
+
+@pytest.mark.parametrize("source, why", [
+    (None, "Ubicación: sin dato (no se conoce la IP pública del equipo)"),
+    (Source(None, None, "no_ip"), "Ubicación: sin dato (no se conoce la IP pública del equipo)"),
+    (Source("100.64.1.1", None, "not_public"), "Ubicación: sin dato (la IP 100.64.1.1 no es pública)"),
+    (Source(AR_IP, None, "no_database"), "Ubicación: sin dato (no hay base GeoIP cargada)"),
+    (Source(US_IP, None, "not_found"), "Ubicación: sin dato (la IP 8.8.8.8 no figura en la base GeoIP)"),
+])
+def test_unknown_location_fails_both_ways(source, why):
+    for action in ("allow", "deny"):
+        check = PostureCheck(name="x", location={"action": action, "countries": ["AR"]})
+        assert _eval(check, source=source) == ("failing", [("location", why)])
+
+
+def test_public_ip_ranges():
+    allow = PostureCheck(name="x", network={"public": {"action": "allow", "cidrs": ["181.10.0.0/16"]}})
+    deny = PostureCheck(name="x", network={"public": {"action": "deny", "cidrs": ["181.10.0.0/16"]}})
+    assert _eval(allow, source=Source(AR_IP, "AR", None)) == ("ok", [])
+    assert _eval(allow, source=Source(US_IP, "US", None))[1] == [
+        ("network_public", "IP pública 8.8.8.8 fuera de los rangos permitidos")]
+    assert _eval(deny, source=Source(US_IP, "US", None)) == ("ok", [])
+    assert _eval(deny, source=Source(AR_IP, "AR", None))[1] == [
+        ("network_public", "IP pública 181.10.20.30 en un rango bloqueado (181.10.0.0/16)")]
+    for check in (allow, deny):
+        assert _eval(check, source=Source(None, None, "no_ip"))[1] == [
+            ("network_public", "IP pública: sin dato")]
+
+
+def test_local_networks_allow_needs_one_inside_a_range():
+    check = PostureCheck(name="x", network={"local": {"action": "allow", "cidrs": ["10.20.0.0/16"]}})
+    assert _eval(check, {**GOOD, "local_networks": ["192.168.1.0/24", "10.20.5.0/24"]}) == ("ok", [])
+    # Overlapping but wider than the range is not inside it.
+    assert _eval(check, {**GOOD, "local_networks": ["10.0.0.0/8"]})[1] == [
+        ("network_local", "Ninguna red local (10.0.0.0/8) está en los rangos permitidos")]
+    assert _eval(check, {**GOOD, "local_networks": []})[1] == [
+        ("network_local", "Ninguna red local está en los rangos permitidos")]
+    assert _eval(check, GOOD)[1] == [("network_local", "Redes locales: sin dato (la app no las informa)")]
+
+
+def test_local_networks_deny_fails_on_any_overlap():
+    check = PostureCheck(name="x", network={"local": {"action": "deny", "cidrs": ["192.168.50.0/24"]}})
+    assert _eval(check, {**GOOD, "local_networks": ["10.20.5.0/24"]}) == ("ok", [])
+    assert _eval(check, {**GOOD, "local_networks": []}) == ("ok", [])
+    assert _eval(check, {**GOOD, "local_networks": ["192.168.0.0/16"]})[1] == [
+        ("network_local", "Red local 192.168.0.0/16 en un rango bloqueado (192.168.50.0/24)")]
+    assert _eval(check, GOOD)[1] == [("network_local", "Redes locales: sin dato (la app no las informa)")]
+
+
+def test_processes_must_all_run_on_the_device_platform():
+    edr = "C:\\Program Files\\EDR\\agent.exe"
+    check = PostureCheck(name="x", processes={"windows": [edr, "backup.exe"], "macos": ["EDRAgent"]})
+    running = {**GOOD, "processes": {edr: True, "backup.exe": True}}
+    assert _eval(check, running) == ("ok", [])
+    assert _eval(check, {**GOOD, "processes": {edr: False, "backup.exe": True}})[1] == [
+        ("process", f"No está corriendo: {edr}")]
+    assert _eval(check, {**GOOD, "processes": {edr: True}})[1] == [
+        ("process", "Procesos: sin dato (backup.exe)")]
+    assert _eval(check, GOOD)[1] == [("process", f"Procesos: sin dato ({edr}, backup.exe)")]
+    # No processes for this platform: nothing to check.
+    assert _eval(check, {"os": "linux"}) == ("ok", [])
+    assert _eval(check, {"disk_encrypted": True})[1] == [("process", "Procesos: sin dato (sistema desconocido)")]
+
+
+def test_new_requirements_need_a_fresh_report_too():
+    check = PostureCheck(name="x", location={"action": "allow", "countries": ["AR"]})
+    assert _eval(check, source=Source(AR_IP, "AR", None), at=NOW - timedelta(hours=25)) == ("unknown", [])
+
+
+def test_global_requirements_are_unaffected():
+    from app.models.server_config import ServerConfig
+    cfg = ServerConfig(posture_firewall=False, posture_disk_encryption=False, posture_antivirus=False)
+    assert posture_service.evaluate(cfg, GOOD, NOW, NOW) == ("ok", [])
+
+
+def test_clean_validators():
+    assert posture_service.clean_location({"action": "allow", "countries": ["ar", "UY", "AR"]}) == {
+        "action": "allow", "countries": ["AR", "UY"]}
+    assert posture_service.clean_location({"action": "deny", "countries": []}) is None
+    for bad in ({"action": "maybe", "countries": ["AR"]}, {"action": "allow", "countries": ["ARG"]},
+                {"action": "allow", "countries": ["A1"]}):
+        with pytest.raises(ValueError):
+            posture_service.clean_location(bad)
+    assert posture_service.clean_network({"public": {"action": "allow", "cidrs": ["181.10.20.30/16", "8.8.8.8"]},
+                                          "local": {"action": "deny", "cidrs": []}}) == {
+        "public": {"action": "allow", "cidrs": ["181.10.0.0/16", "8.8.8.8/32"]}, "local": None}
+    assert posture_service.clean_network({"public": None, "local": None}) is None
+    with pytest.raises(ValueError):
+        posture_service.clean_network({"public": {"action": "allow", "cidrs": ["10.0.0.0/33"]}})
+    assert posture_service.clean_processes({"windows": [" agent.exe ", "agent.exe", ""], "linux": []}) == {
+        "windows": ["agent.exe"]}
+    for bad in ({"android": ["x"]}, {"windows": ["x" * 513]}, {"windows": [f"p{i}" for i in range(17)]}):
+        with pytest.raises(ValueError):
+            posture_service.clean_processes(bad)
+
+
+def test_checks_needing_the_source_ip():
+    assert posture_service.needs_source(PostureCheck(name="a", location={"action": "allow", "countries": ["AR"]}))
+    assert posture_service.needs_source(PostureCheck(name="b", network={"public": {"action": "deny", "cidrs": ["1.0.0.0/8"]}}))
+    assert not posture_service.needs_source(PostureCheck(name="c", network={"local": {"action": "deny", "cidrs": ["1.0.0.0/8"]}}))
+    assert not posture_service.needs_source(PostureCheck(name="d", firewall=True))

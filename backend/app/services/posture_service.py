@@ -11,6 +11,11 @@ import json
 import re
 from datetime import datetime, timedelta
 
+from app.services import posture_requirements as _requirements
+from app.services.posture_requirements import (  # noqa: F401  re-exported
+    Source, clean_location, clean_network, clean_processes, needs_source,
+)
+
 OK, FAILING, UNKNOWN = "ok", "failing", "unknown"
 WARN, ENFORCE = "warn", "enforce"
 MODES = (WARN, ENFORCE)
@@ -57,9 +62,10 @@ def _version_ok(have: tuple[int, ...], need: tuple[int, ...]) -> bool:
 
 
 def evaluate(cfg, report: dict | None, reported_at: datetime | None, now: datetime,
-             managed: list[dict] | None = None) -> tuple[str, list[dict]]:
+             managed: list[dict] | None = None, source: Source | None = None) -> tuple[str, list[dict]]:
     """``(status, failures)`` for a report under the server's requirements. ``managed``: what the
-    MDM/EDR integrations say about the device (mdm_service.verdicts)."""
+    MDM/EDR integrations say about the device (mdm_service.verdicts). ``source``: its public IP
+    and country, for location and network requirements (posture_requirements)."""
     if not report or reported_at is None or now - reported_at > STALE_AFTER:
         return UNKNOWN, []
     failures: list[dict] = []
@@ -99,6 +105,7 @@ def evaluate(cfg, report: dict | None, reported_at: datetime | None, now: dateti
         failure = _managed_failure(report, managed)
         if failure:
             failures.append({"check": "managed", "message": failure})
+    failures.extend(_requirements.failures(cfg, report, source))
     return (FAILING if failures else OK), failures
 
 
@@ -159,13 +166,21 @@ def failed_checks(peer, check_ids) -> list[int]:
     return sorted(cid for cid in check_ids if (results.get(str(cid)) or {}).get("status") != OK)
 
 
-def evaluate_checks(checks, report, reported_at, now, managed=None) -> dict[str, dict]:
+def evaluate_checks(checks, report, reported_at, now, managed=None, source=None) -> dict[str, dict]:
     """Per-rule checks under the same rules as the global requirements (``evaluate``)."""
     out = {}
     for check in checks:
-        status, failures = evaluate(check, report, reported_at, now, managed=managed)
+        status, failures = evaluate(check, report, reported_at, now, managed=managed, source=source)
         out[str(check.id)] = {"status": status, "failures": failures}
     return out
+
+
+def source_of(peer) -> Source:
+    """Where the device's traffic comes from: its public IP (peers.public_ip) and that IP's country."""
+    from app.services import geoip_service
+    ip = getattr(peer, "public_ip", None)
+    country, reason = geoip_service.lookup(ip)
+    return Source(ip, country, reason)
 
 
 def _checks_by_org(db) -> dict[int, list]:
@@ -210,7 +225,9 @@ def refresh(db, peers=None, now: datetime | None = None, apply: bool = True) -> 
             managed = mdm_service.verdicts(db, report, now)
         status, failures = evaluate(cfg, report, _reported_at(peer), now, managed=managed)
         encoded = json.dumps(failures, ensure_ascii=False) if failures else None
-        results = evaluate_checks(checks.get(peer.org_id, []), report, _reported_at(peer), now, managed=managed)
+        org_checks = checks.get(peer.org_id, [])
+        source = source_of(peer) if any(needs_source(c) for c in org_checks) else None
+        results = evaluate_checks(org_checks, report, _reported_at(peer), now, managed=managed, source=source)
         if results != check_results(peer):
             before_failing = _failing_ids(check_results(peer))
             peer.posture_check_results = json.dumps(results, ensure_ascii=False) if results else None

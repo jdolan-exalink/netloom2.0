@@ -1,0 +1,246 @@
+"""Location, network range and running-process requirements of posture checks
+(docs/CLIENT_API.md, "Device posture"). ``posture_service.evaluate`` calls ``failures`` with the
+check, the device's report and where its traffic comes from (``Source``)."""
+from __future__ import annotations
+
+import ipaddress
+import re
+from typing import NamedTuple
+
+ACTIONS = ("allow", "deny")
+PROCESS_PLATFORMS = ("windows", "macos", "linux")  # mobile apps cannot see other processes
+MAX_COUNTRIES, MAX_CIDRS, MAX_PROCESSES, MAX_PROCESS_LEN = 250, 64, 16, 512
+COUNTRY_RE = re.compile(r"^[A-Z]{2}$")
+
+
+class Source(NamedTuple):
+    """The device's public source IP as the hub sees it and its country (``reason`` says why the
+    country is unknown: geoip_service.NO_IP, NOT_PUBLIC, NO_DATABASE, NOT_FOUND)."""
+    ip: str | None
+    country: str | None
+    reason: str | None
+
+
+# --- validation (API input) ---------------------------------------------------------------------
+
+def _action(value) -> str:
+    if value not in ACTIONS:
+        raise ValueError("La acción es allow o deny")
+    return value
+
+
+def clean_location(value: dict | None) -> dict | None:
+    """``{"action": "allow"|"deny", "countries": ["AR"]}``; no countries: no requirement (None)."""
+    if not value:
+        return None
+    action = _action(value.get("action"))
+    countries: list[str] = []
+    for code in value.get("countries") or []:
+        code = str(code).strip().upper()
+        if not COUNTRY_RE.match(code):
+            raise ValueError(f"Código de país inválido: {code} (dos letras, ISO 3166-1)")
+        if code not in countries:
+            countries.append(code)
+    if len(countries) > MAX_COUNTRIES:
+        raise ValueError("Demasiados países")
+    return {"action": action, "countries": countries} if countries else None
+
+
+def _cidrs(values) -> list[str]:
+    out: list[str] = []
+    for text in values or []:
+        try:
+            net = ipaddress.ip_network(str(text).strip(), strict=False)
+        except ValueError:
+            raise ValueError(f"Rango inválido: {text}") from None
+        if str(net) not in out:
+            out.append(str(net))
+    if len(out) > MAX_CIDRS:
+        raise ValueError("Demasiados rangos")
+    return out
+
+
+def clean_network(value: dict | None) -> dict | None:
+    """``{"public": {"action", "cidrs"} | None, "local": {...} | None}``; nothing left: None."""
+    if not value:
+        return None
+    out = {}
+    for key in ("public", "local"):
+        part = value.get(key)
+        if part:
+            action = _action(part.get("action"))
+            cidrs = _cidrs(part.get("cidrs"))
+            out[key] = {"action": action, "cidrs": cidrs} if cidrs else None
+        else:
+            out[key] = None
+    return out if any(out.values()) else None
+
+
+def clean_processes(value: dict | None) -> dict[str, list[str]]:
+    """``{"windows": ["C:\\...\\agent.exe"], ...}``: names or full paths, per desktop platform."""
+    out: dict[str, list[str]] = {}
+    for platform, names in (value or {}).items():
+        if platform not in PROCESS_PLATFORMS:
+            raise ValueError(f"Plataforma sin procesos: {platform} (solo windows, macos, linux)")
+        clean: list[str] = []
+        for name in names or []:
+            name = str(name).strip()
+            if len(name) > MAX_PROCESS_LEN:
+                raise ValueError(f"Proceso demasiado largo (máximo {MAX_PROCESS_LEN} caracteres)")
+            if name and name not in clean:
+                clean.append(name)
+        if len(clean) > MAX_PROCESSES:
+            raise ValueError(f"Máximo {MAX_PROCESSES} procesos por plataforma")
+        if clean:
+            out[platform] = clean
+    return out
+
+
+# --- reading a stored check --------------------------------------------------------------------
+
+def location(cfg) -> dict | None:
+    value = getattr(cfg, "posture_location", None)
+    return value if isinstance(value, dict) and value.get("countries") else None
+
+
+def network(cfg, key: str) -> dict | None:
+    value = getattr(cfg, "posture_network", None)
+    part = value.get(key) if isinstance(value, dict) else None
+    return part if isinstance(part, dict) and part.get("cidrs") else None
+
+
+def processes(cfg) -> dict[str, list[str]]:
+    value = getattr(cfg, "posture_processes", None)
+    if not isinstance(value, dict):
+        return {}
+    return {k: [n for n in v if isinstance(n, str)] for k, v in value.items()
+            if k in PROCESS_PLATFORMS and isinstance(v, list) and v}
+
+
+def needs_source(cfg) -> bool:
+    """The check depends on the public source IP (re-evaluate when it changes)."""
+    return location(cfg) is not None or network(cfg, "public") is not None
+
+
+def processes_for(checks, platform: str | None) -> list[str]:
+    """What the app must look for: the processes the checks ask on its platform (all platforms when
+    it is not known), without repeats, in order."""
+    out: list[str] = []
+    for check in checks:
+        for plat, names in processes(check).items():
+            if platform in PROCESS_PLATFORMS and plat != platform:
+                continue
+            out.extend(n for n in names if n not in out)
+    return out
+
+
+# --- evaluation --------------------------------------------------------------------------------
+
+_UNKNOWN_WHY = {
+    "no_ip": "no se conoce la IP pública del equipo",
+    "not_public": "la IP {ip} no es pública",
+    "no_database": "no hay base GeoIP cargada",
+    "not_found": "la IP {ip} no figura en la base GeoIP",
+}
+
+
+def _nets(cidrs) -> list:
+    out = []
+    for text in cidrs:
+        try:
+            out.append(ipaddress.ip_network(text, strict=False))
+        except ValueError:
+            continue
+    return out
+
+
+def _location_failure(rule: dict, source: Source | None) -> str | None:
+    country = source.country if source else None
+    if not country:
+        reason = (source.reason if source else None) or "no_ip"
+        why = _UNKNOWN_WHY.get(reason, _UNKNOWN_WHY["no_ip"]).format(ip=source.ip if source else "")
+        return f"Ubicación: sin dato ({why})"
+    listed = country in rule["countries"]
+    if rule["action"] == "allow" and not listed:
+        return f"País {country} (IP {source.ip}) fuera de los permitidos"
+    if rule["action"] == "deny" and listed:
+        return f"País {country} (IP {source.ip}) bloqueado"
+    return None
+
+
+def _public_failure(rule: dict, source: Source | None) -> str | None:
+    try:
+        ip = ipaddress.ip_address(source.ip) if source and source.ip else None
+    except ValueError:
+        ip = None
+    if ip is None:
+        return "IP pública: sin dato"
+    hit = next((n for n in _nets(rule["cidrs"]) if n.version == ip.version and ip in n), None)
+    if rule["action"] == "allow" and hit is None:
+        return f"IP pública {ip} fuera de los rangos permitidos"
+    if rule["action"] == "deny" and hit is not None:
+        return f"IP pública {ip} en un rango bloqueado ({hit})"
+    return None
+
+
+def _local_failure(rule: dict, report: dict) -> str | None:
+    reported = report.get("local_networks")
+    if not isinstance(reported, list):
+        return "Redes locales: sin dato (la app no las informa)"
+    locals_ = _nets(n for n in reported if isinstance(n, str))
+    ranges = _nets(rule["cidrs"])
+    if rule["action"] == "allow":
+        # Inside a range (a wider network that only overlaps it is not).
+        if any(n.version == r.version and n.subnet_of(r) for n in locals_ for r in ranges):
+            return None
+        listed = f" ({', '.join(str(n) for n in locals_)})" if locals_ else ""
+        return f"Ninguna red local{listed} está en los rangos permitidos"
+    for n in locals_:  # deny: any overlap
+        for r in ranges:
+            if n.version == r.version and n.overlaps(r):
+                return f"Red local {n} en un rango bloqueado ({r})"
+    return None
+
+
+def _process_failure(cfg, report: dict) -> str | None:
+    wanted = processes(cfg)
+    if not wanted:
+        return None
+    platform = report.get("os")
+    if not isinstance(platform, str):
+        return "Procesos: sin dato (sistema desconocido)"
+    names = wanted.get(platform) or []
+    if not names:
+        return None  # nothing asked on this platform
+    running = report.get("processes")
+    running = running if isinstance(running, dict) else {}
+    unknown = [n for n in names if not isinstance(running.get(n), bool)]
+    stopped = [n for n in names if running.get(n) is False]
+    if stopped:
+        return f"No está corriendo: {', '.join(stopped)}"
+    if unknown:
+        return f"Procesos: sin dato ({', '.join(unknown)})"
+    return None
+
+
+def failures(cfg, report: dict, source: Source | None) -> list[dict]:
+    out = []
+    rule = location(cfg)
+    if rule:
+        message = _location_failure(rule, source)
+        if message:
+            out.append({"check": "location", "message": message})
+    rule = network(cfg, "public")
+    if rule:
+        message = _public_failure(rule, source)
+        if message:
+            out.append({"check": "network_public", "message": message})
+    rule = network(cfg, "local")
+    if rule:
+        message = _local_failure(rule, report)
+        if message:
+            out.append({"check": "network_local", "message": message})
+    message = _process_failure(cfg, report)
+    if message:
+        out.append({"check": "process", "message": message})
+    return out

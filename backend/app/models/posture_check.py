@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Table, Text, UniqueConstraint, func
+from sqlalchemy import JSON, Boolean, Column, DateTime, ForeignKey, Integer, String, Table, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql.expression import false as sa_false
 
@@ -45,6 +45,12 @@ class PostureCheck(Base):
     antivirus: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
     firewall: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
     managed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
+    # Location: {"action": "allow"|"deny", "countries": ["AR", ...]} (country of the public IP).
+    location: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Network ranges: {"public": {"action", "cidrs"} | null, "local": {"action", "cidrs"} | null}.
+    network: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Running processes per platform: {"windows": ["C:\\...\\agent.exe"], "macos": [...], "linux": [...]}.
+    processes: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
 
@@ -68,3 +74,15 @@ class PostureCheck(Base):
     @property
     def posture_managed(self) -> bool:
         return self.managed
+
+    @property
+    def posture_location(self) -> dict | None:
+        return self.location
+
+    @property
+    def posture_network(self) -> dict | None:
+        return self.network
+
+    @property
+    def posture_processes(self) -> dict | None:
+        return self.processes
