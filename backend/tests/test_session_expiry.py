@@ -407,3 +407,72 @@ def test_machines_never_expire(client, db, cfg, robot, applied):
     db.commit()
     from app.services import session_expiry_service
     assert session_expiry_service.refresh(db) == []
+
+
+# --- Task 4: dashboard API ----------------------------------------------------------------------
+
+@pytest.fixture
+def admin(client, db, cfg):
+    user = User(username="root", password_hash=hash_password("secret123"), is_admin=True, must_change_password=False,
+                role="admin", is_superadmin=True)
+    db.add(user)
+    db.commit()
+    client.cookies.set("netloom_token", create_access_token(user.id))
+    client.cookies.set("csrf_token", "t")
+    client.headers["x-csrf-token"] = "t"
+    return user
+
+
+def test_settings_round_trip(client, db, admin, ana, robot, applied):
+    body = client.get("/api/system/session-expiry").json()
+    assert body == {"days": None, "devices": 1, "expired": 0, "would_expire": 0}  # preview: 30 days
+    assert client.get("/api/system/session-expiry?days=5").json()["would_expire"] == 1  # ana: 10 days ago
+    r = client.put("/api/system/session-expiry", json={"days": 30})
+    assert r.status_code == 200, r.text
+    assert r.json()["days"] == 30 and r.json()["expired"] == 0
+    assert _audits(db, "session_expiry.settings") == 1
+    r = client.put("/api/system/session-expiry", json={"days": 5})
+    assert r.json()["expired"] == 1 and applied
+    r = client.put("/api/system/session-expiry", json={"days": None})
+    assert r.json() == {"days": None, "devices": 1, "expired": 0, "would_expire": 0}
+
+
+@pytest.mark.parametrize("bad", [{"days": 0}, {"days": 181}, {"days": "x"}])
+def test_settings_validation(client, db, admin, bad):
+    assert client.put("/api/system/session-expiry", json=bad).status_code == 422
+
+
+def test_settings_need_an_admin(client, db, cfg):
+    assert client.get("/api/system/session-expiry").status_code == 401
+
+
+def test_device_response_carries_the_session(client, db, admin, ana):
+    db.query(ServerConfig).first().session_expiry_days = 30
+    db.commit()
+    body = client.get(f"/api/peers/{ana.peer.id}").json()
+    assert body["session_expiry_applies"] is True and body["session_expired"] is False
+    assert body["session_expiry_exempt"] is False
+    assert body["session_started_at"].endswith("+00:00") and body["session_expires_at"].endswith("+00:00")
+
+
+def test_require_login_and_exempt(client, db, admin, ana, applied):
+    r = client.post(f"/api/peers/{ana.peer.id}/require-login")
+    assert r.status_code == 400  # the setting is off
+    db.query(ServerConfig).first().session_expiry_days = 30
+    db.commit()
+    r = client.post(f"/api/peers/{ana.peer.id}/require-login")
+    assert r.status_code == 200, r.text
+    assert r.json()["session_expired"] is True and r.json()["session_expires_at"] is None
+    assert _audits(db, "device.session_login_required") == 1
+    r = client.put(f"/api/peers/{ana.peer.id}/session-expiry-exempt", json={"exempt": True})
+    assert r.status_code == 200, r.text
+    assert r.json()["session_expiry_exempt"] is True and r.json()["session_expired"] is False
+    assert r.json()["session_expiry_applies"] is False
+    assert _audits(db, "device.session_expiry_exempt") == 1
+    assert client.post(f"/api/peers/{ana.peer.id}/require-login").status_code == 400  # exempt
+
+
+def test_require_login_is_not_for_machines(client, db, admin, robot):
+    db.query(ServerConfig).first().session_expiry_days = 30
+    db.commit()
+    assert client.post(f"/api/peers/{robot.id}/require-login").status_code == 400
