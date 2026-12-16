@@ -476,3 +476,14 @@ def test_require_login_is_not_for_machines(client, db, admin, robot):
     db.query(ServerConfig).first().session_expiry_days = 30
     db.commit()
     assert client.post(f"/api/peers/{robot.id}/require-login").status_code == 400
+
+
+def test_expiry_tells_the_app_over_the_events_socket(db, cfg, ana, applied, monkeypatch):
+    from app.services import client_events
+    sent = []
+    monkeypatch.setattr(client_events, "emit", lambda db, type_, user_id, peer_id=None, **data:
+                        sent.append((type_, user_id, peer_id, data)))
+    cfg.session_expiry_days = 7
+    db.commit()
+    sx.refresh(db, now=NOW)
+    assert sent == [("session_revoked", ana.user.id, ana.peer.id, {"reason": "session_expired"})]

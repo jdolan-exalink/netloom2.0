@@ -7,6 +7,20 @@ Newest first.
 
 ## Unreleased
 
+- **Device session expiry** (like NetBird's login expiration). Off by default; Access → Posture
+  turns it on with a period of 1–180 days. A person's device loses all access (no routes, not even
+  remediation networks; the hub drops its traffic; no mesh links) that many days after the last
+  sign-in from it (password/AD or SSO), until the person signs in again; refreshing tokens does
+  not extend it. Sites, routers, machines joined with an enrollment key and exempt devices never
+  expire. Device detail shows when the session ends, a per-device exemption and "Ask for a new
+  sign-in" (both audited); the device list gets a "Session expired" filter. Client API:
+  `session_expired`/`session_expires_at` in `/config`, `/config/version`, the heartbeat and the
+  login responses, `401` from `/refresh` once expired and `session_revoked` with
+  `reason: "session_expired"` on the events socket; apps that do not know the flag still land on
+  their login screen. See [docs/CLIENT_API.md](docs/CLIENT_API.md#session-expiry). New:
+  `GET/PUT /api/system/session-expiry`, `PUT /api/peers/{id}/session-expiry-exempt`,
+  `POST /api/peers/{id}/require-login`. Migration `d1e2f3a4b5c6`.
+
 - **Dashboard navigation by task (NetLoom 3, phase 1).** The rail is now Map, Devices, Access,
   Networks, Manage and Settings (6 entries instead of 7):
   - **Devices → Enrollment keys**: a page of its own with uses, groups, VPN network, expiry and

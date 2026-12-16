@@ -244,6 +244,8 @@ is offered once an admin has saved those settings on a hub of this version.
 Returns a new `ClientLoginResponse` and revokes the token it received. `device_id` is the user's
 active road-warrior peer, or `null` if there is none. Invalid, expired, revoked or
 dashboard-audience token, or inactive user: `401 Invalid or expired refresh token`.
+The device's session expired ([Session expiry](#session-expiry)): `401 Device session expired: sign
+in again`. `/refresh` never extends that session; only `POST /login` or SSO does.
 
 ### `POST /enroll` (201)
 
@@ -365,6 +367,7 @@ download time; downloading is **not** an acknowledgement (see `/status`).
 - `metadata.exit_node`: this device is the internet gateway (it must forward and masquerade
   full-tunnel traffic). `metadata.dns_domain`: the internal DNS domain, `null` if internal DNS is off.
 - `503 Server not configured` before the server has its configuration.
+- `session_expired`, `session_expires_at`: see [Session expiry](#session-expiry). Expired: `allowed_ips` is `[]`.
 
 ### `GET /config/version`
 
@@ -426,7 +429,8 @@ patching from the delta.
   it stays "pending" in the dashboard instead of looking synchronized.
 - Each heartbeat writes a `client.status_report` audit entry.
 
-Response: `{"status": "ok", "timestamp": "…"}`. The desktop client sends it every 10 s.
+Response: `{"status": "ok", "timestamp": "…", "session_expired": false}`. The desktop client sends it
+every 10 s. `session_expired: true`: see [Session expiry](#session-expiry).
 
 ### `POST /disconnect`
 
@@ -522,6 +526,40 @@ failure in warn mode) show at the next `GET /config`. With minimum OS versions s
 without `os` fails them. An unchanged report is evaluated once; send it with every heartbeat
 anyway.
 
+## Session expiry
+
+When the admin turns on **Session expiry** (Access → Posture, 1–180 days; off by default), a
+person's device loses **all** access that many days after the last interactive sign-in from it
+(`POST /login` with password/AD, or SSO through `POST /sso/poll`), until the person signs in
+again. `POST /refresh` does **not** extend it. Sites, routers, machines joined with an enrollment
+key and devices an admin exempts never expire. An admin can also expire a device now ("Ask for a
+new sign-in"). With device approval on, only a sign-in bound to the device's approved key (or the
+first one of a new device) renews its session; another computer that knows the password does not.
+
+While expired the device has no routes (`interface.allowed_ips: []`, not even remediation
+networks), the hub drops everything it sends and it gets no mesh links. Expiring and signing in
+again each give the device a new configuration revision.
+
+What the app sees:
+
+| Where | What |
+| --- | --- |
+| `POST /login`, `POST /sso/poll`, `POST /refresh` | `session_expires_at`: ISO 8601 UTC, or `null` when the device does not expire |
+| `GET /config` | `session_expired: bool`, `session_expires_at` |
+| `GET /config/version` | `session_expired: bool` |
+| `POST /status` (heartbeat) | `session_expired: bool` in the response |
+| `POST /refresh` | `401 Device session expired: sign in again` |
+| Events socket | `session_revoked` with `reason: "session_expired"`, then close `4401` |
+
+What to do with `session_expired: true` (or the `401` above): bring the tunnel down, show "Your
+session expired, sign in again" and go to the login screen. A new sign-in gives access back at
+once, and the single-session rule (`409`) does not stop it even if the app is still sending
+heartbeats. The client's refresh tokens are revoked when the session expires; the current access
+token keeps working until it expires so the app can read the flag. **An app that does not know
+the flag** still ends up on its login screen: its next `/refresh` gets `401`. The expiry is checked
+on every app contact and every minute or so on the hub. `session_expires_at` lets the app warn
+the person before it happens.
+
 ## Post-quantum preshared keys
 
 WireGuard's key exchange (Curve25519) could be broken by a future quantum computer, which would
@@ -587,7 +625,7 @@ Messages (JSON text frames, server to client; whatever the client sends is ignor
 | `hello` | Right after connecting: your devices and their current revision | Compare with your revision; fetch `/config/delta` if behind |
 | `config_changed` | The device's `config_revision` went up (routes, permissions, network, enable…) | `GET /config/delta?client_revision=N` |
 | `mesh_changed` | Direct-link plan may have changed: a device you may link to reported new candidates, permissions changed, mesh or firewall was switched | `GET /mesh?peer_id=N` |
-| `session_revoked` | Device revoked (`device_revoked`), disabled (`device_disabled`), deleted (`device_deleted`) or given to another user (`device_reassigned`), user deactivated (`user_disabled`) or all sessions revoked (`sessions_revoked`, `peer_id: null`: password change or reset) | The server closes with `4401` (a socket watching several devices stays open until all are gone). Stop and re-authenticate |
+| `session_revoked` | Device revoked (`device_revoked`), disabled (`device_disabled`), deleted (`device_deleted`) or given to another user (`device_reassigned`), user deactivated (`user_disabled`), the device's session expired (`session_expired`, see [Session expiry](#session-expiry)) or all sessions revoked (`sessions_revoked`, `peer_id: null`: password change or reset) | The server closes with `4401` (a socket watching several devices stays open until all are gone). Stop and re-authenticate |
 | `ping` | Every 25 s without other traffic | Nothing; no ping for ~60 s means the link is dead: reconnect |
 
 `POST /disconnect` (the user turned the tunnel off) does not send `session_revoked`: the socket
