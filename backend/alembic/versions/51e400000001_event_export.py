@@ -4,14 +4,14 @@
 * event_export_outbox: one row per event and destination, drained by the leader.
 
 Revision ID: 51e400000001
-Revises: 9057e0c40001
+Revises: 3e7c1c5a0001
 Create Date: 2026-12-16
 """
 import sqlalchemy as sa
 from alembic import op
 
 revision = "51e400000001"
-down_revision = "9057e0c40001"
+down_revision = "3e7c1c5a0001"
 branch_labels = None
 depends_on = None
 
