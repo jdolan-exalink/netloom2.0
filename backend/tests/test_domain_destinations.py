@@ -260,3 +260,194 @@ def test_another_organizations_domains_never_apply(lab):
     db.commit()
     assert compile_access(db, lab["peer"].id).full == set()
     assert dns_service.routes_for(db, lab["peer"]) == []
+
+
+# ── API ─────────────────────────────────────────────────────────────────────
+
+def _signed_in(client, db, name="root", **kw):
+    from app.models.user import User
+    from app.services.auth_service import create_access_token, hash_password
+    user = User(username=name, password_hash=hash_password("secret123"), is_admin=True, must_change_password=False,
+                role="admin", **kw)
+    db.add(user)
+    db.commit()
+    client.cookies.set("netloom_token", create_access_token(user.id))
+    client.cookies.set("csrf_token", "t")
+    client.headers["x-csrf-token"] = "t"
+    return user
+
+
+@pytest.fixture
+def api(client, lab, monkeypatch):
+    from app.services import domain_service, sync_service
+    applied = []
+    monkeypatch.setattr(sync_service, "apply_permission_changes", lambda db: applied.append(True))
+    monkeypatch.setattr(domain_service, "resolve_name",
+                        lambda *a, **k: pytest.fail("a request handler must never resolve"))
+    domain_service.reset_rate_limit()
+    _signed_in(client, lab["db"], is_superadmin=True)
+    return dict(lab, client=client, applied=applied)
+
+
+def _audit(db, action):
+    from app.models.audit import AuditLog
+    return db.query(AuditLog).filter(AuditLog.action == action).all()
+
+
+def test_add_a_domain_to_a_resource(api):
+    from app.services import domain_service
+    client, db, res = api["client"], api["db"], api["res"]
+    domain_service.wake.clear()
+    r = client.post(f"/api/ip-groups/{res.id}/domains",
+                    json={"name": "Web.Empresa.com.", "protocol": "tcp", "port_start": 443, "port_end": 443, "label": "web"})
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert body["name"] == "web.empresa.com"
+    assert body["wildcard"] is False
+    assert body["port_label"] == "tcp/443"
+    assert body["resolved_ips"] == [] and body["resolved_at"] is None and body["next_resolve_at"] is None
+    assert domain_service.wake.is_set()  # the leader's job picks it up right away
+    rows = _audit(db, "ip_group.domain.create")
+    assert len(rows) == 1 and rows[0].target_type == "ip_group" and rows[0].target_id == res.id
+    assert json.loads(rows[0].details)["name"] == "web.empresa.com"
+
+
+def test_bad_or_repeated_domains_are_rejected(api):
+    client, res = api["client"], api["res"]
+    assert client.post(f"/api/ip-groups/{res.id}/domains", json={"name": "https://x.empresa.com"}).status_code == 422
+    assert client.post(f"/api/ip-groups/{res.id}/domains", json={"name": "intranet.empresa.com"}).status_code == 400
+    r = client.post(f"/api/ip-groups/{res.id}/domains", json={"name": "pc.netloom"})
+    assert r.status_code == 422 and "VPN" in r.json()["detail"]
+
+
+def test_resource_lists_domains_with_their_resolution(api):
+    client, db, exact = api["client"], api["db"], api["exact"]
+    exact.resolved_at = datetime(2026, 12, 16, 11, 0, 0)
+    exact.last_error = "SERVFAIL: el DNS no pudo resolverlo"
+    db.commit()
+    body = client.get("/api/ip-groups").json()[0]
+    assert body["domain_count"] == 2 and body["entry_count"] == 0
+    by_name = {d["name"]: d for d in body["domains"]}
+    d = by_name["intranet.empresa.com"]
+    assert d["resolved_ips"] == ["10.10.10.5", "172.16.5.9", "2001:db8::5"]
+    assert d["resolved_at"].startswith("2026-12-16T11:00:00") and d["resolved_at"].endswith(("Z", "+00:00"))
+    assert d["last_error"] == "SERVFAIL: el DNS no pudo resolverlo"
+    assert by_name["*.empresa.local"]["wildcard"] is True
+
+
+def test_delete_a_domain_reapplies_and_audits(api):
+    client, db, res, exact = api["client"], api["db"], api["res"], api["exact"]
+    r = client.delete(f"/api/ip-groups/{res.id}/domains/{exact.id}")
+    assert r.status_code == 204
+    assert db.query(IpGroupDomain).filter_by(id=exact.id).first() is None
+    assert api["applied"] == [True]
+    assert len(_audit(db, "ip_group.domain.delete")) == 1
+    assert client.delete(f"/api/ip-groups/{res.id}/domains/{exact.id}").status_code == 404
+
+
+def test_create_a_resource_with_domains(api):
+    client, net = api["client"], api["net"]
+    r = client.post("/api/ip-groups", json={"name": "Web", "network_id": net.id,
+                                             "entries": [{"ip_address": "10.10.10.9"}],
+                                             "domains": [{"name": "web.empresa.com"}, {"name": "*.web.empresa.com"}]})
+    assert r.status_code == 201, r.text
+    assert sorted(d["name"] for d in r.json()["domains"]) == ["*.web.empresa.com", "web.empresa.com"]
+    r = client.post("/api/ip-groups", json={"name": "Web2", "network_id": net.id,
+                                             "domains": [{"name": "a.empresa.com"}, {"name": "A.empresa.com"}]})
+    assert r.status_code == 400
+
+
+def test_resolve_now_queues_without_resolving_and_is_rate_limited(api):
+    client, db, res, exact = api["client"], api["db"], api["res"], api["exact"]
+    exact.next_resolve_at = datetime(2030, 1, 1)
+    db.commit()
+    r = client.post(f"/api/ip-groups/{res.id}/resolve")
+    assert r.status_code == 202, r.text
+    assert r.json() == {"queued": 1}
+    db.refresh(exact)
+    assert exact.next_resolve_at is None
+    assert len(_audit(db, "ip_group.resolve")) == 1
+    assert client.post(f"/api/ip-groups/{res.id}/resolve").status_code == 429
+
+
+def test_domains_of_another_organization_are_out_of_reach(api):
+    from app.models.organization import Organization
+    client, db, res, exact = api["client"], api["db"], api["res"], api["exact"]
+    org = Organization(name="Otra", slug="otra")
+    db.add(org)
+    db.commit()
+    client.cookies.clear()
+    _signed_in(client, db, "jefa", org_id=org.id, is_superadmin=False)
+    assert client.post(f"/api/ip-groups/{res.id}/domains", json={"name": "x.empresa.com"}).status_code == 404
+    assert client.delete(f"/api/ip-groups/{res.id}/domains/{exact.id}").status_code == 404
+    assert client.post(f"/api/ip-groups/{res.id}/resolve").status_code == 404
+    r = client.post("/api/access/check", json={"peer_id": api["peer"].id, "ip": "intranet.empresa.com"})
+    assert r.status_code == 404
+
+
+# ── "Probar un acceso" with a domain ────────────────────────────────────────
+
+def _check(api, dest, peer="peer"):
+    r = api["client"].post("/api/access/check", json={"peer_id": api[peer].id, "ip": dest})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_check_a_domain_uses_its_stored_addresses(api):
+    body = _check(api, "Intranet.Empresa.com")
+    assert body["allowed"] is True
+    assert body["domain"] == "intranet.empresa.com"
+    assert body["resolved_ips"] == ["10.10.10.5", "172.16.5.9", "2001:db8::5"]
+    assert body["reason"] == "allowed"
+
+
+def test_check_a_domain_without_access(api):
+    body = _check(api, "intranet.empresa.com", peer="other")
+    assert body["allowed"] is False
+    assert body["domain"] == "intranet.empresa.com"
+
+
+def test_check_an_unresolved_domain(api):
+    db = api["db"]
+    api["exact"].resolved_ips = "[]"
+    db.commit()
+    body = _check(api, "intranet.empresa.com")
+    assert (body["allowed"], body["reason"]) == (False, "domain_unresolved")
+
+
+def test_check_an_ipv6_only_domain(api):
+    db = api["db"]
+    api["exact"].resolved_ips = json.dumps(["2001:db8::5"])
+    db.commit()
+    body = _check(api, "intranet.empresa.com")
+    assert (body["allowed"], body["reason"]) == (False, "domain_ipv6_only")
+
+
+def test_check_a_name_under_a_wildcard(api):
+    body = _check(api, "erp.empresa.local")
+    assert (body["allowed"], body["reason"]) == (False, "domain_wildcard")
+    assert body["domain"] == "erp.empresa.local"
+
+
+def test_check_an_unknown_domain(api):
+    body = _check(api, "nada.ejemplo.com")
+    assert (body["allowed"], body["reason"]) == (False, "domain_unknown")
+
+
+def test_check_rejects_something_that_is_neither_ip_nor_domain(api):
+    r = api["client"].post("/api/access/check", json={"peer_id": api["peer"].id, "ip": "http://x/y"})
+    assert r.status_code == 422
+
+
+def test_check_a_domain_whose_addresses_are_partly_denied(api):
+    """Allowed only if every stored address is: the result names the first blocked one."""
+    db = api["db"]
+    deny = IpGroup(name="Bloqueo", network_id=api["net"].id)
+    db.add(deny)
+    db.flush()
+    db.add_all([IpGroupEntry(ip_group_id=deny.id, ip_address="172.16.5.9"),
+                Policy(source_group_id=api["group"].id, dest_ip_group_id=deny.id, action="deny", direction="outbound")])
+    db.commit()
+    body = _check(api, "intranet.empresa.com")
+    assert body["allowed"] is False
+    assert body["blocked_ip"] == "172.16.5.9"

@@ -30,12 +30,21 @@ def apply_changes(body: AccessChanges, db: Session = Depends(get_db), user: User
 @router.post("/check", response_model=AccessCheckResult)
 def check_access(body: AccessCheckRequest, db: Session = Depends(get_db), _: User = Depends(require_admin),
                  org: OrgScope = Depends(current_org)):
+    from app.schemas.ip_group import normalize_domain
+
+    domain = None
     try:
-        ipaddress.ip_address(body.ip)
-    except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid IP address") from e
+        ipaddress.ip_address(body.ip.strip())
+    except ValueError:
+        try:
+            domain = normalize_domain(body.ip)
+        except ValueError as e:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                                detail="Invalid IP address or domain") from e
     try:
-        return access_service.check(db, body.peer_id, body.ip, org_id=org.org_id)
+        if domain is not None:
+            return access_service.check_domain(db, body.peer_id, domain, org_id=org.org_id)
+        return access_service.check(db, body.peer_id, body.ip.strip(), org_id=org.org_id)
     except access_service.AccessError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
 

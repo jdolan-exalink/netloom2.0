@@ -1,14 +1,18 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.dependencies import current_org, require_admin
 from app.services.tenancy import OrgScope, get_scoped_or_404, scoped
-from app.models.ip_group import IpGroup, IpGroupEntry
+from app.models.ip_group import IpGroup, IpGroupDomain, IpGroupEntry
 from app.models.network import Network
 from app.models.user import User
 from app.schemas.ip_group import (
     IpGroupCreate,
+    IpGroupDomainCreate,
+    IpGroupDomainResponse,
     IpGroupEntryCreate,
     IpGroupEntryResponse,
     IpGroupEntryUpdate,
@@ -16,7 +20,18 @@ from app.schemas.ip_group import (
     IpGroupUpdate,
 )
 
+from app.services.audit_service import log as audit_log
+
 router = APIRouter(prefix="/api/ip-groups", tags=["ip-groups"])
+
+
+def _ip(request: Request) -> str | None:
+    return request.client.host if request.client else None
+
+
+def _utc(dt: datetime | None) -> datetime | None:
+    """Stored as naive UTC; answered with its zone so the panel shows local time."""
+    return dt.replace(tzinfo=timezone.utc) if dt is not None and dt.tzinfo is None else dt
 
 
 def _apply_instant(db: Session) -> None:
@@ -38,6 +53,26 @@ def _entry_response(entry: IpGroupEntry) -> IpGroupEntryResponse:
     )
 
 
+def _domain_response(domain: IpGroupDomain) -> IpGroupDomainResponse:
+    return IpGroupDomainResponse(
+        id=domain.id,
+        ip_group_id=domain.ip_group_id,
+        name=domain.name,
+        wildcard=domain.wildcard,
+        protocol=domain.protocol,
+        port_start=domain.port_start,
+        port_end=domain.port_end,
+        port_label=domain.port_label,
+        label=domain.label,
+        resolved_ips=domain.ips,
+        resolved_at=_utc(domain.resolved_at),
+        last_attempt_at=_utc(domain.last_attempt_at),
+        next_resolve_at=_utc(domain.next_resolve_at),
+        last_error=domain.last_error,
+        created_at=_utc(domain.created_at),
+    )
+
+
 def _group_response(group: IpGroup) -> IpGroupResponse:
     return IpGroupResponse(
         id=group.id,
@@ -49,6 +84,8 @@ def _group_response(group: IpGroup) -> IpGroupResponse:
         description=group.description,
         entry_count=len(group.entries),
         entries=[_entry_response(e) for e in group.entries],
+        domain_count=len(group.domains),
+        domains=[_domain_response(d) for d in group.domains],
         created_at=group.created_at,
         updated_at=group.updated_at,
     )
@@ -65,6 +102,36 @@ def _find_duplicate(db: Session, ip_group_id: int, data: IpGroupEntryCreate, exc
     if exclude_id is not None:
         query = query.filter(IpGroupEntry.id != exclude_id)
     return query.first() is not None
+
+
+def _domain_key(data: IpGroupDomainCreate) -> tuple:
+    return (data.name, data.protocol, data.port_start, data.port_end)
+
+
+def _check_domain(db: Session, ip_group_id: int, data: IpGroupDomainCreate) -> None:
+    """Names inside the VPN domain are the hub's own; the same destination only once."""
+    from app.models.server_config import ServerConfig
+    from app.services.dns_service import domain_of
+
+    vpn = domain_of(db.query(ServerConfig).first())
+    bare = data.name[2:] if data.name.startswith("*.") else data.name
+    if bare == vpn or bare.endswith("." + vpn):
+        raise HTTPException(status_code=422, detail=f"Los nombres de «{vpn}» (el dominio de la VPN) ya los resuelve el hub")
+    duplicate = db.query(IpGroupDomain).filter(
+        IpGroupDomain.ip_group_id == ip_group_id,
+        IpGroupDomain.name == data.name,
+        IpGroupDomain.protocol == data.protocol,
+        IpGroupDomain.port_start == data.port_start,
+        IpGroupDomain.port_end == data.port_end,
+    ).first()
+    if duplicate is not None:
+        raise HTTPException(status_code=400, detail=f"{data.name} ya está en este recurso")
+
+
+def _domain_payload(data: IpGroupDomainCreate, ip_group_id: int) -> IpGroupDomain:
+    # next_resolve_at NULL: the leader's job resolves it on its next pass (never here).
+    return IpGroupDomain(ip_group_id=ip_group_id, name=data.name, protocol=data.protocol,
+                         port_start=data.port_start, port_end=data.port_end, label=data.label)
 
 
 def _entry_payload(data: IpGroupEntryCreate, ip_group_id: int) -> IpGroupEntry:
@@ -132,9 +199,19 @@ def create_ip_group(
             raise HTTPException(status_code=400, detail=f"Destino repetido: {entry_data.ip_address}")
         seen.add(key)
         db.add(_entry_payload(entry_data, ip_group.id))
+    seen_domains: set[tuple] = set()
+    for domain_data in body.domains:
+        if _domain_key(domain_data) in seen_domains:
+            raise HTTPException(status_code=400, detail=f"Destino repetido: {domain_data.name}")
+        seen_domains.add(_domain_key(domain_data))
+        _check_domain(db, ip_group.id, domain_data)
+        db.add(_domain_payload(domain_data, ip_group.id))
 
     db.commit()
     db.refresh(ip_group)
+    if body.domains:
+        from app.services import domain_service
+        domain_service.wake.set()
     _apply_instant(db)
     return _group_response(ip_group)
 
@@ -260,3 +337,74 @@ def delete_entry(
     db.delete(entry)
     db.commit()
     _apply_instant(db)
+
+
+@router.post("/{ip_group_id}/domains", response_model=IpGroupDomainResponse, status_code=status.HTTP_201_CREATED)
+def add_domain(
+    ip_group_id: int,
+    body: IpGroupDomainCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
+):
+    """A destination by name. Nothing opens until the leader's job resolves it (seconds)."""
+    from app.services import domain_service
+
+    get_scoped_or_404(db, IpGroup, ip_group_id, org, "IP Group not found")
+    _check_domain(db, ip_group_id, body)
+    domain = _domain_payload(body, ip_group_id)
+    db.add(domain)
+    db.commit()
+    db.refresh(domain)
+    domain_service.wake.set()
+    audit_log(db, "ip_group.domain.create", user_id=admin.id, target_type="ip_group", target_id=ip_group_id,
+              details={"name": domain.name, "port": domain.port_label, "label": domain.label}, ip_address=_ip(request))
+    return _domain_response(domain)
+
+
+@router.delete("/{ip_group_id}/domains/{domain_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_domain(
+    ip_group_id: int,
+    domain_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
+):
+    get_scoped_or_404(db, IpGroup, ip_group_id, org, "Entry not found")
+    domain = db.query(IpGroupDomain).filter(
+        IpGroupDomain.id == domain_id,
+        IpGroupDomain.ip_group_id == ip_group_id,
+    ).first()
+    if not domain:
+        raise HTTPException(status_code=404, detail="Entry not found")
+    name = domain.name
+    db.delete(domain)
+    db.commit()
+    audit_log(db, "ip_group.domain.delete", user_id=admin.id, target_type="ip_group", target_id=ip_group_id,
+              details={"name": name}, ip_address=_ip(request))
+    _apply_instant(db)
+
+
+@router.post("/{ip_group_id}/resolve", status_code=status.HTTP_202_ACCEPTED)
+def resolve_now(
+    ip_group_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
+):
+    """"Resolver ahora": queues the resource's exact domains for the leader's job (never resolves
+    in the request). Once every 30 s per resource."""
+    from app.services import domain_service
+
+    g = get_scoped_or_404(db, IpGroup, ip_group_id, org, "IP Group not found")
+    try:
+        queued = domain_service.request_resolution(db, g)
+    except domain_service.TooSoon:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                            detail="Ya se pidió hace un momento; esperá unos segundos") from None
+    audit_log(db, "ip_group.resolve", user_id=admin.id, target_type="ip_group", target_id=ip_group_id,
+              details={"queued": queued}, ip_address=_ip(request))
+    return {"queued": queued}
