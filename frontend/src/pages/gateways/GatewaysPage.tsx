@@ -41,7 +41,10 @@ export function GatewaysPage() {
       </header>
       <ExitCard />
       <SitesCard />
-      <DnsCard />
+      <p className="rounded-m3-lg border border-outline-variant px-4 py-3 text-sm text-on-surface-variant">
+        {t("gateways.dnsMoved")}{" "}
+        <Link to="/dns" className="font-semibold text-primary underline-offset-2 hover:underline">{t("gateways.dnsMovedLink")}</Link>
+      </p>
     </div>
   );
 }
@@ -139,7 +142,7 @@ function ExitCard() {
   );
 }
 
-function DnsCard() {
+export function DnsCard() {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const settings = useQuery({ queryKey: ["dns"], queryFn: () => gatewaysApi.dns().then((r) => r.data) });

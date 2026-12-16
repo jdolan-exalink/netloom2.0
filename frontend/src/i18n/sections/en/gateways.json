@@ -1,5 +1,5 @@
 {
-  "title": "Gateways and DNS",
+  "title": "Sites and internet exit",
   "online": "Online",
   "offline": "Offline",
   "sites": {
@@ -61,5 +61,7 @@
     "addError": "Could not add the forwarding",
     "enabledAria": "Forwarding for {{domain}} on",
     "delete": "Delete the forwarding for {{domain}}"
-  }
+  },
+  "dnsMoved": "Internal DNS and per-domain forwarding now have their own page.",
+  "dnsMovedLink": "Go to DNS"
 }

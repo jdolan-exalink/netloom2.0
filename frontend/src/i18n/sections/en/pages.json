@@ -1,0 +1,10 @@
+{
+  "posture": {
+    "title": "Posture",
+    "intro": "What each person's device must meet to get into the VPN, and what happens when it doesn't. MDM/EDR integrations are in Manage → Integrations."
+  },
+  "dns": {
+    "title": "DNS",
+    "intro": "The names the VPN resolves (<device>.<domain>) and which domains are forwarded to other DNS servers."
+  }
+}

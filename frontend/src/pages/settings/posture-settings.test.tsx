@@ -55,3 +55,15 @@ describe("PostureSettings", () => {
     expect(systemApi.updatePosture).toHaveBeenCalledWith(expect.objectContaining({ managed: true }));
   });
 });
+
+describe("Postura page", () => {
+  it("has its own title and leaves MDM/EDR to Integraciones", async () => {
+    const { PosturePage } = await import("@/pages/posture/PosturePage");
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={qc}><PosturePage /></QueryClientProvider>);
+    expect(screen.getByRole("heading", { level: 1, name: "Postura" })).toBeInTheDocument();
+    expect(await screen.findByRole("radio", { name: "Solo avisar" })).toBeChecked();
+    expect(screen.queryByRole("heading", { name: "MDM / EDR" })).toBeNull();
+    expect(systemApi.listDeviceIntegrations).not.toHaveBeenCalled();
+  });
+});

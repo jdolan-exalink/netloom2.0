@@ -1,5 +1,5 @@
 {
-  "title": "Gateways y DNS",
+  "title": "Sitios y salida a internet",
   "online": "En línea",
   "offline": "Sin conexión",
   "sites": {
@@ -61,5 +61,7 @@
     "addError": "No se pudo agregar el reenvío",
     "enabledAria": "Reenvío de {{domain}} activo",
     "delete": "Borrar el reenvío de {{domain}}"
-  }
+  },
+  "dnsMoved": "El DNS interno y los reenvíos por dominio ahora están en su propia página.",
+  "dnsMovedLink": "Ir a DNS"
 }

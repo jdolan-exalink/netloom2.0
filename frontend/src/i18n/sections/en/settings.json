@@ -283,7 +283,9 @@
     "save": "Save requirements",
     "saved": "Requirements saved",
     "saveError": "Could not save the requirements",
-    "managed": "Managed device: an MDM/EDR says it is compliant"
+    "managed": "Managed device: an MDM/EDR says it is compliant",
+    "moved": "Device security requirements are now in Access → Posture.",
+    "movedLink": "Go to Posture"
   },
   "scim": {
     "title": "SCIM provisioning",
