@@ -1,6 +1,6 @@
 {
   "title": "Recursos",
-  "intro": "Agrupá destinos para usarlos en las reglas de acceso. Cada destino puede ser una IP o subred completa, o una IP limitada a un puerto o rango TCP/UDP. Ejemplo: «Servidores» con db=192.168.70.4 y ts=192.168.70.5:5432. Después usá el recurso como destino de una regla grupo → recurso.",
+  "intro": "Agrupá destinos para usarlos en las reglas de acceso. Cada destino puede ser una IP o subred completa, una IP limitada a un puerto o rango TCP/UDP, o un dominio (intranet.empresa.com) que el hub resuelve. Ejemplo: «Servidores» con db=192.168.70.4 y ts=192.168.70.5:5432. Después usá el recurso como destino de una regla grupo → recurso.",
   "new": "Nuevo recurso",
   "count_one": "{{count}} recurso definido",
   "count_other": "{{count}} recursos definidos",
@@ -35,14 +35,22 @@
     "hint": "Sin puerto: la IP o subred completa, en todos los puertos. Con puerto: solo ese puerto o rango, en el protocolo elegido.",
     "allPorts": "todos los puertos",
     "remove": "Eliminar {{ip}}",
-    "none": "Sin destinos cargados"
+    "none": "Sin destinos cargados",
+    "kindLabel": "Tipo de destino",
+    "kindIp": "IP o subred",
+    "kindDomain": "Dominio",
+    "domain": "Dominio",
+    "domainPlaceholder": "intranet.empresa.com o *.empresa.local",
+    "domainHint": "Nombre exacto: el hub lo resuelve (A y AAAA) y abre sus IP; se actualizan solas según el TTL (entre 1 minuto y 1 hora). Comodín (*.empresa.local): solo DNS, no se resuelve de antemano."
   },
   "errors": {
     "ipRequired": "Ingresá una IP o un CIDR",
     "portNotNumber": "El puerto debe ser un número",
     "portRange": "Los puertos van de 1 a 65535",
     "portOrder": "El puerto inicial no puede ser mayor que el final",
-    "duplicate": "Ese destino ya está en la lista"
+    "duplicate": "Ese destino ya está en la lista",
+    "domainRequired": "Ingresá un dominio",
+    "domainInvalid": "Dominio inválido: solo el nombre, sin https://, ruta ni puerto (por ejemplo intranet.empresa.com o *.empresa.local)"
   },
   "removeEntry": {
     "title": "¿Quitar {{target}}?",
@@ -53,5 +61,18 @@
     "title": "Eliminar recurso",
     "description": "¿Estás seguro de eliminar \"{{name}}\"? Esta acción no se puede deshacer. Si hay reglas que usan este recurso, deberás eliminarlas primero.",
     "confirm": "Eliminar"
+  },
+  "domain": {
+    "dnsOnly": "Solo DNS",
+    "wildcardNote": "Comodín: los equipos con acceso resuelven estos nombres por el túnel, pero no abre nada por sí solo. Sus IP pasan solo si caen dentro de otra red o destino permitido.",
+    "resolvedAt": "Resuelto: {{when}}",
+    "pending": "Todavía sin resolver: el hub lo resuelve en unos segundos.",
+    "error": "Último error: {{error}}",
+    "keptIps": "Se mantienen las últimas IP buenas (hasta 24 h).",
+    "ipv6": "IPv6: se muestra pero no se aplica (el firewall del hub es solo IPv4)",
+    "resolveNow": "Resolver ahora",
+    "resolveQueued": "Pedido: el hub lo resuelve en unos segundos.",
+    "remove": "Eliminar {{name}}",
+    "dnsNote": "Los equipos con acceso a este recurso reciben sus dominios en el DNS dividido, apuntando al DNS del hub, así resuelven por el túnel. Requiere el DNS interno prendido (Redes → DNS)."
   }
 }

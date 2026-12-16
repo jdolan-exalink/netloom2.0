@@ -645,10 +645,10 @@
     "check": {
       "title": "Test an access",
       "from": "From",
-      "to": "To (IP)",
+      "to": "To (IP or domain)",
       "choose": "Pick a device",
       "submit": "Test",
-      "invalidIp": "Type a valid IP, for example 10.10.10.25",
+      "invalidIp": "Enter a valid IP or domain, for example 10.10.10.25 or intranet.example.com",
       "allowed": "Allowed",
       "blocked": "Blocked",
       "by": "via {{via}}",
@@ -659,10 +659,17 @@
         "no_rule": "No rule allows it, so it is blocked by default.",
         "no_network": "That IP does not belong to any network in NetLoom.",
         "disabled": "The device is suspended.",
-        "posture": "A rule would allow it, but the device fails the posture that rule requires."
+        "posture": "A rule would allow it, but the device fails the posture that rule requires.",
+        "domain_unknown": "That domain is in no resource. Names are never resolved for a test: try the IP.",
+        "domain_unresolved": "The hub has not resolved that domain yet (or it has failed for over 24 h): it opens nothing.",
+        "domain_wildcard": "A wildcard covers it, and wildcards are DNS only: they open nothing by themselves. Try the IP it resolves to.",
+        "domain_ipv6_only": "That domain only has IPv6 addresses, which the hub firewall does not apply."
       },
       "network": "Network: {{name}}",
-      "ports": "Ports only: {{ports}}"
+      "ports": "Ports only: {{ports}}",
+      "domainIps": "{{domain}} resolves to {{ips}}",
+      "domainResolvedAt": "Resolved: {{when}}",
+      "blockedIp": "Blocked towards {{ip}}"
     },
     "savedPending": "Saved, but not applied to the VPN yet: the server could not update WireGuard or the firewall. Check the server status in Settings.",
     "via": {

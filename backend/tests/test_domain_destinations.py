@@ -46,6 +46,7 @@ def test_domain_names_are_normalized(raw, expected):
     "a..b.com",
     "under_score.empresa.com",
     "192.168.1.10",
+    "10.10.300.1",  # neither an IP nor a name: no top-level domain is all digits
     "10.0.0.0/8",
     "::1",
     ("a" * 64) + ".com",  # label over 63

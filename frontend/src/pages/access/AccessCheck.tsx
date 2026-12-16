@@ -3,8 +3,10 @@ import { CheckCircle2, XCircle } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { accessApi } from "@/api/access";
+import { parseServerDate } from "@/api/alerts";
 import { peersApi } from "@/api/peers";
 import { cn } from "@/lib/utils";
+import { isValidDomain } from "@/lib/domain";
 
 const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 
@@ -24,7 +26,7 @@ export function AccessCheck() {
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isValidIp(ip)) {
+    if (!isValidIp(ip) && !isValidDomain(ip)) {
       setIpError(true);
       return;
     }
@@ -50,7 +52,7 @@ export function AccessCheck() {
         id="check-to"
         value={ip}
         onChange={(e) => setIp(e.target.value)}
-        placeholder="10.10.10.25"
+        placeholder="10.10.10.25 · intranet.empresa.com"
         aria-invalid={ipError}
         aria-describedby={ipError ? "check-to-danger" : undefined}
         className={cn(field, "font-mono")}
@@ -79,6 +81,17 @@ export function AccessCheck() {
             {(r.ports?.length ?? 0) > 0 && (
               <span className="block">{t("access.check.ports", { ports: (r.ports ?? []).join(", ") })}</span>
             )}
+            {r.domain && (r.resolved_ips?.length ?? 0) > 0 && (
+              <span className="block">
+                {t("access.check.domainIps", { domain: r.domain, ips: (r.resolved_ips ?? []).join(", ") })}
+                {r.resolved_at && (
+                  <span className="block text-xs text-on-surface-variant">
+                    {t("access.check.domainResolvedAt", { when: parseServerDate(r.resolved_at).toLocaleString() })}
+                  </span>
+                )}
+              </span>
+            )}
+            {r.blocked_ip && <span className="block font-semibold">{t("access.check.blockedIp", { ip: r.blocked_ip })}</span>}
             {r.network_name && <span className="block text-xs text-on-surface-variant">{t("access.check.network", { name: r.network_name })}</span>}
           </span>
         </div>

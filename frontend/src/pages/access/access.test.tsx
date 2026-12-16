@@ -126,7 +126,7 @@ describe("Probar un acceso", () => {
     renderPage();
     await screen.findByRole("button", { name: "Soporte → LAN Planta" });
     await userEvent.selectOptions(await screen.findByLabelText("Desde"), "7");
-    await userEvent.type(screen.getByLabelText("Hacia (IP)"), "10.10.10.25");
+    await userEvent.type(screen.getByLabelText("Hacia (IP o dominio)"), "10.10.10.25");
     await userEvent.click(screen.getByRole("button", { name: "Probar" }));
     const result = await screen.findByRole("status");
     expect(result).toHaveTextContent("Permitido");
@@ -139,7 +139,7 @@ describe("Probar un acceso", () => {
     renderPage();
     await screen.findByRole("button", { name: "Soporte → LAN Planta" });
     await userEvent.selectOptions(await screen.findByLabelText("Desde"), "7");
-    await userEvent.type(screen.getByLabelText("Hacia (IP)"), "8.8.8.8");
+    await userEvent.type(screen.getByLabelText("Hacia (IP o dominio)"), "8.8.8.8");
     await userEvent.click(screen.getByRole("button", { name: "Probar" }));
     expect(await screen.findByRole("status")).toHaveTextContent("no pertenece a ninguna red");
   });
@@ -148,10 +148,36 @@ describe("Probar un acceso", () => {
     renderPage();
     await screen.findByRole("button", { name: "Soporte → LAN Planta" });
     await userEvent.selectOptions(await screen.findByLabelText("Desde"), "7");
-    await userEvent.type(screen.getByLabelText("Hacia (IP)"), "10.10.300.1");
+    await userEvent.type(screen.getByLabelText("Hacia (IP o dominio)"), "10.10.300.1");
     await userEvent.click(screen.getByRole("button", { name: "Probar" }));
-    expect(screen.getByText("Escribí una IP válida, por ejemplo 10.10.10.25")).toBeInTheDocument();
+    expect(screen.getByText("Escribí una IP o un dominio válido, por ejemplo 10.10.10.25 o intranet.empresa.com")).toBeInTheDocument();
     expect(api.check).not.toHaveBeenCalled();
+  });
+
+  it("tests a domain with the addresses the hub stored for it", async () => {
+    api.check.mockResolvedValue({ data: { allowed: false, reason: "denied", network_id: null, network_name: null,
+      via: [{ kind: "policy", name: null }], ports: [], domain: "intranet.empresa.com",
+      resolved_ips: ["10.10.10.5", "172.16.5.9"], resolved_at: "2026-12-16T11:00:00+00:00", blocked_ip: "172.16.5.9" } });
+    renderPage();
+    await screen.findByRole("button", { name: "Soporte → LAN Planta" });
+    await userEvent.selectOptions(await screen.findByLabelText("Desde"), "7");
+    await userEvent.type(screen.getByLabelText("Hacia (IP o dominio)"), "intranet.empresa.com");
+    await userEvent.click(screen.getByRole("button", { name: "Probar" }));
+    const result = await screen.findByRole("status");
+    expect(api.check).toHaveBeenCalledWith(7, "intranet.empresa.com");
+    expect(result).toHaveTextContent("intranet.empresa.com resuelve a 10.10.10.5, 172.16.5.9");
+    expect(result).toHaveTextContent("Bloqueado hacia 172.16.5.9");
+  });
+
+  it("explains a domain only a wildcard covers", async () => {
+    api.check.mockResolvedValue({ data: { allowed: false, reason: "domain_wildcard", network_id: null, network_name: null,
+      via: [], ports: [], domain: "erp.empresa.local", resolved_ips: [], resolved_at: null, blocked_ip: null } });
+    renderPage();
+    await screen.findByRole("button", { name: "Soporte → LAN Planta" });
+    await userEvent.selectOptions(await screen.findByLabelText("Desde"), "7");
+    await userEvent.type(screen.getByLabelText("Hacia (IP o dominio)"), "erp.empresa.local");
+    await userEvent.click(screen.getByRole("button", { name: "Probar" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Lo cubre un comodín");
   });
 });
 
@@ -198,7 +224,7 @@ describe("Postura requerida en la matriz", () => {
     renderPage();
     await screen.findByRole("button", { name: "Soporte → LAN Planta" });
     await userEvent.selectOptions(await screen.findByLabelText("Desde"), "7");
-    await userEvent.type(screen.getByLabelText("Hacia (IP)"), "10.10.10.25");
+    await userEvent.type(screen.getByLabelText("Hacia (IP o dominio)"), "10.10.10.25");
     await userEvent.click(screen.getByRole("button", { name: "Probar" }));
     const status = await screen.findByRole("status");
     expect(status).toHaveTextContent("Check de postura «Firewall»");

@@ -21,6 +21,36 @@ export interface IpGroupEntryInput {
   label?: string | null;
 }
 
+/** A destination given by name (docs/DESTINOS-DOMINIO.md). */
+export interface IpGroupDomain {
+  id: number;
+  ip_group_id: number;
+  /** ASCII (IDNA) form; "*.empresa.local" for a wildcard. */
+  name: string;
+  /** Wildcards are DNS only: never resolved, they open nothing by themselves. */
+  wildcard: boolean;
+  protocol: ResourceProtocol | null;
+  port_start: number | null;
+  port_end: number | null;
+  port_label: string | null;
+  label: string | null;
+  /** Last good answer, IPv4 first. IPv6 is shown but not applied (the hub firewall is IPv4 only). */
+  resolved_ips: string[];
+  resolved_at: string | null;
+  last_attempt_at: string | null;
+  next_resolve_at: string | null;
+  last_error: string | null;
+  created_at: string;
+}
+
+export interface IpGroupDomainInput {
+  name: string;
+  protocol?: ResourceProtocol | null;
+  port_start?: number | null;
+  port_end?: number | null;
+  label?: string | null;
+}
+
 export interface IpGroup {
   id: number;
   name: string;
@@ -30,6 +60,9 @@ export interface IpGroup {
   description: string | null;
   entry_count: number;
   entries: IpGroupEntry[];
+  /** Missing on hubs without domain destinations. */
+  domain_count?: number;
+  domains?: IpGroupDomain[];
   created_at: string;
   updated_at: string;
 }

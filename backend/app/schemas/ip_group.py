@@ -53,6 +53,8 @@ def normalize_domain(value: str) -> str:
         raise ValueError("Nombre de dominio inválido")
     if len(labels) < 2:
         raise ValueError("Usá el nombre completo, por ejemplo intranet.empresa.com")
+    if labels[-1].isdigit():
+        raise ValueError("Nombre de dominio inválido")  # no top-level domain is all digits (10.10.300.1)
     ascii_name = ".".join(labels)
     if len(ascii_name) + (2 if wildcard else 0) > 253:
         raise ValueError("El dominio es demasiado largo")

@@ -1,6 +1,6 @@
 {
   "title": "Resources",
-  "intro": "Group destinations to use them in access rules. Each destination can be a full IP or subnet, or an IP limited to a TCP/UDP port or range. Example: “Servers” with db=192.168.70.4 and ts=192.168.70.5:5432. Then use the resource as the destination of a group → resource rule.",
+  "intro": "Group destinations to use them in access rules. Each destination can be a full IP or subnet, an IP limited to a TCP/UDP port or range, or a domain (intranet.example.com) the hub resolves. Example: “Servers” with db=192.168.70.4 and ts=192.168.70.5:5432. Then use the resource as the destination of a group → resource rule.",
   "new": "New resource",
   "count_one": "{{count}} resource defined",
   "count_other": "{{count}} resources defined",
@@ -35,14 +35,22 @@
     "hint": "No port: the whole IP or subnet, on all ports. With a port: only that port or range, on the chosen protocol.",
     "allPorts": "all ports",
     "remove": "Remove {{ip}}",
-    "none": "No destinations yet"
+    "none": "No destinations yet",
+    "kindLabel": "Destination type",
+    "kindIp": "IP or subnet",
+    "kindDomain": "Domain",
+    "domain": "Domain",
+    "domainPlaceholder": "intranet.example.com or *.example.local",
+    "domainHint": "Exact name: the hub resolves it (A and AAAA) and opens its IPs; they refresh on their own following the TTL (between 1 minute and 1 hour). Wildcard (*.example.local): DNS only, never resolved in advance."
   },
   "errors": {
     "ipRequired": "Enter an IP or CIDR",
     "portNotNumber": "Port must be a number",
     "portRange": "Ports range from 1 to 65535",
     "portOrder": "Start port can't be greater than end port",
-    "duplicate": "That destination is already in the list"
+    "duplicate": "That destination is already in the list",
+    "domainRequired": "Enter a domain",
+    "domainInvalid": "Invalid domain: just the name, no https://, path or port (for example intranet.example.com or *.example.local)"
   },
   "removeEntry": {
     "title": "Remove {{target}}?",
@@ -53,5 +61,18 @@
     "title": "Delete resource",
     "description": "Delete \"{{name}}\"? This can't be undone. If any rules use this resource, delete them first.",
     "confirm": "Delete"
+  },
+  "domain": {
+    "dnsOnly": "DNS only",
+    "wildcardNote": "Wildcard: devices with access resolve these names through the tunnel, but it opens nothing by itself. Their IPs only pass if they fall inside another allowed network or destination.",
+    "resolvedAt": "Resolved: {{when}}",
+    "pending": "Not resolved yet: the hub resolves it in a few seconds.",
+    "error": "Last error: {{error}}",
+    "keptIps": "The last good IPs are kept (up to 24 h).",
+    "ipv6": "IPv6: shown but not applied (the hub firewall is IPv4 only)",
+    "resolveNow": "Resolve now",
+    "resolveQueued": "Requested: the hub resolves it in a few seconds.",
+    "remove": "Remove {{name}}",
+    "dnsNote": "Devices with access to this resource get its domains in their split DNS, pointing at the hub's DNS, so they resolve through the tunnel. Needs the internal DNS on (Networks → DNS)."
   }
 }
