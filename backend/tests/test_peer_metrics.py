@@ -151,3 +151,117 @@ def test_history_goes_with_the_device():
     for model in (PeerMetricSample, PeerMetricHourly):
         (fk,) = model.__table__.c.peer_id.foreign_keys
         assert fk.ondelete == "CASCADE" and fk.column.table.name == "peers"
+
+
+# ── API ──────────────────────────────────────────────────────────────────────
+
+from tests.test_flow_logs import _org_admin, _superadmin  # noqa: E402
+
+NOW = T0 + timedelta(minutes=30, seconds=30)  # 10:30:30
+
+
+@pytest.fixture
+def api(client, db, peers, monkeypatch):
+    from app.models.organization import Organization
+    from app.services import wg_service
+
+    monkeypatch.setattr(pm, "_now", lambda: NOW)
+    monkeypatch.setattr(wg_service, "get_peer_statuses",
+                        lambda *a, **k: {"ka": PeerStatus("ka", None, 1734340000, 9, 9, True)})
+    db.add(Organization(id=2, name="Otra", slug="otra"))
+    db.commit()
+    _as(client, _superadmin(db))
+    return client
+
+
+def _as(client, user):
+    from tests.test_overlays import _as as login
+    login(client, user)
+
+
+def test_metrics_1h_uses_raw_samples(api, db, peers):
+    a, b, _ = peers
+    _sample(db, b, T0)  # first data on this server: 10:00:00
+    _sample(db, a, T0 + timedelta(minutes=29, seconds=10), 100, 10)
+    _sample(db, a, T0 + timedelta(minutes=30, seconds=5), 50, 5)
+    _sample(db, a, T0 + timedelta(minutes=31), 999, 999, connected=False)  # after the range
+    db.commit()
+    r = api.get(f"/api/peers/{a.id}/metrics", params={"range": "1h"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["range"] == "1h" and body["bucket_seconds"] == 60 and body["sample_interval"] == 60
+    buckets = body["buckets"]
+    assert len(buckets) == 60
+    assert buckets[-1]["ts"].startswith("2026-12-16T10:30:00")
+    assert buckets[0]["ts"].startswith("2026-12-16T09:31:00")
+    assert (buckets[-1]["rx"], buckets[-1]["tx"], buckets[-1]["connected_ratio"]) == (50, 5, 1.0)
+    assert (buckets[-2]["rx"], buckets[-2]["connected_ratio"]) == (100, 1.0)
+    assert buckets[-3]["connected_ratio"] == 0.0
+    assert buckets[0]["connected_ratio"] is None  # before the first stored sample: no data, not "offline"
+    assert body["totals"]["rx"] == 150 and body["totals"]["tx"] == 15
+    assert body["totals"]["connected_ratio"] == pytest.approx(2 * 60 / 1830, abs=1e-4)
+    assert body["last_handshake"] == 1734340000
+    assert body["last_connected_at"].startswith("2026-12-16T10:30:05")
+
+
+def test_metrics_24h_buckets(api, db, peers):
+    a, _, _ = peers
+    _sample(db, a, T0 - timedelta(hours=20), 7, 3)
+    db.commit()
+    body = api.get(f"/api/peers/{a.id}/metrics", params={"range": "24h"}).json()
+    assert body["bucket_seconds"] == 1800 and len(body["buckets"]) == 48
+    assert body["totals"]["rx"] == 7
+
+
+def test_metrics_7d_and_30d_use_hourly_rollups(api, db, peers):
+    a, _, _ = peers
+    for hours_ago, rx in ((1, 10), (30, 20), (24 * 10, 40)):
+        db.add(PeerMetricHourly(peer_id=a.id, hour=T0 - timedelta(hours=hours_ago), rx_bytes=rx, tx_bytes=1,
+                                connected_samples=60, samples=60))
+    _sample(db, a, T0 - timedelta(hours=1), 999, 999)  # raw samples are not read beyond 24 h
+    db.commit()
+    week = api.get(f"/api/peers/{a.id}/metrics", params={"range": "7d"}).json()
+    assert week["bucket_seconds"] == 21600 and len(week["buckets"]) == 28
+    assert week["totals"]["rx"] == 30 and week["totals"]["tx"] == 2
+    month = api.get(f"/api/peers/{a.id}/metrics", params={"range": "30d"}).json()
+    assert month["bucket_seconds"] == 86400 and len(month["buckets"]) == 30
+    assert month["totals"]["rx"] == 70
+    assert month["buckets"][0]["connected_ratio"] is None
+    assert month["last_connected_at"].startswith("2026-12-16T09:00:00")
+
+
+def test_metrics_default_range_and_validation(api, db, peers):
+    a, _, _ = peers
+    assert api.get(f"/api/peers/{a.id}/metrics").json()["range"] == "24h"
+    assert api.get(f"/api/peers/{a.id}/metrics", params={"range": "2y"}).status_code == 422
+    assert api.get("/api/peers/9999/metrics").status_code == 404
+
+
+def test_metrics_scoped_by_org(api, db, peers):
+    a, _, _ = peers
+    _as(api, _org_admin(db, "otra-admin", 2))
+    assert api.get(f"/api/peers/{a.id}/metrics").status_code == 404
+    a.org_id = 2
+    db.commit()
+    assert api.get(f"/api/peers/{a.id}/metrics").status_code == 200
+
+
+def test_metrics_without_data(api, db, peers):
+    a, _, _ = peers
+    body = api.get(f"/api/peers/{a.id}/metrics", params={"range": "1h"}).json()
+    assert all(b["connected_ratio"] is None and b["rx"] == 0 for b in body["buckets"])
+    assert body["totals"] == {"rx": 0, "tx": 0, "connected_ratio": None}
+    assert body["last_connected_at"] is None
+
+
+def test_device_list_has_24h_totals(api, db, peers):
+    a, b, _ = peers
+    db.add(PeerMetricHourly(peer_id=a.id, hour=T0, rx_bytes=5, tx_bytes=6, connected_samples=1, samples=1))
+    db.add(PeerMetricHourly(peer_id=a.id, hour=T0 - timedelta(hours=23), rx_bytes=1, tx_bytes=1,
+                            connected_samples=1, samples=1))
+    db.add(PeerMetricHourly(peer_id=a.id, hour=T0 - timedelta(hours=24), rx_bytes=100, tx_bytes=100,
+                            connected_samples=1, samples=1))  # 24 hourly rows: this one is out
+    db.commit()
+    rows = {p["id"]: p for p in api.get("/api/peers").json()}
+    assert (rows[a.id]["rx_24h"], rows[a.id]["tx_24h"]) == (6, 7)
+    assert (rows[b.id]["rx_24h"], rows[b.id]["tx_24h"]) == (0, 0)

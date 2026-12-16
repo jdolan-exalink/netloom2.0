@@ -53,6 +53,10 @@ def _from_epoch(sec: int) -> datetime:
     return datetime.fromtimestamp(sec, timezone.utc).replace(tzinfo=None)
 
 
+def _aware(dt: datetime | None) -> datetime | None:
+    return dt.replace(tzinfo=timezone.utc) if dt is not None and dt.tzinfo is None else dt
+
+
 def interval() -> int:
     return max(10, int(settings.peer_metrics_interval))
 
@@ -219,7 +223,7 @@ def series(db: Session, peer: Peer, range_key: str, now: datetime | None = None)
             ratio = min(1.0, conn[i] * step / covered)
             covered_total += covered
             conn_total += conn[i]
-        buckets.append({"ts": _from_epoch(b_start), "rx": rx[i], "tx": tx[i],
+        buckets.append({"ts": datetime.fromtimestamp(b_start, timezone.utc), "rx": rx[i], "tx": tx[i],
                         "connected_ratio": None if ratio is None else round(ratio, 4)})
 
     return {
@@ -232,7 +236,7 @@ def series(db: Session, peer: Peer, range_key: str, now: datetime | None = None)
             "tx": sum(tx),
             "connected_ratio": round(min(1.0, conn_total * step / covered_total), 4) if covered_total else None,
         },
-        "last_connected_at": last_connected_at(db, peer.id),
+        "last_connected_at": _aware(last_connected_at(db, peer.id)),
     }
 
 
