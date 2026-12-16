@@ -44,6 +44,7 @@ from app.routers.overlays import router as overlays_router
 from app.routers.organizations import router as organizations_router
 from app.routers.invitations import router as invitations_router, public_router as invitations_public_router
 from app.routers.smtp import router as smtp_router
+from app.routers.event_export import router as event_export_router
 from app.services.auth_service import create_admin_user, create_server_config
 
 
@@ -137,6 +138,23 @@ async def watch_mdm():
             await asyncio.to_thread(tick)
 
 
+async def watch_event_export():
+    """SIEM export (docs/SIEM.md): drain the outbox in batches, on the leader only."""
+    from app.services import event_export_service
+
+    def tick():
+        with SessionLocal() as db:
+            try:
+                event_export_service.run_once(db)
+            except Exception:
+                db.rollback()
+                logging.getLogger(__name__).exception("Event export failed")
+    while True:
+        await asyncio.sleep(event_export_service.INTERVAL)
+        if await is_leader():
+            await asyncio.to_thread(tick)
+
+
 async def watch_flows():
     """Flow logs (docs/FLOW-LOGS.md): conntrack events → flow_logs, on the leader while enabled."""
     from app.services import flow_log_service
@@ -223,7 +241,7 @@ async def lifespan(app: FastAPI):
         db.close()
     await asyncio.to_thread(_ensure_overlays_up)
 
-    watchers = [asyncio.create_task(w()) for w in (watch_leader, watch_routes, watch_routers, watch_alerts, watch_backups, watch_flows, watch_mdm, watch_peer_metrics)]
+    watchers = [asyncio.create_task(w()) for w in (watch_leader, watch_routes, watch_routers, watch_alerts, watch_backups, watch_flows, watch_mdm, watch_peer_metrics, watch_event_export)]
     try:
         yield
     finally:
@@ -311,6 +329,7 @@ app.include_router(organizations_router)
 app.include_router(invitations_router)
 app.include_router(invitations_public_router)
 app.include_router(smtp_router)
+app.include_router(event_export_router)
 
 # Serve built React SPA (production)
 _static_dir = Path(__file__).parent.parent / "static"

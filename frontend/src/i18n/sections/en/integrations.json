@@ -6,7 +6,8 @@
   "state": {
     "on": "Connected",
     "off": "Not set up",
-    "unknown": "No data"
+    "unknown": "No data",
+    "error": "Failing"
   },
   "groups": {
     "identity": "Identity",
@@ -37,6 +38,10 @@
     "prometheus": {
       "title": "Prometheus",
       "desc": "Hub metrics with a token or an admin session."
+    },
+    "siem": {
+      "title": "Event export (SIEM)",
+      "desc": "Send the audit log to Datadog, Splunk, Elastic or a syslog server."
     }
   }
 }

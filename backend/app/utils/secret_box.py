@@ -22,6 +22,7 @@ TOTP = "netloom-totp-secret"
 OIDC = "netloom-oidc-client-secret"
 MDM = "netloom-mdm-edr-credentials"
 SMTP = "netloom-smtp-password"
+SIEM = "netloom-siem-credentials"
 
 
 def _fernet(purpose: str = ROUTER) -> Fernet:

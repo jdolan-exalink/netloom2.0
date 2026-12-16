@@ -6,7 +6,8 @@
   "state": {
     "on": "Conectada",
     "off": "Sin configurar",
-    "unknown": "Sin datos"
+    "unknown": "Sin datos",
+    "error": "Con errores"
   },
   "groups": {
     "identity": "Identidad",
@@ -37,6 +38,10 @@
     "prometheus": {
       "title": "Prometheus",
       "desc": "Métricas del hub con token o sesión de admin."
+    },
+    "siem": {
+      "title": "Exportar eventos (SIEM)",
+      "desc": "Manda la auditoría a Datadog, Splunk, Elastic o un servidor syslog."
     }
   }
 }
