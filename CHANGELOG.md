@@ -19,7 +19,7 @@ Newest first.
   `reason: "session_expired"` on the events socket; apps that do not know the flag still land on
   their login screen. See [docs/CLIENT_API.md](docs/CLIENT_API.md#session-expiry). New:
   `GET/PUT /api/system/session-expiry`, `PUT /api/peers/{id}/session-expiry-exempt`,
-  `POST /api/peers/{id}/require-login`. Migration `d1e2f3a4b5c6`.
+  `POST /api/peers/{id}/require-login`. Migration `5e55100e0001`.
 
 - **Dashboard navigation by task (NetLoom 3, phase 1).** The rail is now Map, Devices, Access,
   Networks, Manage and Settings (6 entries instead of 7):

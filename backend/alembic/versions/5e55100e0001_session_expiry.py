@@ -3,14 +3,14 @@
 * server_config.session_expiry_days (NULL: off).
 * peers: session_started_at (last interactive sign-in), session_expired, session_expiry_exempt.
 
-Revision ID: d1e2f3a4b5c6
+Revision ID: 5e55100e0001
 Revises: c0d1e2f3a4b5
 Create Date: 2026-12-16
 """
 import sqlalchemy as sa
 from alembic import op
 
-revision = "d1e2f3a4b5c6"
+revision = "5e55100e0001"
 down_revision = "c0d1e2f3a4b5"
 branch_labels = None
 depends_on = None
