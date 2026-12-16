@@ -310,6 +310,15 @@ scrape_configs:
 | `netloom_enrollment_keys_active` | gauge | | enrollment keys still usable |
 | `netloom_alerts_open` | gauge | `severity` | open in-app alerts |
 
+### Per-device traffic history
+
+The per-peer series above are the raw `wg show` counters: let Prometheus compute `rate()` and keep the history. NetLoom does not export its own stored history as extra series (it would duplicate that cardinality without adding anything).
+
+Inside the dashboard, each device's detail has a **Traffic** card (1 h, 24 h, 7 days, 30 days): upload and download over time, the periods it was connected, totals and the last connection. The active node samples the hub's WireGuard counters every `NETLOOM_PEER_METRICS_INTERVAL` seconds (default 60, at least 10) and stores, per device, the bytes since the previous sample and whether it had a handshake in the last 180 s. Only samples with something in them are written (connected or with traffic), so offline devices cost nothing and their absence reads as "disconnected". Raw samples are kept 48 hours and hourly rollups 30 days.
+
+- Counter resets: the first reading of a device after a restart, a new public key (regenerated or rotated) or a counter that went back (WireGuard or the container restarted) counts 0 and starts over: the traffic between the last reading and the reset is not counted.
+- API: `GET /api/peers/{id}/metrics?range=1h|24h|7d|30d` returns `buckets` (`ts`, `rx`, `tx`, `connected_ratio`; `null` = no data yet) and `totals`. `rx` is what the hub received from the device (its upload), `tx` what it sent to it. `GET /api/peers` adds `rx_24h`/`tx_24h`.
+
 ### In-app alerts
 
 NetLoom evaluates these rules every `NETLOOM_ALERT_INTERVAL` seconds (default 60). An alert opens when its condition appears and resolves by itself when it goes away; admins see open alerts under the bell in the header and can acknowledge them ("Entendido"). API: `GET /api/alerts?state=open|all`, `POST /api/alerts/{id}/ack`.
