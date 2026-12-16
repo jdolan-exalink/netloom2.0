@@ -3,15 +3,15 @@
 * invitations: who was invited, with which role and groups; token stored hashed.
 * server_config.smtp_*: optional outgoing email; server_config.public_url: address for links.
 
-Revision ID: d1e2f3a4b5c6
-Revises: c0d1e2f3a4b5
+Revision ID: 1a71e0000001
+Revises: 5e55100e0001
 Create Date: 2026-12-16
 """
 import sqlalchemy as sa
 from alembic import op
 
-revision = "d1e2f3a4b5c6"
-down_revision = "c0d1e2f3a4b5"
+revision = "1a71e0000001"
+down_revision = "5e55100e0001"
 branch_labels = None
 depends_on = None
 

@@ -14,9 +14,10 @@ Newest first.
   in the inviting organization with that role and groups. Dashboard roles are signed in right away
   (required MFA still applies). Pending invitations can be resent (new link and expiry) or revoked;
   the token is stored hashed, so the link is shown only when created or resent. Public endpoints
-  share the login rate limit. **Optional SMTP** in Settings → Server, with a test email: when set,
+  have their own per-IP rate limit, and invite tokens are redacted from the logs. **Optional SMTP**
+  and an optional public panel URL for the links in Settings → Server, with a test email: when set,
   invitations are emailed; send errors are shown and never block the invitation. See
-  [docs/INVITACIONES.md](docs/INVITACIONES.md). Migration `d1e2f3a4b5c6`.
+  [docs/INVITACIONES.md](docs/INVITACIONES.md). Migration `1a71e0000001`.
 
 - **Device session expiry** (like NetBird's login expiration). Off by default; Access → Posture
   turns it on with a period of 1–180 days. A person's device loses all access (no routes, not even
