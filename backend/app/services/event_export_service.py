@@ -178,9 +178,15 @@ def _enqueue(db: Session, entry, build, connection: bool) -> None:
         if connection:
             query = query.filter(EventExportDestination.connection_events.is_(True))
         dests = query.all()
-        if not dests:
-            return
-        db.flush()  # the entry's id
+    except Exception:  # noqa: BLE001
+        logger.exception("Event export: could not read the destinations")
+        return
+    if not dests:
+        return
+    # The entry's id. Outside the try: a failing flush is the caller's own error (its commit
+    # would raise it anyway), so it propagates unchanged.
+    db.flush()
+    try:
         event = build(db, entry)
         wanted = [d for d in dests if accepts(d, event)]
         if not wanted:
