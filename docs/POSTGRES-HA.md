@@ -95,6 +95,12 @@ Por eso, con PostgreSQL esos bucles sólo corren en el nodo **líder**: el que t
 
 Las migraciones (`alembic upgrade head`, que corre el entrypoint) toman un *advisory lock* de transacción en PostgreSQL: si los dos nodos arrancan a la vez, uno espera al otro y encuentra el esquema ya actualizado.
 
+### Historial de tráfico por equipo
+
+El historial de tráfico y conexión de cada equipo (tarjeta **Tráfico** del detalle, ver el README, "Per-device traffic history") también lo toma sólo el **líder**: lee los contadores de `wg show` **de su propio WireGuard**. Por eso el líder del *advisory lock* tiene que ser el nodo que tiene la IP virtual (VIP) por la que entran los equipos: si el lock lo tiene un nodo y la VIP el otro, el líder ve a todos sin handshake y el historial los mostraría desconectados. Usá `GET /api/system/health` (`"leader"`) en el *health check* de keepalived para que la VIP siga al líder.
+
+Como resguardo barato, si el WireGuard local del líder no informa ningún peer, NetLoom no escribe muestras de esa vuelta y deja en el log `Peer metrics: WireGuard reports no peers on this node; not sampling` (una vez, hasta que vuelva a ver peers). Al cambiar de líder, el nuevo arranca de cero con los contadores (la primera lectura de cada equipo cuenta 0).
+
 ### Prueba de humo de dos nodos
 
 `scripts/ha_smoke.sh` levanta `docker-compose.ha-test.yml` (PostgreSQL + dos nodos NetLoom sin red de host ni WireGuard), comprueba que exactamente uno es líder, que una sesión iniciada en un nodo sirve en el otro, mata al líder, mide cuánto tarda el otro en tomar el lock (límite `HA_TAKEOVER_TIMEOUT`, 30 s) y que el nodo reiniciado vuelve como pasivo. Siempre borra contenedores, red y volúmenes al terminar (`HA_KEEP=1` para dejarlos). En GitHub Actions se puede correr a mano (workflow «HA smoke test»).

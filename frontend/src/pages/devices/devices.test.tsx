@@ -117,7 +117,7 @@ beforeEach(() => {
     data: { group_policies: [{ source_group_id: 1, dest_group_id: 2, action: "allow", direction: "both" }], overrides: [], final_cidrs: ["10.10.10.0/24"] },
   });
   api.revoke.mockResolvedValue({ data: { message: "ok" } });
-  api.getMetrics.mockResolvedValue({ data: { range: "24h", bucket_seconds: 1800, sample_interval: 60, buckets: [],
+  api.getMetrics.mockResolvedValue({ data: { range: "24h", tz: "UTC", bucket_seconds: 1800, sample_interval: 60, buckets: [],
     totals: { rx: 0, tx: 0, connected_ratio: null }, last_handshake: 0, last_connected_at: null } });
   api.regenerateKeys.mockResolvedValue({ data: PEERS[1] });
 });

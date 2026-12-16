@@ -5,9 +5,18 @@ import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YA
 import { peersApi } from "@/api/peers";
 import { formatAgo } from "@/lib/deviceState";
 import { cn, formatBytes } from "@/lib/utils";
-import type { MetricBucket, MetricsRange, Peer } from "@/types/peer";
+import type { MetricBucket, MetricsRange, Peer, PeerMetrics } from "@/types/peer";
 
 const RANGES: MetricsRange[] = ["1h", "24h", "7d", "30d"];
+
+/** The browser's IANA zone: the server aligns 6 h and day buckets to it, so bars sit on the right day. */
+function browserZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  } catch {
+    return "UTC";
+  }
+}
 
 /** Bucket label: time of day for short ranges, the date beyond a day. */
 function bucketLabel(ts: string, range: MetricsRange, lang: string): string {
@@ -19,11 +28,12 @@ function bucketLabel(ts: string, range: MetricsRange, lang: string): string {
 
 const pct = (ratio: number) => `${Math.round(ratio * 100)} %`;
 
-/** Seconds since the device was last connected: live handshake or stored history, the newest; null = never. */
-function lastConnectionAgo(peer: Peer, lastConnectedAt: string | null | undefined, now: number): number | null {
+/** Seconds since the device was last connected: live handshake (device list or the metrics call) or
+ *  stored history, the newest; null = never. */
+function lastConnectionAgo(peer: Peer, data: PeerMetrics | undefined, now: number): number | null {
   const candidates: number[] = [];
-  if (peer.last_handshake > 0) candidates.push(peer.last_handshake * 1000);
-  if (lastConnectedAt) candidates.push(Date.parse(lastConnectedAt));
+  for (const hs of [peer.last_handshake, data?.last_handshake ?? 0]) if (hs > 0) candidates.push(hs * 1000);
+  if (data?.last_connected_at) candidates.push(Date.parse(data.last_connected_at));
   if (candidates.length === 0) return null;
   return Math.max(0, Math.round((now - Math.max(...candidates)) / 1000));
 }
@@ -41,15 +51,16 @@ function Stat({ label, value }: { label: string; value: string }) {
 export function DeviceTraffic({ peer, now }: { peer: Peer; now: number }) {
   const { t, i18n } = useTranslation();
   const [range, setRange] = useState<MetricsRange>("24h");
+  const [tz] = useState(browserZone);
   const q = useQuery({
-    queryKey: ["peer-metrics", peer.id, range],
-    queryFn: () => peersApi.getMetrics(peer.id, range).then((r) => r.data),
+    queryKey: ["peer-metrics", peer.id, range, tz],
+    queryFn: () => peersApi.getMetrics(peer.id, range, tz).then((r) => r.data),
     refetchInterval: 60_000,
     placeholderData: keepPreviousData,
   });
   const data = q.data;
   const empty = !!data && data.totals.rx === 0 && data.totals.tx === 0 && data.totals.connected_ratio === null;
-  const ago = peer.is_online ? 0 : lastConnectionAgo(peer, data?.last_connected_at, now);
+  const ago = peer.is_online ? 0 : lastConnectionAgo(peer, data, now);
   const lastConnection = peer.is_online ? t("deviceTraffic.now") : ago === null ? t("deviceTraffic.never") : formatAgo(ago, t);
   const chart = (data?.buckets ?? []).map((b) => ({ ...b, label: bucketLabel(b.ts, range, i18n.language) }));
 

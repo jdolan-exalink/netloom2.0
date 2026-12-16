@@ -90,3 +90,16 @@ No se agregan series nuevas: exportar los agregados duplicaría esa cardinalidad
 ## Fuera de alcance
 - Columna de tráfico en la tabla de equipos, alertas por consumo, exportar a CSV.
 - Historia por equipo en Prometheus (ver arriba).
+
+## Correcciones de la revisión
+- Las bases de los contadores se guardan solo después del commit; si un equipo se borró en medio
+  de la vuelta (falla la FK), se descartan sus filas y se reintenta una vez. Igual en el agregado.
+- El agregado horario solo recalcula desde la hora de la vuelta anterior (o, al arrancar, la más
+  nueva guardada que no esté en el futuro) y nunca una hora con muestras crudas ya purgadas en
+  parte (la más vieja completa es `_hour(ahora − 48 h) + 1 h`).
+- 7 y 30 días se alinean al huso del navegador (`tz`, IANA; UTC si falta o no existe).
+- 1 h y 24 h: baldes nunca más cortos que el intervalo; las vueltas caen en múltiplos del reloj;
+  el balde actual queda en `null` hasta que llega su muestra.
+- `rx_24h`/`tx_24h` filtran por los equipos de la lista (PK `(peer_id, hour)`).
+- HA: muestrea el líder con su propio WireGuard; si no informa ningún peer no se escribe nada
+  (y queda en el log). Ver docs/POSTGRES-HA.md.

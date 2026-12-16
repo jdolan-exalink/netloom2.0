@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -63,7 +63,7 @@ def list_peers(
     from app.services.posture_check_service import checks_by_org
     by_org = checks_by_org(db)  # once, not once per device
     from app.services.peer_metrics_service import totals_24h
-    traffic = totals_24h(db)  # one grouped query over the hourly rollups
+    traffic = totals_24h(db, [p.id for p in peers])  # one grouped query over the hourly rollups
 
     result = []
     for p in peers:
@@ -107,6 +107,7 @@ def get_peer(
 def get_peer_metrics(
     peer_id: int,
     range: Literal["1h", "24h", "7d", "30d"] = "24h",
+    tz: str = Query(default="UTC", max_length=64, description="IANA time zone for day and 6 h buckets"),
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
     org: OrgScope = Depends(current_org),
@@ -118,7 +119,7 @@ def get_peer_metrics(
     peer = peer_service.get_peer(db, peer_id, org)
     if not peer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
-    data = peer_metrics_service.series(db, peer, range)
+    data = peer_metrics_service.series(db, peer, range, tz=tz)
     wg = get_peer_statuses().get(peer.public_key)
     data["last_handshake"] = int(wg.last_handshake or 0) if wg else 0
     return data

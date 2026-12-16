@@ -59,8 +59,8 @@ export const peersApi = {
     client.get<PermissionSummary>(`/peers/${id}/permissions`),
 
   /** Traffic and connection history (raw samples up to 24 h, hourly rollups beyond). */
-  getMetrics: (id: number, range: MetricsRange) =>
-    client.get<PeerMetrics>(`/peers/${id}/metrics`, { params: { range } }),
+  getMetrics: (id: number, range: MetricsRange, tz: string) =>
+    client.get<PeerMetrics>(`/peers/${id}/metrics`, { params: { range, tz } }),
 
   acknowledgeConfig: (id: number, revision: number) => client.post(`/peers/${id}/config/ack`, { revision }),
 

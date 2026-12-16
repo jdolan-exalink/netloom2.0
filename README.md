@@ -317,7 +317,9 @@ The per-peer series above are the raw `wg show` counters: let Prometheus compute
 Inside the dashboard, each device's detail has a **Traffic** card (1 h, 24 h, 7 days, 30 days): upload and download over time, the periods it was connected, totals and the last connection. The active node samples the hub's WireGuard counters every `NETLOOM_PEER_METRICS_INTERVAL` seconds (default 60, at least 10) and stores, per device, the bytes since the previous sample and whether it had a handshake in the last 180 s. Only samples with something in them are written (connected or with traffic), so offline devices cost nothing and their absence reads as "disconnected". Raw samples are kept 48 hours and hourly rollups 30 days.
 
 - Counter resets: the first reading of a device after a restart, a new public key (regenerated or rotated) or a counter that went back (WireGuard or the container restarted) counts 0 and starts over: the traffic between the last reading and the reset is not counted.
-- API: `GET /api/peers/{id}/metrics?range=1h|24h|7d|30d` returns `buckets` (`ts`, `rx`, `tx`, `connected_ratio`; `null` = no data yet) and `totals`. `rx` is what the hub received from the device (its upload), `tx` what it sent to it. `GET /api/peers` adds `rx_24h`/`tx_24h`.
+- Ticks land on wall-clock multiples of the interval. 1 h and 24 h buckets are never shorter than the interval, and the current bucket stays `null` until its sample is in. 7-day and 30-day buckets (6 h, 1 day) follow the viewer's time zone (`tz`, an IANA name; UTC by default or when unknown).
+- In HA only the leader samples, from its own WireGuard: see [docs/POSTGRES-HA.md](docs/POSTGRES-HA.md). A round where the local WireGuard reports no peers at all is skipped and logged.
+- API: `GET /api/peers/{id}/metrics?range=1h|24h|7d|30d&tz=<zone>` returns `buckets` (`ts`, `rx`, `tx`, `connected_ratio`; `null` = no data yet) and `totals`. `rx` is what the hub received from the device (its upload), `tx` what it sent to it. `GET /api/peers` adds `rx_24h`/`tx_24h`.
 
 ### In-app alerts
 

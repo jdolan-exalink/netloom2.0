@@ -143,6 +143,8 @@ export interface MetricBucket {
 
 export interface PeerMetrics {
   range: MetricsRange;
+  /** Time zone the 6 h and day buckets are aligned to. */
+  tz: string;
   bucket_seconds: number;
   sample_interval: number;
   buckets: MetricBucket[];

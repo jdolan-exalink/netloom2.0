@@ -146,10 +146,13 @@ async def watch_flows():
 async def watch_peer_metrics():
     """Per-device traffic and connection history: sample the hub WireGuard counters (leader only).
     A passive node forgets its counter baselines: the other hub has its own counters."""
+    import time
+
     from app.services import peer_metrics_service
 
     while True:
-        await asyncio.sleep(peer_metrics_service.interval())
+        # On wall-clock multiples of the interval, so samples line up with the chart's buckets.
+        await asyncio.sleep(peer_metrics_service.seconds_to_next_tick(time.time(), peer_metrics_service.interval()))
         if await is_leader():
             await asyncio.to_thread(peer_metrics_service.run_tick, SessionLocal)
         else:

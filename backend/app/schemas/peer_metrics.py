@@ -18,6 +18,7 @@ class MetricTotals(BaseModel):
 
 class PeerMetricsResponse(BaseModel):
     range: str
+    tz: str = "UTC"  # time zone the 6 h and day buckets are aligned to
     bucket_seconds: int
     sample_interval: int
     buckets: list[MetricBucket]
