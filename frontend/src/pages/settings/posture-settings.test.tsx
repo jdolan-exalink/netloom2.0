@@ -11,6 +11,9 @@ const systemApi = vi.hoisted(() => ({
   deleteDeviceIntegration: vi.fn(), syncDeviceIntegration: vi.fn(), rotateDeviceIntegrationToken: vi.fn(),
 }));
 vi.mock("@/api/system", () => ({ systemApi }));
+const auth = vi.hoisted(() => ({ user: { username: "admin", is_admin: true, is_superadmin: true } as Record<string, unknown> }));
+vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => auth }));
+vi.mock("@/api/posture-checks", () => ({ postureChecksApi: { list: vi.fn().mockResolvedValue({ data: [] }) } }));
 
 const SETTINGS = {
   mode: "warn", disk_encryption: false, antivirus: false, firewall: false, managed: false, min_os: {},
@@ -68,5 +71,16 @@ describe("Postura page", () => {
     expect(screen.queryByRole("heading", { name: "MDM / EDR" })).toBeNull();
     expect(systemApi.listDeviceIntegrations).not.toHaveBeenCalled();
     expect(await screen.findByRole("heading", { name: "Vencimiento de sesión" })).toBeInTheDocument();
+  });
+
+  it("lets an organization admin manage per-rule checks but not the global requirements", async () => {
+    auth.user = { username: "jefa", is_admin: true, is_superadmin: false, org_id: 2 };
+    const { PosturePage } = await import("@/pages/posture/PosturePage");
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={qc}><PosturePage /></QueryClientProvider>);
+    expect(await screen.findByRole("heading", { name: "Checks por regla" })).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Solo avisar" })).toBeNull();
+    expect(systemApi.getPosture).not.toHaveBeenCalled();
+    auth.user = { username: "admin", is_admin: true, is_superadmin: true };
   });
 });

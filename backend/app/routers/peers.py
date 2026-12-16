@@ -58,11 +58,13 @@ def list_peers(
 
     peers = peer_service.list_peers(db, peer_type=peer_type, scope=org)
     wg_statuses = get_peer_statuses()
+    from app.services.posture_check_service import checks_by_org
+    by_org = checks_by_org(db)  # once, not once per device
 
     result = []
     for p in peers:
         wg = wg_statuses.get(p.public_key)
-        result.append(_for_viewer(PeerResponse.from_orm_peer(p, db=db, wg_status=wg), viewer))
+        result.append(_for_viewer(PeerResponse.from_orm_peer(p, db=db, wg_status=wg, posture_checks=by_org), viewer))
     return result
 
 

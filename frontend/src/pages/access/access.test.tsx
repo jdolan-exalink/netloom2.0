@@ -21,6 +21,16 @@ const MATRIX: AccessMatrix = {
 
 const api = vi.hoisted(() => ({ matrix: vi.fn(), apply: vi.fn(), check: vi.fn(), enforcement: vi.fn() }));
 vi.mock("@/api/access", () => ({ accessApi: api }));
+vi.mock("@/api/posture-checks", () => ({
+  postureChecksApi: {
+    list: () => Promise.resolve({ data: [
+      { id: 5, org_id: 1, name: "Firewall", description: null, min_os: {}, disk_encryption: false, antivirus: false,
+        firewall: true, managed: false, rule_count: 0, failing_devices: 0 },
+      { id: 6, org_id: 1, name: "Disco", description: null, min_os: {}, disk_encryption: true, antivirus: false,
+        firewall: false, managed: false, rule_count: 0, failing_devices: 0 },
+    ] }),
+  },
+}));
 vi.mock("@/api/peers", () => ({
   peersApi: {
     list: () =>
@@ -161,5 +171,50 @@ describe("Firewall section header", () => {
     api.enforcement.mockResolvedValue({ data: { firewall_enabled: false, mesh_enabled: false, mesh_agents: 0, filtering_agents: 0 } });
     renderPage();
     expect(await screen.findByText(/ninguna de estas reglas se aplica/)).toBeInTheDocument();
+  });
+});
+
+describe("Postura requerida en la matriz", () => {
+  it("sets the posture checks of an allowed cell", async () => {
+    renderPage();
+    await screen.findByRole("button", { name: "Soporte → LAN Planta" });
+    expect(screen.queryByRole("button", { name: "Postura requerida para Ventas → LAN Planta" })).toBeNull(); // no rule
+    await userEvent.click(screen.getByRole("button", { name: "Postura requerida para Soporte → LAN Planta" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(await within(dialog).findByRole("checkbox", { name: "Firewall" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Guardar" }));
+    expect(api.apply).toHaveBeenCalledWith([{ group_id: 1, network_id: 10, action: "allow", posture_check_ids: [5] }]);
+  });
+
+  it("shows how many checks a cell requires", async () => {
+    api.matrix.mockResolvedValue({ data: { ...MATRIX, cells: [{ group_id: 1, network_id: 10, action: "allow", posture_check_ids: [5, 6] }] } });
+    renderPage();
+    expect(await screen.findByRole("button", { name: "Postura requerida para Soporte → LAN Planta" })).toHaveTextContent("Pide 2 checks");
+  });
+
+  it("explains when a posture check kept an allow from applying", async () => {
+    api.check.mockResolvedValue({ data: { allowed: false, reason: "posture", network_id: 10, network_name: "LAN Planta",
+      via: [{ kind: "posture_check", name: "Firewall" }], ports: [] } });
+    renderPage();
+    await screen.findByRole("button", { name: "Soporte → LAN Planta" });
+    await userEvent.selectOptions(await screen.findByLabelText("Desde"), "7");
+    await userEvent.type(screen.getByLabelText("Hacia (IP)"), "10.10.10.25");
+    await userEvent.click(screen.getByRole("button", { name: "Probar" }));
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent("Check de postura «Firewall»");
+    expect(status).toHaveTextContent("el equipo no cumple la postura");
+  });
+
+  it("saved but not applied yet: closes, refetches and warns", async () => {
+    api.apply.mockRejectedValue({ response: { status: 503, data: { saved: true, applied: false } } });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Postura requerida para Soporte → LAN Planta" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(await within(dialog).findByRole("checkbox", { name: "Firewall" }));
+    const calls = api.matrix.mock.calls.length;
+    await userEvent.click(within(dialog).getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByText(/Se guardó, pero todavía no se aplicó/)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(api.matrix.mock.calls.length).toBeGreaterThan(calls);
   });
 });

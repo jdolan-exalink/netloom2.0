@@ -1,0 +1,74 @@
+{
+  "title": "Checks por regla",
+  "intro": "Requisitos con nombre que una regla que permite puede pedir. Un equipo que no cumple todos los checks de una regla no recibe ese acceso; el resto de sus accesos sigue igual. Se aplican siempre, también con «Solo avisar». Los sitios, servidores y equipos exentos no se evalúan.",
+  "new": "Nuevo check de postura",
+  "loading": "Cargando checks de postura…",
+  "empty": "Todavía no hay checks de postura. Creá uno y pedilo en una regla.",
+  "col": {
+    "name": "Nombre",
+    "requirements": "Requisitos",
+    "rules": "Reglas",
+    "failing": "No cumplen",
+    "actions": "Acciones"
+  },
+  "none": "Sin requisitos",
+  "minOsSummary": "{{platform}} ≥ {{version}}",
+  "rules_one": "{{count}} regla",
+  "rules_other": "{{count}} reglas",
+  "failing_one": "{{count}} equipo",
+  "failing_other": "{{count}} equipos",
+  "edit": "Editar",
+  "editAria": "Editar {{name}}",
+  "delete": "Borrar",
+  "deleteAria": "Borrar {{name}}",
+  "form": {
+    "titleNew": "Nuevo check de postura",
+    "titleEdit": "Editar check de postura",
+    "desc": "Mismos requisitos que los globales. El equipo tiene que cumplir todos los que marques.",
+    "name": "Nombre",
+    "description": "Descripción (opcional)",
+    "save": "Guardar",
+    "saveError": "No se pudo guardar el check de postura",
+    "nameTaken": "Ya hay un check de postura con ese nombre"
+  },
+  "deleteDialog": {
+    "title": "¿Borrar «{{name}}»?",
+    "body": "No se puede deshacer.",
+    "action": "Borrar",
+    "inUse": "Estas reglas lo piden. Si lo borrás, dejan de pedirlo y vuelven a aplicar a todos sus equipos:",
+    "forceAction": "Quitarlo de las reglas y borrar",
+    "error": "No se pudo borrar el check de postura"
+  },
+  "rule": {
+    "policy": "Regla {{label}}",
+    "access": "Acceso {{label}}"
+  },
+  "picker": {
+    "label": "Postura requerida",
+    "hint": "El equipo tiene que cumplir todos los checks elegidos para que esta regla le aplique.",
+    "empty": "No hay checks de postura: crealos en Acceso → Postura.",
+    "denyHint": "Las reglas que bloquean no piden postura."
+  },
+  "matrix": {
+    "button": "Postura",
+    "buttonAria": "Postura requerida para {{group}} → {{network}}",
+    "count_one": "Pide {{count}} check",
+    "count_other": "Pide {{count}} checks",
+    "title": "Postura requerida: {{group}} → {{network}}",
+    "save": "Guardar",
+    "saveError": "No se pudo guardar la postura requerida"
+  },
+  "policies": {
+    "col": "Postura",
+    "none": "—",
+    "editAria": "Postura requerida de la regla {{n}}",
+    "title": "Postura requerida",
+    "apply": "Listo"
+  },
+  "device": {
+    "title": "Checks de postura",
+    "ok": "Cumple",
+    "failing": "No cumple",
+    "unknown": "Sin datos"
+  }
+}

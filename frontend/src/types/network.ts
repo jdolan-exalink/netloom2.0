@@ -36,6 +36,7 @@ export interface PeerGroup {
 
 export interface Policy {
   id: number;
+  org_id?: number;
   source_group_id: number;
   source_group_name: string | null;
   dest_group_id: number | null;
@@ -45,6 +46,8 @@ export interface Policy {
   direction: "outbound" | "inbound" | "both";
   action: "allow" | "deny";
   enabled: boolean;
+  /** Allow only: the posture checks a device must pass for the rule to apply. */
+  posture_check_ids?: number[];
   position: number;
   created_at: string;
   updated_at: string;

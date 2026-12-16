@@ -13,7 +13,8 @@ def list_policies(
 ) -> list[Policy]:
     from app.services.tenancy import scoped
 
-    query = scoped(db.query(Policy), Policy, scope)
+    from sqlalchemy.orm import selectinload
+    query = scoped(db.query(Policy), Policy, scope).options(selectinload(Policy.posture_checks))
     if source_group_id:
         query = query.filter(Policy.source_group_id == source_group_id)
     if dest_group_id:
@@ -41,8 +42,20 @@ def policy_org(db: Session, source_group_id, dest_group_id, dest_ip_group_id, sc
     return source.org_id
 
 
+def _checks(db: Session, ids, org_id: int, action: str):
+    """Posture checks for a rule: 422 when unknown, of another organization, or on a deny."""
+    from fastapi import HTTPException
+
+    from app.services.posture_check_service import PostureCheckError, resolve
+    try:
+        return resolve(db, ids, org_id, action)
+    except PostureCheckError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+
+
 def create_policy(db: Session, data: PolicyCreate, scope=None) -> Policy:
     org_id = policy_org(db, data.source_group_id, data.dest_group_id, data.dest_ip_group_id, scope)
+    checks = _checks(db, data.posture_check_ids, org_id, data.action) if data.posture_check_ids is not None else None
     # Check for existing policy with same source/dest/direction
     existing = db.query(Policy).filter(
         Policy.source_group_id == data.source_group_id,
@@ -54,6 +67,10 @@ def create_policy(db: Session, data: PolicyCreate, scope=None) -> Policy:
     if existing:
         existing.action = data.action
         existing.enabled = data.enabled
+        if checks is not None:
+            existing.posture_checks = checks
+        elif data.action != "allow":
+            existing.posture_checks = []  # an allow that becomes a deny lets go of its checks
         db.commit()
         db.refresh(existing)
         return existing
@@ -68,6 +85,7 @@ def create_policy(db: Session, data: PolicyCreate, scope=None) -> Policy:
         enabled=data.enabled,
         position=max_pos + 1,
         org_id=org_id,
+        posture_checks=checks or [],
     )
     db.add(policy)
     db.commit()
@@ -77,6 +95,12 @@ def create_policy(db: Session, data: PolicyCreate, scope=None) -> Policy:
 
 def update_policy(db: Session, policy: Policy, data: PolicyUpdate) -> Policy:
     updates = data.model_dump(exclude_none=True)
+    action = updates.get("action", policy.action)
+    check_ids = updates.pop("posture_check_ids", None)
+    if check_ids is not None:
+        policy.posture_checks = _checks(db, check_ids, policy.org_id, action)
+    elif action != "allow":
+        policy.posture_checks = []  # an allow that becomes a deny lets go of its checks
     policy_org(db, updates.get("source_group_id", policy.source_group_id),
                updates.get("dest_group_id", policy.dest_group_id),
                updates.get("dest_ip_group_id", policy.dest_ip_group_id))

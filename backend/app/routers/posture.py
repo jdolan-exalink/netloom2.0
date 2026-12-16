@@ -45,18 +45,7 @@ class PostureUpdate(BaseModel):
     @field_validator("min_os")
     @classmethod
     def _min_os(cls, v):
-        if v is None:
-            return v
-        out = {}
-        for platform, version in v.items():
-            if platform not in posture_service.PLATFORMS:
-                raise ValueError(f"Plataforma desconocida: {platform}")
-            version = (version or "").strip()
-            if version and not posture_service.VERSION_RE.match(version):
-                raise ValueError(f"Versión inválida para {platform}: usá números separados por puntos")
-            if version:
-                out[platform] = version
-        return out
+        return v if v is None else posture_service.clean_min_os(v)
 
 
 def _cfg(db: Session) -> ServerConfig:

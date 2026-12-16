@@ -32,7 +32,7 @@ const r = (path: string, key: string, access?: NavRoute["access"]): NavRoute => 
 export const NAV_SECTIONS: NavSection[] = [
   { id: "map", labelKey: "nav.map", icon: MapIcon, routes: [r("/", "dashboard")] },
   { id: "devices", labelKey: "nav.devices", icon: Laptop, routes: [r("/peers", "peers"), r("/enrollment-keys", "enrollmentKeys")] },
-  { id: "access", labelKey: "nav.access", icon: ShieldCheck, routes: [r("/access", "access"), r("/policies", "policies"), r("/ip-groups", "ipGroups"), r("/posture", "posture", "system")] },
+  { id: "access", labelKey: "nav.access", icon: ShieldCheck, routes: [r("/access", "access"), r("/policies", "policies"), r("/ip-groups", "ipGroups"), r("/posture", "posture")] },
   { id: "networks", labelKey: "nav.networks", icon: Waypoints, routes: [r("/networks", "networks"), r("/routes", "routes"), r("/overlays", "overlays"), r("/gateways", "gateways"), r("/dns", "dns"), r("/sync", "sync")] },
   { id: "manage", labelKey: "nav.manage", icon: Users, routes: [r("/users", "users"), r("/groups", "groups"), r("/logs", "logs"), r("/integrations", "integrations", "system")] },
   { id: "settings", labelKey: "nav.settings", icon: Settings, routes: [

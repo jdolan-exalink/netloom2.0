@@ -51,6 +51,8 @@ export interface Peer {
   /** No access until its person signs in again. */
   session_expired?: boolean;
   session_expiry_exempt?: boolean;
+  /** Per-rule posture checks of the device's organization and what each made of it. */
+  posture_checks?: { id: number; name: string; status: "ok" | "failing" | "unknown"; failures: { check: string; message: string }[] }[];
   is_system: boolean;
   group_ids: number[];
   created_at: string;

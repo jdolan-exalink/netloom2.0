@@ -51,6 +51,8 @@ class Peer(Base):
     session_started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, default=lambda: _utcnow())
     session_expired: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
     session_expiry_exempt: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
+    # Per-rule posture checks: {"<check id>": {"status": ok|failing|unknown, "failures": [...]}}.
+    posture_check_results: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON
     pending_public_key: Mapped[str | None] = mapped_column(String, nullable=True)
     public_key: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     preshared_key: Mapped[str | None] = mapped_column(String, nullable=True)

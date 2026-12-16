@@ -47,19 +47,21 @@ def get_matrix(db: Session, org_id: int | None = None) -> AccessMatrix:
     networks = nq.order_by(Network.name).all()
     group_ids = {g.id for g in groups}
     network_ids = {n.id for n in networks}
+    from sqlalchemy.orm import selectinload
     cells = [
-        c for c in db.query(GroupNetworkAccess).order_by(GroupNetworkAccess.group_id, GroupNetworkAccess.network_id).all()
+        c for c in db.query(GroupNetworkAccess).options(selectinload(GroupNetworkAccess.posture_checks)).order_by(GroupNetworkAccess.group_id, GroupNetworkAccess.network_id).all()
         if c.group_id in group_ids and c.network_id in network_ids
     ]
     return AccessMatrix(
         firewall_enabled=_firewall_enabled(db),
-        groups=[AccessGroup(id=g.id, name=g.name, device_count=counts.get(g.id, 0)) for g in groups],
+        groups=[AccessGroup(id=g.id, name=g.name, device_count=counts.get(g.id, 0), org_id=g.org_id) for g in groups],
         networks=[
             AccessNetwork(id=n.id, name=n.name, subnet=n.subnet, site_name=n.peer.name if n.peer else None)
             for n in networks
         ],
         cells=[
-            AccessCell(group_id=c.group_id, network_id=c.network_id, action=c.action)
+            AccessCell(group_id=c.group_id, network_id=c.network_id, action=c.action,
+                       posture_check_ids=c.posture_check_ids)
             for c in cells
             if c.action in ("allow", "deny")
         ],
@@ -78,17 +80,30 @@ def apply_changes(db: Session, changes: list[AccessChange], user_id: int | None,
            or group_org[c.group_id] != network_org[c.network_id]]
     if bad:
         raise AccessError(f"Unknown group or network in {len(bad)} change(s)")
+    from app.services.posture_check_service import PostureCheckError, resolve
+    checks = {}
+    for i, c in enumerate(changes):
+        if c.posture_check_ids is not None and c.action != "none":
+            try:
+                checks[i] = resolve(db, c.posture_check_ids, group_org[c.group_id], c.action)
+            except PostureCheckError as e:
+                raise AccessError(str(e)) from e
 
     try:
-        for c in changes:
+        for i, c in enumerate(changes):
             row = db.query(GroupNetworkAccess).filter_by(group_id=c.group_id, network_id=c.network_id).first()
             if c.action == "none":
                 if row:
                     db.delete(row)
-            elif row:
-                row.action = c.action
-            else:
-                db.add(GroupNetworkAccess(group_id=c.group_id, network_id=c.network_id, action=c.action))
+                continue
+            if row is None:
+                row = GroupNetworkAccess(group_id=c.group_id, network_id=c.network_id, action=c.action)
+                db.add(row)
+            row.action = c.action
+            if i in checks:
+                row.posture_checks = checks[i]
+            elif c.action != "allow":
+                row.posture_checks = []  # an allow that becomes a deny lets go of its checks
         db.commit()
     except Exception:
         db.rollback()
@@ -100,7 +115,7 @@ def apply_changes(db: Session, changes: list[AccessChange], user_id: int | None,
             "access.matrix_update",
             user_id=user_id,
             target_type="access",
-            details={"changes": [c.model_dump() for c in changes]},
+            details={"changes": [c.model_dump(exclude_none=True) for c in changes]},
             org_id=group_org[changes[0].group_id],
         )
         apply_permission_changes(db)
@@ -132,6 +147,9 @@ def check(db: Session, peer_id: int, ip: str, org_id: int | None = None) -> Acce
         # Resource (/32 or port) rules can allow addresses outside every network.
         if allowed:
             return AccessCheckResult(allowed=True, reason="allowed", via=[AccessVia(kind="ip_rule")], ports=matching_ports)
+        failing = _posture_blocks(access, ip, None)
+        if failing and _allowed_without_posture(db, peer.id, ip):
+            return AccessCheckResult(allowed=False, reason="posture", via=failing)
         return AccessCheckResult(allowed=False, reason="no_network")
 
     group_ids = sorted(effective_groups(db).get(peer.id, set()))
@@ -145,6 +163,9 @@ def check(db: Session, peer_id: int, ip: str, org_id: int | None = None) -> Acce
     user_rule = (
         db.query(UserNetworkAccess).filter_by(user_id=user.id, network_id=net.id).first() if user else None
     )
+    # Cells left out by per-rule posture checks do not decide anything.
+    skipped_cells = {s.rule_id for s in access.skipped if s.kind == "access"}
+    rules = [(rule, name) for rule, name in rules if rule.id not in skipped_cells]
     override = db.query(PeerOverride).filter_by(peer_id=peer.id, network_id=net.id).first()
     direct = db.query(PeerNetworkAccess).filter_by(peer_id=peer.id, network_id=net.id).first()
 
@@ -165,4 +186,23 @@ def check(db: Session, peer_id: int, ip: str, org_id: int | None = None) -> Acce
     denies = sources("deny")
     if denies:
         return AccessCheckResult(allowed=False, reason="denied", via=denies, **where)
+    failing = _posture_blocks(access, ip, net.id)
+    if failing:
+        if _allowed_without_posture(db, peer.id, ip):
+            return AccessCheckResult(allowed=False, reason="posture", via=failing, **where)
+        # Passing the checks would not help: a rule between groups blocks it anyway.
+        return AccessCheckResult(allowed=False, reason="denied", via=[AccessVia(kind="policy")], **where)
     return AccessCheckResult(allowed=False, reason="no_rule", **where)
+
+
+def _allowed_without_posture(db: Session, peer_id: int, ip: str) -> bool:
+    access = compile_access(db, peer_id, ignore_posture_checks=True)
+    addr = ipaddress.ip_address(ip)
+    return any(addr in ipaddress.ip_network(c, strict=False) for c in access.full) \
+        or any(rule.matches(ip) for rule in access.port_allow)
+
+
+def _posture_blocks(access, ip: str, network_id: int | None) -> list[AccessVia]:
+    """The posture checks that kept an allow covering ``ip`` from applying (one entry each)."""
+    names = sorted({name for s in access.skipped if s.covers(ip, network_id) for name in s.checks})
+    return [AccessVia(kind="posture_check", name=n) for n in names]

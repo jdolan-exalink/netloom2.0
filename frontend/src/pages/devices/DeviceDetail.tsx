@@ -192,7 +192,8 @@ export function DeviceDetail({ peer, groups, now, onAction, embedded }: Props) {
         </section>
       )}
 
-      {peer.peer_type === "roadwarrior" && (peer.posture_status || peer.posture_exempt || peer.posture_quarantined) && (
+      {peer.peer_type === "roadwarrior" && (peer.posture_status || peer.posture_exempt || peer.posture_quarantined
+        || (peer.posture_checks ?? []).length > 0) && (
         <PostureBox peer={peer} />
       )}
 
@@ -454,6 +455,22 @@ function PostureBox({ peer }: { peer: Peer }) {
         <ul className="list-disc pl-5 text-sm text-on-surface">
           {failures.map((f) => <li key={f.check}>{f.message}</li>)}
         </ul>
+      )}
+      {!peer.posture_exempt && (peer.posture_checks ?? []).length > 0 && (
+        <div>
+          <p className="text-xs font-semibold text-on-surface-variant">{t("postureChecks.device.title")}</p>
+          <ul className="text-sm text-on-surface">
+            {(peer.posture_checks ?? []).map((c) => (
+              <li key={c.id}>
+                <span className={c.status === "ok" ? "font-semibold" : "font-semibold text-danger"}>{c.name}</span>
+                {" · "}{t(`postureChecks.device.${c.status}`)}
+                {c.failures.length > 0 && (
+                  <span className="text-on-surface-variant">: {c.failures.map((f) => f.message).join("; ")}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {(peer.posture_mdm ?? []).length > 0 && (
         <div>

@@ -37,6 +37,20 @@ def min_os(cfg) -> dict[str, str]:
     return {k: v for k, v in data.items() if k in PLATFORMS and isinstance(v, str) and v}
 
 
+def clean_min_os(value: dict | None) -> dict[str, str]:
+    """Validate a ``{platform: "10.0.19045"}`` map; an empty version means no minimum."""
+    out = {}
+    for platform, version in (value or {}).items():
+        if platform not in PLATFORMS:
+            raise ValueError(f"Plataforma desconocida: {platform}")
+        version = (version or "").strip()
+        if version and not VERSION_RE.match(version):
+            raise ValueError(f"Versión inválida para {platform}: usá números separados por puntos")
+        if version:
+            out[platform] = version
+    return out
+
+
 def _version_ok(have: tuple[int, ...], need: tuple[int, ...]) -> bool:
     width = max(len(have), len(need))
     return have + (0,) * (width - len(have)) >= need + (0,) * (width - len(need))
@@ -127,10 +141,46 @@ def _reported_at(peer) -> datetime | None:
     return at.replace(tzinfo=None) if at is not None and at.tzinfo is not None else at
 
 
+def check_results(peer) -> dict[str, dict]:
+    """What each per-rule posture check made of the device: ``{"<id>": {"status", "failures"}}``."""
+    try:
+        data = json.loads(peer.posture_check_results or "{}")
+    except (TypeError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def failed_checks(peer, check_ids) -> list[int]:
+    """The checks among ``check_ids`` the device does not pass (none when posture does not apply
+    to it). A check without a stored result does not pass."""
+    if not check_ids or not applies(peer):
+        return []
+    results = check_results(peer)
+    return sorted(cid for cid in check_ids if (results.get(str(cid)) or {}).get("status") != OK)
+
+
+def evaluate_checks(checks, report, reported_at, now, managed=None) -> dict[str, dict]:
+    """Per-rule checks under the same rules as the global requirements (``evaluate``)."""
+    out = {}
+    for check in checks:
+        status, failures = evaluate(check, report, reported_at, now, managed=managed)
+        out[str(check.id)] = {"status": status, "failures": failures}
+    return out
+
+
+def _checks_by_org(db) -> dict[int, list]:
+    from app.models.posture_check import PostureCheck
+    out: dict[int, list] = {}
+    for check in db.query(PostureCheck).order_by(PostureCheck.id).all():
+        out.setdefault(check.org_id, []).append(check)
+    return out
+
+
 def refresh(db, peers=None, now: datetime | None = None, apply: bool = True) -> list[int]:
-    """Re-evaluate people's devices (all of them by default) and store the result. On changes:
-    audit each one and re-apply permissions once (routes, hub firewall, mesh). Returns the ids
-    that changed."""
+    """Re-evaluate people's devices (all of them by default) and store the result, the global
+    requirements and every per-rule check of the device's organization. On changes: audit each
+    one and re-apply permissions once (routes, hub firewall, mesh). Returns the ids whose global
+    status changed."""
     from app.models.peer import Peer
     from app.models.server_config import ServerConfig
     from app.services.audit_service import log as audit_log
@@ -141,10 +191,13 @@ def refresh(db, peers=None, now: datetime | None = None, apply: bool = True) -> 
         return []
     if peers is None:
         peers = db.query(Peer).filter(Peer.peer_type == "roadwarrior", Peer.revoked_at.is_(None)).all()
+    checks = _checks_by_org(db)
+    linked = _linked_check_ids(db) if checks else set()
     changed = []
+    checks_changed = []
     access_changed = False  # warn mode, or failing -> failing: nothing to re-apply
     managed_active = False
-    if getattr(cfg, "posture_managed", False):
+    if getattr(cfg, "posture_managed", False) or any(c.managed for cs in checks.values() for c in cs):
         from app.services import mdm_service
         managed_active = mdm_service.requirement_active(db)
     for peer in peers:
@@ -157,21 +210,48 @@ def refresh(db, peers=None, now: datetime | None = None, apply: bool = True) -> 
             managed = mdm_service.verdicts(db, report, now)
         status, failures = evaluate(cfg, report, _reported_at(peer), now, managed=managed)
         encoded = json.dumps(failures, ensure_ascii=False) if failures else None
+        results = evaluate_checks(checks.get(peer.org_id, []), report, _reported_at(peer), now, managed=managed)
+        if results != check_results(peer):
+            before_failing = _failing_ids(check_results(peer))
+            peer.posture_check_results = json.dumps(results, ensure_ascii=False) if results else None
+            checks_changed.append((peer, before_failing))
+            # Per-rule checks apply whatever the global mode is; exempt devices are not evaluated.
+            # Only checks some rule requires change what the device may reach.
+            flipped = set(before_failing) ^ set(_failing_ids(results))
+            access_changed = access_changed or (applies(peer) and bool(flipped & linked))
         if peer.posture_status == status and peer.posture_failures == encoded:
             continue
         was_quarantined = quarantined(cfg, peer)
         changed.append((peer, peer.posture_status))
         peer.posture_status, peer.posture_failures = status, encoded
         access_changed = access_changed or was_quarantined != quarantined(cfg, peer)
-    if changed:
+    if changed or checks_changed:
         db.commit()
     for peer, before in changed:
         audit_log(db, "device.posture_changed", target_type="peer", target_id=peer.id,
                   details={"from": before, "to": peer.posture_status,
                            "failures": [f["check"] for f in json.loads(peer.posture_failures or "[]")]})
+    for peer, before_failing in checks_changed:
+        after = _failing_ids(check_results(peer))
+        if after != before_failing:
+            audit_log(db, "device.posture_checks_changed", target_type="peer", target_id=peer.id,
+                      details={"failing_before": before_failing, "failing_now": after})
     if access_changed and apply:
         apply_changes(db)
     return [p.id for p, _ in changed]
+
+
+def _linked_check_ids(db) -> set[int]:
+    """Checks at least one rule requires."""
+    from app.models.posture_check import group_network_access_posture_checks, policy_posture_checks
+    out: set[int] = set()
+    for table in (policy_posture_checks, group_network_access_posture_checks):
+        out.update(r[0] for r in db.query(table.c.posture_check_id).distinct().all())
+    return out
+
+
+def _failing_ids(results: dict) -> list[int]:
+    return sorted(int(k) for k, v in results.items() if (v or {}).get("status") != OK)
 
 
 def apply_changes(db) -> None:
@@ -191,17 +271,20 @@ REFRESH_EVERY = timedelta(hours=1)  # an unchanged report re-stamps its time thi
 
 def stage(peer, report: dict, now: datetime | None = None) -> bool:
     """Put a heartbeat's report on the device without committing (the heartbeat commits once).
-    Returns True when it must be evaluated: a different report, or never evaluated. An unchanged
-    report only re-stamps its time once an hour (the stale window is 24 h)."""
+    Returns True when it must be evaluated: a different report, never evaluated, marked unknown,
+    or the previous report had gone stale (the device is back after more than 24 h: the same
+    report must lift what the sweep set). An unchanged report only re-stamps its time once an
+    hour (the stale window is 24 h)."""
     now = now or _utcnow()
     encoded = json.dumps(report, sort_keys=True)
     at = _reported_at(peer)
     if encoded != peer.posture_report:
         peer.posture_report, peer.posture_reported_at = encoded, now
         return True
+    was_stale = at is None or now - at > STALE_AFTER
     if at is None or now - at >= REFRESH_EVERY:
         peer.posture_reported_at = now
-    return peer.posture_status is None
+    return peer.posture_status in (None, UNKNOWN) or was_stale
 
 
 def sweep(db, now: datetime | None = None) -> list[int]:

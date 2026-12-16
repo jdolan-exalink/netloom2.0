@@ -95,7 +95,15 @@ def _mdm(peer, db) -> list[dict]:
     return mdm_service.verdicts(db, posture_service._report(peer))
 
 
-def _posture_fields(peer, db) -> dict:
+def _checks(peer, db, by_org=None) -> list[dict]:
+    """Per-rule posture checks: what each one of the organization made of this device."""
+    if db is None or getattr(peer, "peer_type", None) != "roadwarrior":
+        return []
+    from app.services.posture_check_service import results_for
+    return results_for(db, peer, by_org)
+
+
+def _posture_fields(peer, db, posture_checks=None) -> dict:
     from app.services import posture_service
 
     cfg = None
@@ -111,6 +119,7 @@ def _posture_fields(peer, db) -> dict:
         "posture_exempt": bool(getattr(peer, "posture_exempt", False)),
         "posture_quarantined": posture_service.quarantined(cfg, peer),
         "posture_mdm": _mdm(peer, db),
+        "posture_checks": _checks(peer, db, posture_checks),
     }
 
 
@@ -174,6 +183,7 @@ class PeerResponse(BaseModel):
     session_expires_at: str | None = None
     session_expired: bool = False
     session_expiry_exempt: bool = False
+    posture_checks: list[dict] = []  # per-rule posture checks: [{id, name, status, failures}]
     is_system: bool = False
     group_ids: list[int] = []
     created_at: str
@@ -194,7 +204,8 @@ class PeerResponse(BaseModel):
     model_config = {"from_attributes": True}
 
     @classmethod
-    def from_orm_peer(cls, peer, db=None, wg_status=None) -> "PeerResponse":
+    def from_orm_peer(cls, peer, db=None, wg_status=None, posture_checks=None) -> "PeerResponse":
+        """``posture_checks``: preloaded ``posture_check_service.checks_by_org`` (lists)."""
         remote = json.loads(peer.remote_subnets) if peer.remote_subnets else []
         group_ids: list[int] = []
         if db is not None:
@@ -234,7 +245,7 @@ class PeerResponse(BaseModel):
             is_enabled=peer.is_enabled,
             approval_status=getattr(peer, "approval_status", None) or "approved",
             pending_public_key=getattr(peer, "pending_public_key", None),
-            **_posture_fields(peer, db),
+            **_posture_fields(peer, db, posture_checks),
             **_session_fields(peer, db),
             is_system=getattr(peer, 'is_system', False),
             group_ids=group_ids,

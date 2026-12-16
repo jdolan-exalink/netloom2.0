@@ -81,6 +81,7 @@ _TARGETS = {
     "dns_record": ("app.models.dns_record", "DnsRecord"),
     "overlay": ("app.models.overlay", "Overlay"),
     "api_token": ("app.models.api_token", "ApiToken"),
+    "posture_check": ("app.models.posture_check", "PostureCheck"),
 }
 
 

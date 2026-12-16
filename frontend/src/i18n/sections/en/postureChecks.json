@@ -1,0 +1,74 @@
+{
+  "title": "Per-rule checks",
+  "intro": "Named requirements an allow rule can require. A device that fails any check of a rule does not get that access; the rest of its access stays the same. They always apply, also with “Warn only”. Sites, servers and exempt devices are not evaluated.",
+  "new": "New posture check",
+  "loading": "Loading posture checks…",
+  "empty": "No posture checks yet. Create one and require it in a rule.",
+  "col": {
+    "name": "Name",
+    "requirements": "Requirements",
+    "rules": "Rules",
+    "failing": "Failing",
+    "actions": "Actions"
+  },
+  "none": "No requirements",
+  "minOsSummary": "{{platform}} ≥ {{version}}",
+  "rules_one": "{{count}} rule",
+  "rules_other": "{{count}} rules",
+  "failing_one": "{{count}} device",
+  "failing_other": "{{count}} devices",
+  "edit": "Edit",
+  "editAria": "Edit {{name}}",
+  "delete": "Delete",
+  "deleteAria": "Delete {{name}}",
+  "form": {
+    "titleNew": "New posture check",
+    "titleEdit": "Edit posture check",
+    "desc": "Same requirements as the global ones. The device must meet every one you tick.",
+    "name": "Name",
+    "description": "Description (optional)",
+    "save": "Save",
+    "saveError": "Could not save the posture check",
+    "nameTaken": "There is already a posture check with that name"
+  },
+  "deleteDialog": {
+    "title": "Delete “{{name}}”?",
+    "body": "This cannot be undone.",
+    "action": "Delete",
+    "inUse": "These rules require it. If you delete it they stop requiring it and apply to all their devices again:",
+    "forceAction": "Remove it from the rules and delete",
+    "error": "Could not delete the posture check"
+  },
+  "rule": {
+    "policy": "Rule {{label}}",
+    "access": "Access {{label}}"
+  },
+  "picker": {
+    "label": "Required posture",
+    "hint": "The device must pass every selected check for this rule to apply to it.",
+    "empty": "There are no posture checks: create them in Access → Posture.",
+    "denyHint": "Deny rules do not require posture."
+  },
+  "matrix": {
+    "button": "Posture",
+    "buttonAria": "Required posture for {{group}} → {{network}}",
+    "count_one": "Requires {{count}} check",
+    "count_other": "Requires {{count}} checks",
+    "title": "Required posture: {{group}} → {{network}}",
+    "save": "Save",
+    "saveError": "Could not save the required posture"
+  },
+  "policies": {
+    "col": "Posture",
+    "none": "—",
+    "editAria": "Required posture of rule {{n}}",
+    "title": "Required posture",
+    "apply": "Done"
+  },
+  "device": {
+    "title": "Posture checks",
+    "ok": "Passes",
+    "failing": "Fails",
+    "unknown": "No data"
+  }
+}

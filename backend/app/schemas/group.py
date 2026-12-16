@@ -39,6 +39,7 @@ class GroupNetworkAssignment(BaseModel):
     subnet: str
     network_type: str
     action: str
+    posture_check_ids: list[int] = []  # allow only: the device must pass every one
 
     model_config = {"from_attributes": True}
 
@@ -46,3 +47,4 @@ class GroupNetworkAssignment(BaseModel):
 class GroupNetworkAssignmentCreate(BaseModel):
     network_id: int
     action: str = "allow"  # 'allow' or 'deny'
+    posture_check_ids: list[int] = []  # allow only

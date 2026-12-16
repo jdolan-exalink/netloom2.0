@@ -11,12 +11,15 @@ class PolicyCreate(BaseModel):
     direction: Literal["outbound", "inbound", "both"] = "both"
     action: Literal["allow", "deny"] = "allow"
     enabled: bool = True
+    # Allow only: the device must pass every one. None: a new rule has none, an existing one keeps its own.
+    posture_check_ids: list[int] | None = None
 
 
 class PolicyUpdate(BaseModel):
     direction: Literal["outbound", "inbound", "both"] | None = None
     action: Literal["allow", "deny"] | None = None
     enabled: bool | None = None
+    posture_check_ids: list[int] | None = None  # None: keep; a deny drops them
 
 
 class PolicyResponse(BaseModel):
@@ -31,6 +34,7 @@ class PolicyResponse(BaseModel):
     direction: str
     action: str
     enabled: bool
+    posture_check_ids: list[int] = []
     position: int = 0
     created_at: datetime
     updated_at: datetime

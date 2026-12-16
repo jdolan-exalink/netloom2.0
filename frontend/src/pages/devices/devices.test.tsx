@@ -757,6 +757,22 @@ describe("Postura del dispositivo", () => {
     expect(api.setPostureExempt).toHaveBeenCalledWith(9, true);
   });
 
+  it("shows what each per-rule posture check made of the device", async () => {
+    const checked = peer({ id: 13, name: "gabi@local", owner: "gabi", assigned_ip: "100.169.0.23/32", posture_status: "ok",
+      posture_checks: [
+        { id: 1, name: "Producción", status: "failing", failures: [{ check: "firewall", message: "El firewall del sistema está apagado" }] },
+        { id: 2, name: "Wiki", status: "ok", failures: [] },
+      ] });
+    api.list.mockResolvedValue({ data: [...POSTURE, checked] });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Ver ficha de gabi@local" }));
+    const panel = within(screen.getByRole("region", { name: "Detalle de gabi@local" }));
+    expect(panel.getByText("Checks de postura")).toBeInTheDocument();
+    const items = panel.getAllByRole("listitem").map((li) => li.textContent);
+    expect(items).toContain("Producción · No cumple: El firewall del sistema está apagado");
+    expect(items).toContain("Wiki · Cumple");
+  });
+
   it("lets an admin exempt a quarantined device that never reported", async () => {
     const silent = peer({ id: 12, name: "fede@local", owner: "fede", assigned_ip: "100.169.0.22/32",
                           posture_status: null, posture_quarantined: true });

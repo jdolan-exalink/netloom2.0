@@ -24,6 +24,7 @@ from app.models.scim import ScimGroup, ScimGroupMember, ScimToken
 from app.models.device_integration import DeviceComplianceRecord, DeviceIntegration
 from app.models.client_sso_login import ClientSsoLogin
 from app.models.invitation import Invitation
+from app.models.posture_check import PostureCheck
 
 __all__ = [
     "ClientSsoLogin",
@@ -57,4 +58,5 @@ __all__ = [
     "ApiToken", "ScimToken", "ScimGroup", "ScimGroupMember",
     "DeviceIntegration", "DeviceComplianceRecord",
     "Invitation",
+    "PostureCheck",
 ]
