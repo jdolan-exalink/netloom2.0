@@ -1,3 +1,5 @@
+import ipaddress
+import re
 from datetime import datetime
 from ipaddress import IPv4Address, IPv4Network
 from typing import Literal
@@ -17,6 +19,62 @@ def _normalize_destination(value: str) -> str:
     if "/" not in value:
         return str(IPv4Address(value))
     return str(IPv4Network(value, strict=False))
+
+
+_LABEL = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
+
+
+def normalize_domain(value: str) -> str:
+    """A domain destination in its stored form: lowercase ASCII (IDNA), no trailing dot.
+
+    Exact names (`intranet.empresa.com`) or a leading wildcard (`*.empresa.local`, with at least
+    two labels after it). Never a URL, a path, a port or an IP address. Raises ValueError.
+    """
+    name = str(value).strip().rstrip(".").lower()
+    if not name:
+        raise ValueError("Escribí un dominio")
+    if any(c in name for c in "/:@ \t?#"):
+        raise ValueError("Solo el nombre, sin https://, ruta ni puerto")
+    try:
+        ipaddress.ip_address(name)
+    except ValueError:
+        pass
+    else:
+        raise ValueError("Es una IP: cargala como IP")
+    wildcard = name.startswith("*.")
+    base = name[2:] if wildcard else name
+    if "*" in base:
+        raise ValueError("El comodín solo puede ir al principio: *.empresa.local")
+    try:
+        labels = [part.encode("idna").decode("ascii") if part else "" for part in base.split(".")]
+    except UnicodeError as exc:
+        raise ValueError("Nombre de dominio inválido") from exc
+    if any(not _LABEL.match(label) for label in labels):
+        raise ValueError("Nombre de dominio inválido")
+    if len(labels) < 2:
+        raise ValueError("Usá el nombre completo, por ejemplo intranet.empresa.com")
+    ascii_name = ".".join(labels)
+    if len(ascii_name) + (2 if wildcard else 0) > 253:
+        raise ValueError("El dominio es demasiado largo")
+    return f"*.{ascii_name}" if wildcard else ascii_name
+
+
+def _check_ports(model):
+    """Both ends or none; no port means the whole destination (and then no protocol)."""
+    has_start = model.port_start is not None
+    has_end = model.port_end is not None
+    if has_start != has_end:
+        raise ValueError("Completá el puerto inicial y el final")
+    if not has_start:
+        model.protocol = None
+        return model
+    if not (1 <= model.port_start <= 65535) or not (1 <= model.port_end <= 65535):
+        raise ValueError("Los puertos deben estar entre 1 y 65535")
+    if model.port_start > model.port_end:
+        raise ValueError("El puerto inicial no puede ser mayor que el final")
+    if model.protocol is None:
+        model.protocol = "tcp"
+    return model
 
 
 class IpGroupEntryCreate(BaseModel):
@@ -43,21 +101,7 @@ class IpGroupEntryCreate(BaseModel):
 
     @model_validator(mode="after")
     def _ports(self) -> "IpGroupEntryCreate":
-        has_start = self.port_start is not None
-        has_end = self.port_end is not None
-        if has_start != has_end:
-            raise ValueError("Completá el puerto inicial y el final")
-        if not has_start:
-            # A full destination has no protocol.
-            self.protocol = None
-            return self
-        if not (1 <= self.port_start <= 65535) or not (1 <= self.port_end <= 65535):
-            raise ValueError("Los puertos deben estar entre 1 y 65535")
-        if self.port_start > self.port_end:
-            raise ValueError("El puerto inicial no puede ser mayor que el final")
-        if self.protocol is None:
-            self.protocol = "tcp"
-        return self
+        return _check_ports(self)
 
 
 class IpGroupEntryUpdate(BaseModel):
@@ -82,11 +126,55 @@ class IpGroupEntryResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class IpGroupDomainCreate(BaseModel):
+    """A destination given by name: exact (resolved by the hub) or `*.` wildcard (DNS only)."""
+
+    name: str
+    protocol: Protocol | None = None
+    port_start: int | None = None
+    port_end: int | None = None
+    label: str | None = None
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _name(cls, v: object) -> str:
+        return normalize_domain(str(v))
+
+    @field_validator("protocol", mode="before")
+    @classmethod
+    def _blank_protocol(cls, v: object) -> object:
+        return None if v in (None, "", "any") else v
+
+    @model_validator(mode="after")
+    def _ports(self) -> "IpGroupDomainCreate":
+        return _check_ports(self)
+
+
+class IpGroupDomainResponse(BaseModel):
+    id: int
+    ip_group_id: int
+    name: str
+    wildcard: bool
+    protocol: str | None = None
+    port_start: int | None = None
+    port_end: int | None = None
+    port_label: str | None = None
+    label: str | None = None
+    # Last good answer, IPv4 first. IPv6 is shown but not applied (the hub firewall is IPv4 only).
+    resolved_ips: list[str] = []
+    resolved_at: datetime | None = None
+    last_attempt_at: datetime | None = None
+    next_resolve_at: datetime | None = None
+    last_error: str | None = None
+    created_at: datetime
+
+
 class IpGroupCreate(BaseModel):
     name: str
     network_id: int
     description: str | None = None
     entries: list[IpGroupEntryCreate] = []
+    domains: list[IpGroupDomainCreate] = []
 
 
 class IpGroupUpdate(BaseModel):
@@ -104,6 +192,8 @@ class IpGroupResponse(BaseModel):
     description: str | None = None
     entry_count: int = 0
     entries: list[IpGroupEntryResponse] = []
+    domain_count: int = 0
+    domains: list[IpGroupDomainResponse] = []
     created_at: datetime
     updated_at: datetime
 
