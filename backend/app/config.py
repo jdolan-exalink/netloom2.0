@@ -82,6 +82,14 @@ class Settings(BaseSettings):
     # Never bundled nor downloaded (licenses): see docs/CLIENT_API.md. Empty: <data dir>/geoip-country.mmdb.
     geoip_db_path: str = ""
 
+    # App downloads (docs/DESCARGAS.md): installers served at /descargas, fetched from the
+    # client repo's GitHub releases or uploaded by an admin. Files are local to each node.
+    client_releases_repo: str = "jdolan-exalink/netloom2.0-client"
+    github_token: str = ""  # optional: avoids GitHub's unauthenticated rate limit (60/hour per IP)
+    downloads_dir: str = ""  # empty: <data dir>/downloads (next to db_path)
+    downloads_max_bytes: int = Field(default=400 * 1024 * 1024, ge=1)
+    downloads_min_free_bytes: int = Field(default=500 * 1024 * 1024, ge=0)
+
     # Automatic daily backups (SQLite only; on PostgreSQL use pg_dump, see docs/BACKUPS.md)
     backup_enabled: bool = True
     backup_schedule_hour: int = Field(default=3, ge=0, le=23)  # local time of the container (TZ)

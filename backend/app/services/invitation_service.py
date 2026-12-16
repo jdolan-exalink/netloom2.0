@@ -264,7 +264,20 @@ class Mail:
     html: str
 
 
-def compose(inv: Invitation, org_name: str, inviter: str | None, link: str) -> Mail:
+def downloads_link(invite_link: str) -> str | None:
+    """The public downloads page (docs/DESCARGAS.md) on the same base as the invitation link,
+    when the server has at least one app to offer."""
+    from app.services import downloads_service
+
+    try:
+        if not downloads_service.any_available():
+            return None
+    except Exception:  # noqa: BLE001 — never blocks the invitation
+        return None
+    return invite_link.rsplit("/invite/", 1)[0] + "/descargas"
+
+
+def compose(inv: Invitation, org_name: str, inviter: str | None, link: str, apps_link: str | None = None) -> Mail:
     lang = inv.language if inv.language in ROLE_LABELS else "es"
     role = ROLE_LABELS[lang].get(inv.role, inv.role)
     expires = inv.expires_at.strftime("%Y-%m-%d %H:%M UTC")
@@ -281,6 +294,7 @@ def compose(inv: Invitation, org_name: str, inviter: str | None, link: str) -> M
             "If you weren't expecting this email, ignore it.",
         ]
         button = "Accept invitation"
+        apps = f"Get the app at {apps_link}" if apps_link else None
     else:
         subject = f"Te invitaron a {org_name} en NetLoom"
         lines = [
@@ -293,7 +307,8 @@ def compose(inv: Invitation, org_name: str, inviter: str | None, link: str) -> M
             "Si no esperabas este email, ignoralo.",
         ]
         button = "Aceptar la invitación"
-    text = "\n".join(lines) + "\n"
+        apps = f"Bajá la app desde {apps_link}" if apps_link else None
+    text = "\n".join(lines + (["", apps] if apps else [])) + "\n"
     e = html.escape
     body = (
         f"<p>{e(lines[0])}</p><p>{e(lines[2])}</p>"
@@ -302,6 +317,9 @@ def compose(inv: Invitation, org_name: str, inviter: str | None, link: str) -> M
         f'<p style="font-size:12px;color:#555">{e(link)}</p>'
         f'<p style="font-size:12px;color:#555">{e(lines[5])} {e(lines[6])}</p>'
     )
+    if apps_link and apps:
+        label = apps[: -len(apps_link)]
+        body += f'<p>{e(label)}<a href="{e(apps_link, quote=True)}">{e(apps_link)}</a></p>'
     page = (f'<!doctype html><html lang="{lang}"><body style="font-family:system-ui,sans-serif;'
             f'line-height:1.5;max-width:36rem">{body}</body></html>')
     return Mail(subject, text, page)
@@ -316,7 +334,8 @@ def send_email(db: Session, inv: Invitation, link: str) -> tuple[str, str | None
         return "not_configured", None
     org = db.get(Organization, inv.org_id)
     inviter = db.get(User, inv.created_by) if inv.created_by else None
-    mail = compose(inv, org.name if org else "NetLoom", (inviter.email or inviter.username) if inviter else None, link)
+    mail = compose(inv, org.name if org else "NetLoom", (inviter.email or inviter.username) if inviter else None, link,
+                   downloads_link(link))
     try:
         mail_service.send(cfg, inv.email, mail.subject, mail.text, mail.html)
     except mail_service.MailError as e:
