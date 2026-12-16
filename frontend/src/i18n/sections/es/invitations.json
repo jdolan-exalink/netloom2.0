@@ -44,7 +44,8 @@
     "copy": "Copiar enlace",
     "copied": "Copiado",
     "once": "Este enlace se muestra solo ahora. Si lo perdés, reenviá la invitación.",
-    "close": "Listo"
+    "close": "Listo",
+    "org": "Organización: {{org}}"
   },
   "section": {
     "title": "Invitaciones",
@@ -105,7 +106,10 @@
       "min3": "Mínimo 3 caracteres",
       "min8": "Mínimo 8 caracteres",
       "usernameChars": "Solo letras, números, guion y guion bajo",
-      "tooMany": "Demasiados intentos. Probá de nuevo en 10 minutos."
+      "tooMany": "Demasiados intentos. Probá de nuevo en 10 minutos.",
+      "sso_email_unverified": "Tu proveedor de identidad no confirma que el email esté verificado. Elegí una contraseña o pedile a tu administrador que lo revise.",
+      "ssoGeneric": "No se pudo entrar con SSO. Probá de nuevo o elegí una contraseña."
     }
-  }
+  },
+  "emailFailedGeneric": "el servidor de correo no la aceptó (un superadministrador puede ver el detalle)"
 }

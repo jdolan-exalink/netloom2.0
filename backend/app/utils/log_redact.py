@@ -1,4 +1,5 @@
-"""Logging filter that hides tokens passed in query strings (``?token=…``, ``&access_token=…``).
+"""Logging filter that hides tokens passed in query strings (``?token=…``, ``&access_token=…``,
+``?invite=…``) and invitation tokens (``nli_…``) anywhere in the line.
 
 Uvicorn logs WebSocket handshakes and requests with their query string; the client events
 socket accepts the access token there because browsers cannot set WebSocket headers.
@@ -6,11 +7,13 @@ socket accepts the access token there because browsers cannot set WebSocket head
 import logging
 import re
 
-_TOKEN_RE = re.compile(r"([?&](?:access_)?token=)[^&\s\"']+", re.IGNORECASE)
+_TOKEN_RE = re.compile(r"([?&](?:access_)?token=|[?&]invite=)[^&\s\"']+", re.IGNORECASE)
+# Invitation tokens travel in paths (/invite/nli_…, /api/auth/invitations/nli_…): hide them anywhere.
+_INVITE_RE = re.compile(r"nli_[A-Za-z0-9_-]+")
 
 
 def redact(text: str) -> str:
-    return _TOKEN_RE.sub(r"\1[redacted]", text)
+    return _INVITE_RE.sub("nli_[redacted]", _TOKEN_RE.sub(r"\1[redacted]", text))
 
 
 class RedactTokens(logging.Filter):

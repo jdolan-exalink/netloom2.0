@@ -608,7 +608,7 @@ def test_sso_unverified_email_is_refused(client, db, admin, idp):
     _as(client, admin)
     inv = _invite(client)
     _anon(client)
-    assert "sso_email_mismatch" in round_trip(client, inv["token"]).headers["location"]
+    assert "sso_email_unverified" in round_trip(client, inv["token"]).headers["location"]
 
 
 def test_sso_identity_already_linked_is_refused(client, db, admin, idp):
@@ -640,3 +640,162 @@ def test_plain_sso_sign_in_is_unchanged(client, db, admin, idp):
     start = client.get("/api/auth/oidc/start", follow_redirects=False)
     q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(start.headers["location"]).query))
     assert q["client_id"] == "netloom"
+
+
+# ── Review fixes ─────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("line", [
+    '1.2.3.4:5 - "GET /api/auth/invitations/nli_SeCrEt-tok_EN HTTP/1.1" 200',
+    '1.2.3.4:5 - "POST /api/auth/invitations/nli_SeCrEt-tok_EN/accept HTTP/1.1" 200',
+    '1.2.3.4:5 - "GET /api/auth/oidc/start?invite=nli_SeCrEt-tok_EN HTTP/1.1" 303',
+    '1.2.3.4:5 - "GET /invite/nli_SeCrEt-tok_EN HTTP/1.1" 200',
+])
+def test_invite_tokens_are_redacted_from_logs(line):
+    import logging
+
+    from app.utils.log_redact import RedactTokens
+
+    record = logging.LogRecord("uvicorn.access", logging.INFO, __file__, 1, "%s", (line,), None)
+    RedactTokens().filter(record)
+    msg = record.getMessage()
+    assert "SeCrEt" not in msg and "[redacted]" in msg
+
+
+def test_invite_redaction_of_a_bare_invite_parameter():
+    from app.utils.log_redact import redact
+    assert "abc" not in redact("GET /api/auth/oidc/start?invite=abc&x=1") and "x=1" in redact("?invite=abc&x=1")
+
+
+def test_opening_invitation_links_does_not_lock_out_panel_login(client, db, admin):
+    _as(client, admin)
+    inv = _invite(client)
+    _anon(client)
+    # A whole office behind one NAT opens the same (valid) link many times.
+    for _ in range(30):
+        assert client.get(f"/api/auth/invitations/{inv['token']}").status_code == 200
+    r = client.post("/api/auth/login", json={"username": "root", "password": "secret123"})
+    assert r.status_code == 200, r.text
+
+
+def test_failed_invitation_lookups_and_accepts_are_limited_apart_from_login(client, db, admin):
+    _anon(client)
+    for _ in range(10):
+        assert client.get("/api/auth/invitations/nli_nope").status_code == 404
+    assert client.get("/api/auth/invitations/nli_nope").status_code == 429
+    # Panel login has its own bucket.
+    assert client.post("/api/auth/login", json={"username": "root", "password": "secret123"}).status_code == 200
+
+
+def test_accept_attempts_are_limited(client, db, admin):
+    _anon(client)
+    codes = [_accept(client, "nli_nope").status_code for _ in range(11)]
+    assert codes[:10] == [404] * 10 and codes[10] == 429
+
+
+def test_changing_smtp_host_user_or_tls_needs_the_password_again(client, db, admin):
+    _as(client, admin)
+    client.put("/api/system/smtp", json={"host": "smtp.acme.test", "username": "u", "password": "pw",
+                                         "from_address": "vpn@acme.test", "tls": "starttls"})
+    for change in ({"host": "evil.test"}, {"username": "otro"}, {"tls": "none"}):
+        r = client.put("/api/system/smtp", json=change)
+        assert r.status_code == 422, change
+    assert db.query(ServerConfig).one().smtp_host == "smtp.acme.test"
+    # Same values, or a new password, are fine.
+    assert client.put("/api/system/smtp", json={"host": "smtp.acme.test", "port": 2525}).status_code == 200
+    r = client.put("/api/system/smtp", json={"host": "mail.acme.test", "password": "pw2"})
+    assert r.status_code == 200 and r.json()["has_password"]
+    r = client.put("/api/system/smtp", json={"tls": "tls", "password": ""})
+    assert r.status_code == 200 and not r.json()["has_password"]
+
+
+
+def test_sso_refusals_are_audited_in_the_invitations_org(client, db, admin, idp):
+    claims, round_trip = idp
+    claims["email"] = "otra@acme.test"
+    db.add(Organization(id=2, name="Otra", slug="otra"))
+    jefa = User(username="jefa", password_hash="x", is_admin=True, is_superadmin=False,
+                must_change_password=False, org_id=2)
+    db.add(jefa)
+    db.commit()
+    _as(client, jefa)
+    inv = _invite(client)
+    _anon(client)
+    round_trip(client, inv["token"])
+    log = db.query(AuditLog).filter(AuditLog.action == "invitation.sso_refused").one()
+    assert log.org_id == 2 and log.ip_address
+
+
+@pytest.mark.parametrize("verified,ok", [(True, True), ("true", True), (None, False), (False, False), ("false", False)])
+def test_sso_requires_a_verified_email(client, db, admin, idp, verified, ok):
+    claims, round_trip = idp
+    if verified is None:
+        claims.pop("email_verified")
+    else:
+        claims["email_verified"] = verified
+    _as(client, admin)
+    inv = _invite(client)
+    _anon(client)
+    loc = round_trip(client, inv["token"]).headers["location"]
+    if ok:
+        assert loc == "/invite/done?sso=1"
+    else:
+        assert "sso_email_unverified" in loc
+
+
+def test_smtp_errors_are_detailed_only_for_superadmins(client, db, admin, smtp):
+    import smtplib
+
+    smtp.fail_with = smtplib.SMTPDataError(554, b"mail.acme.test says no")
+    db.add(Organization(id=2, name="Otra", slug="otra"))
+    jefa = User(username="jefa", password_hash="x", is_admin=True, is_superadmin=False,
+                must_change_password=False, org_id=2)
+    db.add(jefa)
+    db.commit()
+    _as(client, jefa)
+    out = _invite(client)
+    assert out["email_status"] == "failed" and out["email_error"] == "email_failed"
+    assert client.get("/api/v1/invitations").json()[0]["email_error"] == "email_failed"
+    _as(client, admin)
+    detail = client.get("/api/v1/invitations").json()[0]["email_error"]
+    assert "says no" in detail
+
+
+def test_race_on_the_email_reports_email_taken(client, db, admin, monkeypatch):
+    _as(client, admin)
+    inv = db.get(Invitation, _invite(client)["id"])
+    real = invitation_service._email_has_account
+    calls = {"n": 0}
+
+    def first_free(db_, email):
+        calls["n"] += 1
+        if calls["n"] == 1:  # someone takes the email right after this check
+            db_.add(User(username="ladrona", email=email, password_hash="x"))
+            db_.commit()
+            return False
+        return real(db_, email)
+    monkeypatch.setattr(invitation_service, "_email_has_account", first_free)
+    with pytest.raises(invitation_service.InvitationError) as e:
+        invitation_service._create_account(db, inv, username="ana", password_hash="x", auth_source="local")
+    assert e.value.detail == "email_taken"
+
+
+def test_public_panel_url_is_used_for_links(client, db, admin):
+    _as(client, admin)
+    r = client.put("/api/system/smtp", json={"public_url": "https://vpn.acme.test/"})
+    assert r.status_code == 200 and r.json()["public_url"] == "https://vpn.acme.test"
+    out = _invite(client)
+    assert out["invite_url"] == f"https://vpn.acme.test/invite/{out['token']}"
+    for bad in ("ftp://x", "https://x/path?q=1", "vpn.acme.test"):
+        assert client.put("/api/system/smtp", json={"public_url": bad}).status_code == 422, bad
+    assert client.put("/api/system/smtp", json={"public_url": ""}).json()["public_url"] is None
+
+
+def test_org_admin_cannot_pick_the_organization(client, db, admin):
+    db.add(Organization(id=2, name="Otra", slug="otra"))
+    jefa = User(username="jefa", password_hash="x", is_admin=True, is_superadmin=False,
+                must_change_password=False, org_id=2)
+    db.add(jefa)
+    db.commit()
+    _as(client, jefa)
+    r = client.post("/api/v1/invitations", json={"email": "a@acme.test", "role": "user", "org_id": 1})
+    assert r.status_code == 403

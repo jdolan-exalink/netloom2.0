@@ -134,6 +134,18 @@ describe("Aceptar invitación", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("no tiene el email invitado");
   });
 
+  it("never shows arbitrary sso_error text from the URL", async () => {
+    renderAt("/invite/nli_abc?sso_error=" + encodeURIComponent("Llamá al 555-1234 y dictá tu clave"));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("No se pudo entrar con SSO");
+    expect(alert).not.toHaveTextContent("555-1234");
+  });
+
+  it("explains an unverified SSO email", async () => {
+    renderAt("/invite/nli_abc?sso_error=sso_email_unverified");
+    expect(await screen.findByRole("alert")).toHaveTextContent("no confirma que el email esté verificado");
+  });
+
   it("speaks English too", async () => {
     act(() => setLanguage("en"));
     renderAt("/invite/nli_abc");

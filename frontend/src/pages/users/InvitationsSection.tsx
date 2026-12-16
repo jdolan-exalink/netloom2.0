@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { ConfirmDialog } from "@/pages/devices/ConfirmDialog";
 import { errorDetail } from "@/lib/roles";
 import { cn } from "@/lib/utils";
-import { IssuedLink } from "./InviteDialog";
+import { IssuedLink, emailErrorText } from "./InviteDialog";
 
 /** Server datetimes are naive UTC: read them as UTC. */
 export function utcDate(value: string): Date {
@@ -98,7 +98,7 @@ export function InvitationsSection({ canManage, showOrg = false }: { canManage: 
                     {inv.created_by_name && ` · ${t("invitations.section.invitedBy")}: ${inv.created_by_name}`}
                   </div>
                   {inv.email_error && open && (
-                    <div className="text-xs text-danger">{t("invitations.section.emailFailed", { error: inv.email_error })}</div>
+                    <div className="text-xs text-danger">{t("invitations.section.emailFailed", { error: emailErrorText(t, inv.email_error) })}</div>
                   )}
                 </div>
                 <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-bold", STATUS_TONE[inv.status])}>
@@ -145,7 +145,7 @@ export function InvitationsSection({ canManage, showOrg = false }: { canManage: 
           <DialogHeader>
             <DialogTitle>{t("invitations.issued.title")}</DialogTitle>
           </DialogHeader>
-          {issued && <IssuedLink invitation={issued} />}
+          {issued && <IssuedLink invitation={issued} showOrg={showOrg} />}
           <DialogFooter>
             <Button onClick={() => setIssued(null)}>{t("invitations.issued.close")}</Button>
           </DialogFooter>

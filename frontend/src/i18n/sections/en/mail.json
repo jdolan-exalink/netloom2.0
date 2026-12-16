@@ -23,5 +23,8 @@
   "testOk": "Test email sent.",
   "testError": "It did not go out: {{message}}",
   "configured": "Configured: invitations go out by email.",
-  "notConfigured": "Not configured: invitations are shared by copying the link."
+  "notConfigured": "Not configured: invitations are shared by copying the link.",
+  "publicUrl": "Public dashboard URL (optional)",
+  "publicUrlHint": "Used in invitation links, e.g. https://vpn.company.com. Empty: the address you use to open the dashboard.",
+  "passwordRequired": "You changed the server, username or security: enter the password again (or clear it)."
 }

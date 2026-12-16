@@ -23,6 +23,7 @@ export function SmtpSettings() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [from, setFrom] = useState("");
+  const [publicUrl, setPublicUrl] = useState("");
   const [testTo, setTestTo] = useState("");
   const [dirty, setDirty] = useState(false);
 
@@ -33,6 +34,7 @@ export function SmtpSettings() {
       setTls(data.tls);
       setUsername(data.username ?? "");
       setFrom(data.from_address ?? "");
+      setPublicUrl(data.public_url ?? "");
     }
   }, [data, dirty]);
 
@@ -48,6 +50,9 @@ export function SmtpSettings() {
 
   const edit = <T,>(set: (v: T) => void) => (v: T) => { set(v); setDirty(true); save.reset(); };
   const portOk = /^\d+$/.test(port) && Number(port) >= 1 && Number(port) <= 65535;
+  // The server refuses to send the saved password to another host, account or transport.
+  const needsPassword = !!data?.has_password && !password &&
+    ((host.trim() || null) !== data.host || (username.trim() || null) !== data.username || tls !== data.tls);
 
   const submit = (clearPassword = false) => {
     const body: SmtpUpdate = {
@@ -56,6 +61,7 @@ export function SmtpSettings() {
       tls,
       username: username.trim() || null,
       from_address: from.trim() || null,
+      public_url: publicUrl.trim() || null,
     };
     if (clearPassword) body.password = "";
     else if (password) body.password = password;
@@ -110,6 +116,7 @@ export function SmtpSettings() {
           <Label htmlFor="smtp-password">{t("mail.password")}</Label>
           <Input id="smtp-password" type="password" autoComplete="new-password" value={password} className="mt-1"
             onChange={(e) => edit(setPassword)(e.target.value)} />
+          {needsPassword && <p role="status" className="mt-1 text-xs text-danger">{t("mail.passwordRequired")}</p>}
           {data?.has_password && (
             <p className="mt-1 text-xs text-on-surface-variant">
               {t("mail.passwordSaved")}{" "}
@@ -123,8 +130,14 @@ export function SmtpSettings() {
           <Label htmlFor="smtp-from">{t("mail.from")}</Label>
           <Input id="smtp-from" value={from} placeholder={t("mail.fromHint")} className="mt-1" onChange={(e) => edit(setFrom)(e.target.value)} />
         </div>
+        <div className="md:col-span-2">
+          <Label htmlFor="smtp-public-url">{t("mail.publicUrl")}</Label>
+          <Input id="smtp-public-url" value={publicUrl} placeholder="https://vpn.example.com" className="mt-1"
+            onChange={(e) => edit(setPublicUrl)(e.target.value)} />
+          <p className="mt-1 text-xs text-on-surface-variant">{t("mail.publicUrlHint")}</p>
+        </div>
         <div className="flex flex-wrap items-center gap-3 md:col-span-2">
-          <Button type="submit" size="sm" disabled={!dirty || !portOk || save.isPending}>{t("mail.save")}</Button>
+          <Button type="submit" size="sm" disabled={!dirty || !portOk || needsPassword || save.isPending}>{t("mail.save")}</Button>
           {save.isSuccess && <span className="text-xs text-on-surface-variant">{t("mail.saved")}</span>}
           {save.isError && (
             <span role="alert" className="text-xs text-danger">

@@ -13,8 +13,15 @@ import { errorDetail } from "@/lib/roles";
 
 const KNOWN_ERRORS = [
   "invitation_not_found", "invitation_expired", "invitation_revoked", "invitation_accepted",
-  "email_taken", "username_taken", "password_mismatch", "sso_email_mismatch", "sso_identity_linked",
+  "email_taken", "username_taken", "password_mismatch", "sso_email_mismatch", "sso_email_unverified",
+  "sso_identity_linked",
 ];
+
+/** ``?sso_error=`` comes from the URL: only known codes are shown, never the text itself. */
+export function ssoErrorText(t: TFunction, code: string | null): string | null {
+  if (!code) return null;
+  return KNOWN_ERRORS.includes(code) ? t(`invitations.accept.errors.${code}`) : t("invitations.accept.errors.ssoGeneric");
+}
 
 /** Server error code (or text) → a sentence for the person. */
 export function inviteErrorText(t: TFunction, err: unknown | string | null | undefined): string | null {
@@ -145,7 +152,7 @@ export function InvitePage() {
 
       {ssoError && (
         <p role="alert" className="mt-4 rounded-md border border-danger/20 bg-danger/5 px-3 py-2 text-sm text-danger">
-          {inviteErrorText(t, ssoError)}
+          {ssoErrorText(t, ssoError)}
         </p>
       )}
 

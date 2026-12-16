@@ -17,15 +17,60 @@ BLOCK_DURATION_SECONDS = 600  # 10 minutes
 
 # /sso/start: anyone may call it and each call stores a row for 10 minutes.
 _RATE_LIMITED_PATHS = {"/api/auth/login", "/api/v1/client/login", "/api/v1/client/enroll", "/api/v1/client/sso/start"}
-# Public invitation endpoints (read and accept): every method counts, like a login attempt.
-_RATE_LIMITED_PREFIXES = ("/api/auth/invitations/",)
+# Public invitation endpoints: their own bucket per IP ("invite:<ip>"), so a whole office opening
+# the same link never locks the panel login. Every accept (POST) counts; a read (GET) counts only
+# when the token is unknown or dead (404/410), the guessing signal.
+_INVITE_PREFIX = "/api/auth/invitations/"
 
 
 def _rate_limited(request: Request) -> bool:
-    path = request.url.path
-    if path.startswith(_RATE_LIMITED_PREFIXES):
+    return request.url.path in _RATE_LIMITED_PATHS and request.method == "POST"
+
+
+def _is_invite(request: Request) -> bool:
+    return request.url.path.startswith(_INVITE_PREFIX)
+
+
+def _too_many(key: str, now: float) -> bool:
+    """Call with _lock held: is ``key`` blocked right now (clearing an expired block)?"""
+    blocked_until = _blocked.get(key)
+    if blocked_until:
+        if now < blocked_until:
+            return True
+        del _blocked[key]
+        _attempts[key] = []
+    return False
+
+
+def _count(key: str, now: float) -> bool:
+    """Call with _lock held: record one attempt; True when it went over the limit (now blocked)."""
+    _attempts[key] = [t for t in _attempts[key] if now - t < WINDOW_SECONDS]
+    if len(_attempts[key]) >= MAX_ATTEMPTS:
+        _blocked[key] = now + BLOCK_DURATION_SECONDS
         return True
-    return path in _RATE_LIMITED_PATHS and request.method == "POST"
+    _attempts[key].append(now)
+    return False
+
+
+_TOO_MANY_INVITES = {"detail": "Too many attempts. Try again in 10 minutes."}
+
+
+async def _limit_invitations(request: Request, call_next):
+    key = "invite:" + (request.client.host if request.client else "unknown")
+    now = time.time()
+    with _lock:
+        if _too_many(key, now):
+            return JSONResponse(status_code=429, content=_TOO_MANY_INVITES)
+        if request.method == "POST" and _count(key, now):
+            return JSONResponse(status_code=429, content=_TOO_MANY_INVITES)
+    response = await call_next(request)
+    if request.method != "POST" and response.status_code in (404, 410):
+        with _lock:  # the attempt already happened: record it, and block once at the limit
+            _attempts[key] = [t for t in _attempts[key] if now - t < WINDOW_SECONDS]
+            _attempts[key].append(now)
+            if len(_attempts[key]) >= MAX_ATTEMPTS:
+                _blocked[key] = now + BLOCK_DURATION_SECONDS
+    return response
 
 
 def _is_api_token_request(request: Request) -> bool:
@@ -65,6 +110,8 @@ async def _limit_api_token_failures(request: Request, call_next):
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
+        if _is_invite(request):
+            return await _limit_invitations(request, call_next)
         if (
             request.url.path.startswith("/api/")
             and not _rate_limited(request)

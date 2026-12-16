@@ -16,6 +16,18 @@ vi.mock("@/api/users", () => ({ usersApi, groupsApi }));
 vi.mock("@/api/invitations", () => ({ invitationsApi }));
 vi.mock("@/api/auth", () => ({ authApi: { mfaReset: vi.fn() } }));
 vi.mock("@/api/networks", () => ({ networksApi: { list: () => Promise.resolve({ data: [] }) } }));
+const orgState = vi.hoisted(() => ({ multi: false, active: null as number | null }));
+vi.mock("@/lib/useOrganizations", () => ({
+  useOrganizations: () => ({
+    orgs: orgState.multi ? [{ id: 1, name: "Default" }, { id: 2, name: "Otra" }] : [],
+    multi: orgState.multi,
+    superadmin: orgState.multi,
+  }),
+}));
+vi.mock("@/lib/roles", async (orig) => ({
+  ...(await orig<typeof import("@/lib/roles")>()),
+  getActiveOrg: () => orgState.active,
+}));
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({ user: { id: 1, username: "admin", is_admin: true, role: me.role } }),
 }));
@@ -58,6 +70,8 @@ beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   act(() => setLanguage("es"));
   me.role = "admin";
+  orgState.multi = false;
+  orgState.active = null;
   usersApi.list.mockResolvedValue({ data: [] });
   groupsApi.list.mockResolvedValue({ data: [{ id: 1, name: "All", description: null }, { id: 10, name: "Soporte", description: null }] });
   invitationsApi.list.mockResolvedValue({ data: [] });
@@ -132,7 +146,62 @@ describe("Invitar por email", () => {
   });
 });
 
+describe("Organizaciones", () => {
+  beforeEach(() => {
+    orgState.multi = true;
+    groupsApi.list.mockResolvedValue({
+      data: [
+        { id: 10, name: "Soporte", description: null, org_id: 1 },
+        { id: 20, name: "Ventas", description: null, org_id: 2 },
+      ],
+    });
+  });
+
+  it("viewing every organization: pick one, and only its groups are offered", async () => {
+    invitationsApi.create.mockResolvedValue({ data: issued({ org_id: 2, org_name: "Otra" }) });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Invitar por email" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("checkbox", { name: "Soporte" })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("checkbox", { name: "Ventas" })).not.toBeInTheDocument();
+    await userEvent.selectOptions(within(dialog).getByLabelText("Organización"), "2");
+    expect(within(dialog).getByRole("checkbox", { name: "Ventas" })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("checkbox", { name: "Soporte" })).not.toBeInTheDocument();
+    await userEvent.type(within(dialog).getByLabelText("Email"), "ana@acme.test");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Invitar" }));
+    expect(invitationsApi.create).toHaveBeenCalledWith(expect.objectContaining({ org_id: 2 }));
+    expect(await within(dialog).findByText("Organización: Otra")).toBeInTheDocument();
+  });
+
+  it("with an active organization there is no picker and no org_id is sent", async () => {
+    orgState.active = 2;
+    invitationsApi.create.mockResolvedValue({ data: issued() });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Invitar por email" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).queryByLabelText("Organización")).not.toBeInTheDocument();
+    await userEvent.type(within(dialog).getByLabelText("Email"), "ana@acme.test");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Invitar" }));
+    expect(invitationsApi.create.mock.calls[0][0]).not.toHaveProperty("org_id");
+  });
+
+  it("cancelling restores the language", async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Invitar por email" }));
+    await userEvent.selectOptions(within(screen.getByRole("dialog")).getByLabelText("Idioma del email"), "en");
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancelar" }));
+    await userEvent.click(screen.getByRole("button", { name: "Invitar por email" }));
+    expect(within(screen.getByRole("dialog")).getByLabelText("Idioma del email")).toHaveValue("es");
+  });
+});
+
 describe("Invitaciones pendientes", () => {
+  it("org admins see a generic email error", async () => {
+    invitationsApi.list.mockResolvedValue({ data: [{ ...PENDING, email_error: "email_failed" }] });
+    renderPage();
+    expect(await screen.findByText(/el servidor de correo no la aceptó/)).toBeInTheDocument();
+  });
+
   it("lists pending invitations with state, role, groups and expiry", async () => {
     invitationsApi.list.mockResolvedValue({
       data: [PENDING, { ...PENDING, id: 6, email: "old@acme.test", status: "accepted", accepted_username: "old" }],

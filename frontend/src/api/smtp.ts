@@ -10,6 +10,8 @@ export interface SmtpSettings {
   has_password: boolean;
   from_address: string | null;
   configured: boolean;
+  /** Public address of the panel for invitation links (null: the admin's address). */
+  public_url?: string | null;
 }
 
 /** Partial update. `password`: omit to keep the saved one, "" to clear it. */
@@ -20,6 +22,7 @@ export interface SmtpUpdate {
   username?: string | null;
   password?: string;
   from_address?: string | null;
+  public_url?: string | null;
 }
 
 export const smtpApi = {

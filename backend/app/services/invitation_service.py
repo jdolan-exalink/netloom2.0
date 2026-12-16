@@ -44,6 +44,8 @@ EMAIL_TAKEN = "email_taken"
 USERNAME_TAKEN = "username_taken"
 PASSWORD_MISMATCH = "password_mismatch"
 EMAIL_MISMATCH = "sso_email_mismatch"
+EMAIL_UNVERIFIED = "sso_email_unverified"
+EMAIL_FAILED = "email_failed"  # what organization admins see instead of the SMTP error
 SSO_LINKED = "sso_identity_linked"
 
 
@@ -211,7 +213,7 @@ def _create_account(db: Session, inv: Invitation, *, username: str, password_has
         db.commit()
     except IntegrityError:  # someone took the username or email at the same moment
         db.rollback()
-        raise InvitationError(409, USERNAME_TAKEN) from None
+        raise InvitationError(409, EMAIL_TAKEN if _email_has_account(db, inv.email) else USERNAME_TAKEN) from None
     db.refresh(user)
     try:
         from app.services.sync_service import apply_permission_changes
@@ -235,8 +237,11 @@ def accept_with_sso(db: Session, inv: Invitation, *, email: str | None, email_ve
     from app.services import identity
     from app.services.auth_service import NO_LOCAL_PASSWORD
 
-    if not email or email.strip().lower() != inv.email or email_verified is False:
+    if not email or email.strip().lower() != inv.email:
         raise InvitationError(403, EMAIL_MISMATCH)
+    # Only a provider that vouches for the email binds it (some send the claim as a string).
+    if not (email_verified is True or (isinstance(email_verified, str) and email_verified.strip().lower() == "true")):
+        raise InvitationError(403, EMAIL_UNVERIFIED)
     if db.query(User.id).filter(User.oidc_subject == subject).first():
         raise InvitationError(409, SSO_LINKED)
     return _create_account(db, inv, username=identity._free_username(db, inv.email),
@@ -315,6 +320,7 @@ def send_email(db: Session, inv: Invitation, link: str) -> tuple[str, str | None
     try:
         mail_service.send(cfg, inv.email, mail.subject, mail.text, mail.html)
     except mail_service.MailError as e:
+        logger.warning("No se pudo enviar la invitación %s: %s", inv.id, e)
         inv.email_error = str(e)[:500]
         db.commit()
         return "failed", inv.email_error

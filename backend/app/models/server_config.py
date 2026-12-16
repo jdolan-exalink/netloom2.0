@@ -70,6 +70,9 @@ class ServerConfig(Base):
     smtp_username: Mapped[str | None] = mapped_column(String, nullable=True)
     smtp_password: Mapped[str | None] = mapped_column(String, nullable=True)  # encrypted (secret_box.SMTP)
     smtp_from: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Public address of the panel (https://vpn.example.com) for links in emails; empty: the
+    # address the admin is using.
+    public_url: Mapped[str | None] = mapped_column(String, nullable=True)
     mfa_required: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
     # Flow logs (docs/FLOW-LOGS.md): connections opened by devices, from conntrack on the hub. Off by default.
     flow_logs_enabled: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")

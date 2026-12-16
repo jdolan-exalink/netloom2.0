@@ -40,15 +40,19 @@ def _ip(request: Request) -> str | None:
     return request.client.host if request.client else None
 
 
-def invite_url(request: Request, token: str) -> str:
-    return f"{str(request.base_url).rstrip('/')}/invite/{token}"
+def invite_url(request: Request, token: str, db: Session | None = None) -> str:
+    """The panel's public URL when set (Settings → Server → Email), else the admin's address."""
+    cfg = db.query(ServerConfig).first() if db is not None else None
+    base = (cfg.public_url if cfg and cfg.public_url else str(request.base_url)).rstrip("/")
+    return f"{base}/invite/{token}"
 
 
 def _raise(e: svc.InvitationError):
     raise HTTPException(status_code=e.status, detail=e.detail) from None
 
 
-def _out(db: Session, inv: Invitation, names: dict[int, str] | None = None) -> InvitationOut:
+def _out(db: Session, inv: Invitation, names: dict[int, str] | None = None, detail: bool = True) -> InvitationOut:
+    """``detail``: show the SMTP error itself (superadmins); others get ``email_failed``."""
     names = names if names is not None else org_names(db)
     ids = svc.group_ids_of(inv)
     groups = (
@@ -64,15 +68,17 @@ def _out(db: Session, inv: Invitation, names: dict[int, str] | None = None) -> I
         accepted_at=inv.accepted_at, revoked_at=inv.revoked_at,
         created_by_name=creator.username if creator else None,
         accepted_username=accepted.username if accepted else None,
-        email_sent_at=inv.email_sent_at, email_error=inv.email_error,
+        email_sent_at=inv.email_sent_at,
+        email_error=(inv.email_error if detail else svc.EMAIL_FAILED) if inv.email_error else None,
     )
 
 
-def _issued(db: Session, request: Request, inv: Invitation, token: str) -> InvitationIssued:
-    link = invite_url(request, token)
+def _issued(db: Session, request: Request, inv: Invitation, token: str, admin: User) -> InvitationIssued:
+    link = invite_url(request, token, db)
     email_status, _ = svc.send_email(db, inv, link)
     db.refresh(inv)
-    return InvitationIssued(**_out(db, inv).model_dump(), token=token, invite_url=link, email_status=email_status)
+    out = _out(db, inv, detail=bool(admin.is_superadmin))
+    return InvitationIssued(**out.model_dump(), token=token, invite_url=link, email_status=email_status)
 
 
 # ── Admin ────────────────────────────────────────────────────────────────────
@@ -81,12 +87,12 @@ def _issued(db: Session, request: Request, inv: Invitation, token: str) -> Invit
 def list_invitations(
     status_filter: Optional[Literal["pending", "accepted", "expired", "revoked"]] = Query(None, alias="status"),
     db: Session = Depends(get_db),
-    _: User = Depends(require_admin),
+    admin: User = Depends(require_admin),
     org: OrgScope = Depends(current_org),
 ):
     rows = scoped(db.query(Invitation), Invitation, org).order_by(Invitation.created_at.desc(), Invitation.id.desc()).all()
     names = org_names(db)
-    out = [_out(db, inv, names) for inv in rows]
+    out = [_out(db, inv, names, detail=bool(admin.is_superadmin)) for inv in rows]
     return [i for i in out if status_filter is None or i.status == status_filter]
 
 
@@ -109,7 +115,7 @@ def create_invitation(
                                 days=body.expires_in_days, language=body.language, created_by=admin.id)
     except svc.InvitationError as e:
         _raise(e)
-    out = _issued(db, request, inv, token)
+    out = _issued(db, request, inv, token, admin)
     audit_log(db, "invitation.create", user_id=admin.id, target_type="invitation", target_id=inv.id,
               details={"email": inv.email, "role": inv.role, "group_ids": svc.group_ids_of(inv),
                        "expires_in_days": body.expires_in_days, "email_status": out.email_status},
@@ -132,7 +138,7 @@ def resend_invitation(
         token = svc.resend(db, inv, body.expires_in_days, body.language)
     except svc.InvitationError as e:
         _raise(e)
-    out = _issued(db, request, inv, token)
+    out = _issued(db, request, inv, token, admin)
     audit_log(db, "invitation.resend", user_id=admin.id, target_type="invitation", target_id=inv.id,
               details={"email": inv.email, "expires_in_days": body.expires_in_days, "email_status": out.email_status},
               ip_address=_ip(request), org_id=inv.org_id)
@@ -154,7 +160,7 @@ def revoke_invitation(
         _raise(e)
     audit_log(db, "invitation.revoke", user_id=admin.id, target_type="invitation", target_id=inv.id,
               details={"email": inv.email}, ip_address=_ip(request), org_id=inv.org_id)
-    return _out(db, inv)
+    return _out(db, inv, detail=bool(admin.is_superadmin))
 
 
 # ── Public (the invite page) ─────────────────────────────────────────────────

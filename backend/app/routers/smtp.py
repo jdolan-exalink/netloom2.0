@@ -1,4 +1,5 @@
-"""Settings → Server → Email (SMTP): optional outgoing mail for invitations.
+"""Settings → Server → Email (SMTP): optional outgoing mail for invitations, and the panel's
+public URL used in invitation links.
 
 Global settings: under /api/system, so only superadmins reach them (services/rbac.py).
 """
@@ -30,6 +31,7 @@ class SmtpSettings(BaseModel):
     has_password: bool
     from_address: Optional[str]
     configured: bool
+    public_url: Optional[str] = None
 
 
 class SmtpUpdate(BaseModel):
@@ -39,6 +41,21 @@ class SmtpUpdate(BaseModel):
     username: Optional[str] = None
     password: Optional[str] = None  # "" clears it; omitted keeps it
     from_address: Optional[str] = None
+    public_url: Optional[str] = None  # "" or null: links use the address the admin is on
+
+    @field_validator("public_url")
+    @classmethod
+    def _url(cls, v: Optional[str]) -> Optional[str]:
+        import urllib.parse
+
+        if v is None or not v.strip():
+            return None
+        v = v.strip().rstrip("/")
+        u = urllib.parse.urlsplit(v)
+        if u.scheme not in ("http", "https") or not u.netloc or u.path or u.query or u.fragment \
+                or any(c in v for c in " \r\n"):
+            raise ValueError("La URL pública tiene que ser https://host[:puerto], sin ruta")
+        return v
 
     @field_validator("host", "username", "from_address")
     @classmethod
@@ -71,7 +88,7 @@ def _out(cfg: ServerConfig) -> SmtpSettings:
     return SmtpSettings(
         host=cfg.smtp_host, port=cfg.smtp_port or 587, tls=cfg.smtp_tls or "starttls",
         username=cfg.smtp_username, has_password=bool(cfg.smtp_password), from_address=cfg.smtp_from,
-        configured=mail_service.configured(cfg),
+        configured=mail_service.configured(cfg), public_url=cfg.public_url,
     )
 
 
@@ -91,11 +108,17 @@ def put_smtp(body: SmtpUpdate, request: Request, db: Session = Depends(get_db), 
             normalize_email(addr)
         except ValueError:
             raise HTTPException(422, "El remitente no es un email válido") from None
+    # The stored password only ever goes to the server, account and transport it was given for.
+    if cfg.smtp_password and "password" not in data:
+        current = {"host": cfg.smtp_host, "username": cfg.smtp_username, "tls": cfg.smtp_tls or "starttls"}
+        wanted = {k: data[k] for k in current if k in data and not (k == "tls" and data[k] is None)}
+        if any(v != current[k] for k, v in wanted.items()):
+            raise HTTPException(422, "Al cambiar el servidor, el usuario o la seguridad volvé a cargar la contraseña")
     if "password" in data:
         secret = data.pop("password")
         cfg.smtp_password = secret_box.encrypt(secret, secret_box.SMTP) if secret else None
     mapping = {"host": "smtp_host", "port": "smtp_port", "tls": "smtp_tls", "username": "smtp_username",
-               "from_address": "smtp_from"}
+               "from_address": "smtp_from", "public_url": "public_url"}
     for k, v in data.items():
         if k == "port" and v is None:
             continue

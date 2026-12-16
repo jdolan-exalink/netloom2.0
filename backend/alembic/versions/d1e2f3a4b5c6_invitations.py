@@ -1,7 +1,7 @@
 """Email invitations and SMTP settings (docs/INVITACIONES.md)
 
 * invitations: who was invited, with which role and groups; token stored hashed.
-* server_config.smtp_*: optional outgoing email.
+* server_config.smtp_*: optional outgoing email; server_config.public_url: address for links.
 
 Revision ID: d1e2f3a4b5c6
 Revises: c0d1e2f3a4b5
@@ -47,11 +47,12 @@ def upgrade() -> None:
         batch.add_column(sa.Column("smtp_username", sa.String(), nullable=True))
         batch.add_column(sa.Column("smtp_password", sa.String(), nullable=True))
         batch.add_column(sa.Column("smtp_from", sa.String(), nullable=True))
+        batch.add_column(sa.Column("public_url", sa.String(), nullable=True))
 
 
 def downgrade() -> None:
     with op.batch_alter_table("server_config") as batch:
-        for col in ("smtp_from", "smtp_password", "smtp_username", "smtp_tls", "smtp_port", "smtp_host"):
+        for col in ("public_url", "smtp_from", "smtp_password", "smtp_username", "smtp_tls", "smtp_port", "smtp_host"):
             batch.drop_column(col)
     op.drop_index("ix_invitations_email", table_name="invitations")
     op.drop_index("ix_invitations_org_id", table_name="invitations")

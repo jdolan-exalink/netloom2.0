@@ -23,5 +23,8 @@
   "testOk": "Email de prueba enviado.",
   "testError": "No salió: {{message}}",
   "configured": "Configurado: las invitaciones salen por email.",
-  "notConfigured": "Sin configurar: las invitaciones se comparten copiando el enlace."
+  "notConfigured": "Sin configurar: las invitaciones se comparten copiando el enlace.",
+  "publicUrl": "URL pública del panel (opcional)",
+  "publicUrlHint": "Se usa en los enlaces de las invitaciones, por ejemplo https://vpn.empresa.com. Vacía: la dirección con la que entrás al panel.",
+  "passwordRequired": "Cambiaste el servidor, el usuario o la seguridad: volvé a cargar la contraseña (o borrala)."
 }

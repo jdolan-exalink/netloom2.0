@@ -675,12 +675,17 @@ def _accept_invitation_sso(request: Request, db: Session, token: str, claims: di
     """The invitation becomes an account bound to this SSO identity (its email must be the invited one)."""
     from app.services import invitation_service
 
+    inv = None
     try:
         inv = invitation_service.find_by_token(db, token)
         user = invitation_service.accept_with_sso(
             db, inv, email=claims.get("email"), email_verified=claims.get("email_verified"), subject=sub)
     except invitation_service.InvitationError as e:
-        audit_log(db, "invitation.sso_refused", details={"subject": sub, "email": claims.get("email"), "reason": e.detail})
+        audit_log(db, "invitation.sso_refused", target_type="invitation" if inv else None,
+                  target_id=inv.id if inv else None,
+                  details={"subject": sub, "email": claims.get("email"), "reason": e.detail},
+                  ip_address=request.client.host if request.client else None,
+                  org_id=inv.org_id if inv else None)
         return fail(e.detail)
     audit_log(db, "invitation.accept", user_id=user.id, target_type="invitation", target_id=inv.id,
               details={"email": inv.email, "role": inv.role, "method": "oidc", "username": user.username},

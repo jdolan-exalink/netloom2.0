@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, Loader2 } from "lucide-react";
@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { copyText } from "@/lib/clipboard";
-import { errorDetail } from "@/lib/roles";
+import { errorDetail, getActiveOrg } from "@/lib/roles";
 
 export const INVITE_ROLES: readonly InviteRole[] = ["user", "viewer", "operator", "admin"];
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -26,7 +26,8 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   groups: Group[];
-  /** Superadmin with several organizations: pick where the person lands. */
+  /** Superadmin with several organizations: pick where the person lands (only when viewing all;
+   * with an active organization the server uses that one). */
   orgs?: { id: number; name: string }[];
   defaultOrgId?: number;
 }
@@ -39,15 +40,22 @@ export function InviteDialog({ open, onOpenChange, groups, orgs, defaultOrgId }:
   const [role, setRole] = useState<InviteRole>("user");
   const [groupIds, setGroupIds] = useState<number[]>([]);
   const [days, setDays] = useState("7");
-  const [language, setLanguage] = useState<InviteLanguage>(i18n.language === "en" ? "en" : "es");
+  const uiLanguage: InviteLanguage = i18n.language === "en" ? "en" : "es";
+  const [language, setLanguage] = useState<InviteLanguage>(uiLanguage);
   const [orgId, setOrgId] = useState<number | undefined>(defaultOrgId);
   const [issued, setIssued] = useState<IssuedInvitation | null>(null);
+  // The picker only makes sense when the superadmin looks at every organization.
+  const pickOrg = !!orgs && orgs.length > 1 && getActiveOrg() === null;
+
+  useEffect(() => setOrgId(defaultOrgId), [defaultOrgId]);
 
   const reset = () => {
     setEmail("");
     setRole("user");
     setGroupIds([]);
     setDays("7");
+    setLanguage(uiLanguage);
+    setOrgId(defaultOrgId);
     setIssued(null);
     create.reset();
   };
@@ -62,7 +70,9 @@ export function InviteDialog({ open, onOpenChange, groups, orgs, defaultOrgId }:
 
   const emailOk = EMAIL_RE.test(email.trim());
   const daysOk = /^\d+$/.test(days) && Number(days) >= 1 && Number(days) <= 30;
-  const visibleGroups = groups.filter((g) => g.name !== "All");
+  const visibleGroups = groups.filter(
+    (g) => g.name !== "All" && (!pickOrg || g.org_id === undefined || g.org_id === orgId),
+  );
 
   const close = (v: boolean) => {
     onOpenChange(v);
@@ -80,7 +90,7 @@ export function InviteDialog({ open, onOpenChange, groups, orgs, defaultOrgId }:
         </DialogHeader>
         {issued ? (
           <>
-            <IssuedLink invitation={issued} />
+            <IssuedLink invitation={issued} showOrg={!!orgs && orgs.length > 1} />
             <DialogFooter>
               <Button onClick={() => close(false)}>{t("invitations.issued.close")}</Button>
             </DialogFooter>
@@ -97,14 +107,15 @@ export function InviteDialog({ open, onOpenChange, groups, orgs, defaultOrgId }:
                 group_ids: groupIds,
                 expires_in_days: Number(days),
                 language,
-                ...(orgs && orgs.length > 1 && orgId ? { org_id: orgId } : {}),
+                ...(pickOrg && orgId ? { org_id: orgId } : {}),
               });
             }}
           >
-            {orgs && orgs.length > 1 && (
+            {pickOrg && orgs && (
               <div>
                 <Label htmlFor="invite-org">{t("organizations.field")}</Label>
-                <select id="invite-org" className={selectClass} value={orgId ?? ""} onChange={(e) => setOrgId(Number(e.target.value))}>
+                <select id="invite-org" className={selectClass} value={orgId ?? ""}
+                  onChange={(e) => { setOrgId(Number(e.target.value)); setGroupIds([]); }}>
                   {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
                 </select>
               </div>
@@ -173,7 +184,12 @@ export function InviteDialog({ open, onOpenChange, groups, orgs, defaultOrgId }:
 }
 
 /** The link of a just created/resent invitation and whether the email went out. */
-export function IssuedLink({ invitation }: { invitation: IssuedInvitation }) {
+/** An SMTP error as the server sends it: org admins only get the code ``email_failed``. */
+export function emailErrorText(t: (k: string) => string, error: string | null | undefined): string {
+  return error === "email_failed" ? t("invitations.emailFailedGeneric") : (error ?? "");
+}
+
+export function IssuedLink({ invitation, showOrg = false }: { invitation: IssuedInvitation; showOrg?: boolean }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const status = invitation.email_status;
@@ -181,13 +197,16 @@ export function IssuedLink({ invitation }: { invitation: IssuedInvitation }) {
     status === "sent"
       ? t("invitations.issued.sent", { email: invitation.email })
       : status === "failed"
-        ? t("invitations.issued.failed", { error: invitation.email_error ?? "" })
+        ? t("invitations.issued.failed", { error: emailErrorText(t, invitation.email_error) })
         : t("invitations.issued.notConfigured", { email: invitation.email });
   return (
     <div className="space-y-3">
       <p role={status === "failed" ? "alert" : "status"} className={status === "failed" ? "text-sm text-danger" : "text-sm text-on-surface"}>
         {message}
       </p>
+      {showOrg && invitation.org_name && (
+        <p className="text-sm text-on-surface-variant">{t("invitations.issued.org", { org: invitation.org_name })}</p>
+      )}
       <div>
         <Label htmlFor="invite-link">{t("invitations.issued.link")}</Label>
         <div className="mt-1 flex gap-2">
