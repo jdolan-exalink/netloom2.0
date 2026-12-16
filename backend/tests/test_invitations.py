@@ -131,6 +131,7 @@ def test_cannot_invite_an_existing_account(client, db, admin):
 
 def test_groups_must_belong_to_the_organization(client, db, admin):
     db.add(Organization(id=2, name="Otra", slug="otra"))
+    db.flush()
     db.add(PeerGroup(name="ajeno", org_id=2))
     db.add(PeerGroup(name="soporte", org_id=1))
     db.commit()
@@ -196,6 +197,7 @@ def test_revoke_is_audited_and_kills_the_link(client, db, admin):
 
 def test_organizations_are_isolated(client, db, admin):
     db.add(Organization(id=2, name="Otra", slug="otra"))
+    db.flush()
     db.commit()
     other_admin = User(username="otro", password_hash="x", is_admin=True, is_superadmin=False,
                        must_change_password=False, org_id=2)
@@ -361,6 +363,7 @@ def test_direct_tls_mode(client, db, admin, smtp):
 
 def test_smtp_settings_are_for_superadmins_only(client, db, admin):
     db.add(Organization(id=2, name="Otra", slug="otra"))
+    db.flush()
     other = User(username="otro", password_hash="x", is_admin=True, is_superadmin=False,
                  must_change_password=False, org_id=2)
     db.add(other)
@@ -493,6 +496,7 @@ def test_email_taken_meanwhile_is_refused(client, db, admin):
 
 def test_invited_into_another_organization(client, db, admin):
     db.add(Organization(id=2, name="Otra", slug="otra"))
+    db.flush()
     db.add(PeerGroup(name="ventas", org_id=2))
     db.commit()
     g = db.query(PeerGroup).filter_by(name="ventas").one()
@@ -713,6 +717,7 @@ def test_sso_refusals_are_audited_in_the_invitations_org(client, db, admin, idp)
     claims, round_trip = idp
     claims["email"] = "otra@acme.test"
     db.add(Organization(id=2, name="Otra", slug="otra"))
+    db.flush()
     jefa = User(username="jefa", password_hash="x", is_admin=True, is_superadmin=False,
                 must_change_password=False, org_id=2)
     db.add(jefa)
@@ -747,6 +752,7 @@ def test_smtp_errors_are_detailed_only_for_superadmins(client, db, admin, smtp):
 
     smtp.fail_with = smtplib.SMTPDataError(554, b"mail.acme.test says no")
     db.add(Organization(id=2, name="Otra", slug="otra"))
+    db.flush()
     jefa = User(username="jefa", password_hash="x", is_admin=True, is_superadmin=False,
                 must_change_password=False, org_id=2)
     db.add(jefa)
@@ -792,6 +798,7 @@ def test_public_panel_url_is_used_for_links(client, db, admin):
 
 def test_org_admin_cannot_pick_the_organization(client, db, admin):
     db.add(Organization(id=2, name="Otra", slug="otra"))
+    db.flush()
     jefa = User(username="jefa", password_hash="x", is_admin=True, is_superadmin=False,
                 must_change_password=False, org_id=2)
     db.add(jefa)
