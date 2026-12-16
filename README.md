@@ -38,6 +38,7 @@ Open-source WireGuard control plane with a web dashboard. Manage peers, branch n
 - **Desktop agents** — Linux, Windows and macOS ([docs/AGENTS.md](docs/AGENTS.md))
 - **PostgreSQL and active/passive HA** — ([docs/POSTGRES-HA.md](docs/POSTGRES-HA.md))
 - **Prometheus metrics and alerts** — `/metrics`, in-app alerts and webhook
+- **Event export (SIEM)** — audit log to HTTPS webhooks or syslog (JSON/CEF), with retries ([docs/SIEM.md](docs/SIEM.md))
 
 ---
 

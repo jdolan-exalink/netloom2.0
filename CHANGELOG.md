@@ -7,6 +7,20 @@ Newest first.
 
 ## Unreleased
 
+- **Event export (SIEM).** Stream the audit log, and optionally connection events, to HTTPS
+  webhooks (JSON array or NDJSON, optional auth header such as `Authorization` or `DD-API-KEY`,
+  optional `X-NetLoom-Signature` HMAC-SHA256 signature) and syslog servers (RFC 5424 over UDP, TCP
+  or TCP+TLS with an optional custom CA, JSON or CEF payload). Several destinations, each filtered
+  by organization and action prefix. Events use a stable, documented format (`version: 1`) and
+  are queued in an outbox in the same transaction as the audit entry; the HA leader delivers them
+  in batches with exponential-backoff retries (12 attempts), caps each queue at 100,000 pending
+  events (oldest dropped and counted) and prunes delivered ones after 7 days. Webhooks must be
+  https, redirects are not followed, the timeout is 10 s and loopback/link-local addresses are
+  refused; secrets are encrypted and never returned. Manage → Integrations → "Event export
+  (SIEM)" (`/system/siem`, superadmins) lists destinations with their state, queue and last error,
+  with test, pause and delete. API: `/api/system/event-export/destinations` (with `/test` and
+  `/status`). See [docs/SIEM.md](docs/SIEM.md). Migration `51e400000001`.
+
 - **Per-device metrics.** Each device's detail gets a **Traffic** card: upload and download
   over the last hour, 24 hours, 7 days or 30 days, the periods it was connected, totals and the
   last connection. The active node samples the hub's WireGuard counters every
