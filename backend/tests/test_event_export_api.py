@@ -42,7 +42,7 @@ def root(client, db):
 
 
 def _audits(db, action):
-    return [json.loads(a.details or "{}") for a in db.query(AuditLog).filter(AuditLog.action == action).all()]
+    return [json.loads(a.details or "{}") for a in db.query(AuditLog).filter(AuditLog.action == action).order_by(AuditLog.id).all()]
 
 
 def test_create_list_and_never_return_secrets(client, db, root):

@@ -46,7 +46,7 @@ def test_revisions_idempotent_and_new_network_marks_existing_hosts(db, synced):
     previous = [p.config_revision for p in peers]
     assert sync_service.refresh_revisions(db) == []
     db.add(Network(name="Nueva", subnet="192.168.208.0/24")); db.commit()
-    assert sync_service.refresh_revisions(db) == [p.id for p in peers]
+    assert sorted(sync_service.refresh_revisions(db)) == sorted(p.id for p in peers)
     assert all(p.config_revision > before for p, before in zip(peers, previous))
     for change in db.query(ConfigRevision).all():
         assert "private" not in change.changes
