@@ -91,6 +91,12 @@ async def watch_alerts():
             except Exception:
                 logging.getLogger(__name__).exception("Posture sweep failed")
             try:
+                from app.services import session_expiry_service
+                session_expiry_service.refresh(db)  # device sessions whose period ran out lose access
+            except Exception:
+                db.rollback()
+                logging.getLogger(__name__).exception("Session expiry check failed")
+            try:
                 from app.services import failover_service
                 failover_service.run_once(db)  # route failover first: the alert then shows it
             except Exception:

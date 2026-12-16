@@ -281,3 +281,129 @@ def test_expiring_gives_a_new_revision(db, lab):
     assert lab.ana.id in refresh_revisions(db)
     db.refresh(lab.ana)
     assert lab.ana.config_revision > before
+
+
+# --- Task 3: client API -------------------------------------------------------------------------
+
+@pytest.fixture
+def person(db, cfg, applied):
+    user = User(username="eva", password_hash=hash_password("secreta123"), must_change_password=False)
+    db.add(user)
+    cfg.session_expiry_days = 7
+    db.commit()
+    return user
+
+
+def _login(client, **extra):
+    r = client.post("/api/v1/client/login", json={"username": "eva", "password": "secreta123", **extra})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _bearer(body):
+    return {"Authorization": f"Bearer {body['access_token']}"}
+
+
+def _age(db, peer_id, days):
+    peer = db.get(Peer, peer_id)
+    peer.session_started_at = datetime.utcnow() - timedelta(days=days)
+    db.commit()
+    return peer
+
+
+def test_login_starts_the_session_and_refresh_does_not(client, db, person):
+    body = _login(client)
+    peer = _age(db, body["device_id"], 3)
+    started = peer.session_started_at
+    r = client.post("/api/v1/client/refresh", json={"refresh_token": body["refresh_token"]})
+    assert r.status_code == 200, r.text
+    db.refresh(peer)
+    assert peer.session_started_at == started
+    _login(client)
+    db.refresh(peer)
+    assert peer.session_started_at > started
+
+
+def test_expired_session_refresh_is_401(client, db, person):
+    body = _login(client)
+    _age(db, body["device_id"], 8)
+    r = client.post("/api/v1/client/refresh", json={"refresh_token": body["refresh_token"]})
+    assert r.status_code == 401
+    assert "sign in again" in r.json()["detail"]
+
+
+def test_config_and_heartbeat_carry_the_flag(client, db, person, applied):
+    body = _login(client)
+    headers = _bearer(body)
+    cfg_body = client.get("/api/v1/client/config", headers=headers).json()
+    assert cfg_body["session_expired"] is False and cfg_body["session_expires_at"]
+    assert cfg_body["interface"]["allowed_ips"]
+    _age(db, body["device_id"], 8)
+    beat = client.post("/api/v1/client/status", headers=headers,
+                       json={"peer_id": body["device_id"], "tunnel_status": "connected"})
+    assert beat.status_code == 200 and beat.json()["session_expired"] is True
+    assert applied  # the heartbeat noticed and re-applied permissions
+    cfg_body = client.get("/api/v1/client/config", headers=headers).json()
+    assert cfg_body["session_expired"] is True and cfg_body["interface"]["allowed_ips"] == []
+    version = client.get("/api/v1/client/config/version", headers=headers).json()
+    assert version["session_expired"] is True
+
+
+def test_signing_in_again_gives_access_back(client, db, person, applied):
+    body = _login(client)
+    _age(db, body["device_id"], 8)
+    from app.services import session_expiry_service
+    session_expiry_service.refresh(db)
+    # the app is still connected (fresh heartbeat): the single-session 409 must not stop it
+    peer = db.get(Peer, body["device_id"])
+    peer.last_seen_at = datetime.utcnow()
+    db.commit()
+    again = _login(client)
+    db.refresh(peer)
+    assert peer.session_expired is False
+    cfg_body = client.get("/api/v1/client/config", headers=_bearer(again)).json()
+    assert cfg_body["session_expired"] is False and cfg_body["interface"]["allowed_ips"]
+
+
+def test_sso_sign_in_starts_the_session(client, db, person):
+    from app.models.client_sso_login import ClientSsoLogin
+    from app.services import client_sso_service
+    body = _login(client)
+    peer = _age(db, body["device_id"], 8)
+    db.add(ClientSsoLogin(id="L1", secret_hash=client_sso_service._hash("s"), state="c.L1", nonce="n",
+                          verifier="v", user_code_hash="x", status="authenticated", user_id=person.id,
+                          expires_at=datetime.utcnow() + timedelta(minutes=5)))
+    db.commit()
+    r = client.post("/api/v1/client/sso/poll", json={"login_id": "L1", "secret": "s"})
+    assert r.status_code == 200, r.text
+    db.refresh(peer)
+    assert datetime.utcnow() - peer.session_started_at < timedelta(minutes=1)
+
+
+def test_another_computer_does_not_renew_an_approved_device(client, db, person):
+    import base64
+    import os
+    key_a = base64.b64encode(os.urandom(32)).decode()
+    key_b = base64.b64encode(os.urandom(32)).decode()
+    body = _login(client, public_key=key_a)
+    peer = db.get(Peer, body["device_id"])
+    from app.models.server_config import ServerConfig as SC
+    db.query(SC).first().device_approval_required = True
+    db.commit()
+    peer = _age(db, peer.id, 3)
+    started = peer.session_started_at
+    r = client.post("/api/v1/client/login", json={"username": "eva", "password": "secreta123", "public_key": key_b})
+    assert r.status_code == 200, r.text
+    assert r.json()["approval_status"] == "pending"
+    db.refresh(peer)
+    assert peer.session_started_at == started
+    _login(client, public_key=key_a)  # the approved device itself does
+    db.refresh(peer)
+    assert peer.session_started_at > started
+
+
+def test_machines_never_expire(client, db, cfg, robot, applied):
+    cfg.session_expiry_days = 1
+    db.commit()
+    from app.services import session_expiry_service
+    assert session_expiry_service.refresh(db) == []

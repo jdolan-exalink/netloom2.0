@@ -373,7 +373,10 @@ def _complete_client_login(
         )
         .first()
     )
-    if existing_peer and existing_peer.last_seen_at:
+    from app.services import session_expiry_service
+    cfg = db.query(ServerConfig).first()
+    # A device whose session expired signs in again even while its app still sends heartbeats.
+    if existing_peer and existing_peer.last_seen_at and not session_expiry_service.due(cfg, existing_peer):
         last_seen = existing_peer.last_seen_at
         if last_seen.tzinfo is None:
             last_seen = last_seen.replace(tzinfo=timezone.utc)
@@ -419,6 +422,8 @@ def _complete_client_login(
         else:
             _adopt_or_400(db, peer, public_key)
     device_key = public_key.strip() if public_key else None
+    if session_expiry_service.renews(db, peer, device_key):
+        session_expiry_service.start(db, peer)  # a real sign-in: the device's session starts now
 
     access_token = create_access_token(user.id, CLIENT, device_key=device_key)
     refresh_token_str = create_refresh_token(
@@ -454,6 +459,7 @@ def _complete_client_login(
         device_id=peer.id,
         requires_registration=False,
         approval_status=approval_service.session_status(db, peer, device_key),
+        session_expires_at=session_expiry_service.expires_at_utc(cfg, peer),
     )
 
 
@@ -633,6 +639,13 @@ def client_refresh(body: ClientRefreshRequest, request: Request, db: Session = D
         .filter(Peer.user_id == user.id, approval_service.live_device_filter(), Peer.peer_type == "roadwarrior")
         .first()
     )
+    from app.services import session_expiry_service
+    cfg = db.query(ServerConfig).first()
+    if peer is not None and session_expiry_service.due(cfg, peer):
+        # Session expiry: refreshing never extends the session; only a real sign-in does. The
+        # 401 is the one apps already handle by going back to their login screen.
+        session_expiry_service.refresh(db, [peer])
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Device session expired: sign in again")
     return ClientLoginResponse(
         access_token=create_access_token(user.id, CLIENT, device_key=record.device_key),
         refresh_token=create_refresh_token(db, user.id, user_agent=request.headers.get("user-agent"), audience=CLIENT,
@@ -641,6 +654,7 @@ def client_refresh(body: ClientRefreshRequest, request: Request, db: Session = D
         device_id=peer.id if peer else None,
         requires_registration=False,
         approval_status=approval_service.session_status(db, peer, record.device_key) if peer else "approved",
+        session_expires_at=session_expiry_service.expires_at_utc(cfg, peer) if peer else None,
     )
 
 
@@ -661,6 +675,8 @@ def get_full_config(
 
     # Get or auto-provision the peer for this user
     peer = _get_or_create_peer(db, user, request)
+    from app.services import session_expiry_service
+    session_expiry_service.refresh(db, [peer])  # the clock may have run out since the last tick
 
     from app.services.sync_service import refresh_revisions
     refresh_revisions(db)
@@ -685,13 +701,16 @@ def get_full_config(
     from app.services.dns_service import routes_for
     from app.services import posture_service
     # The real settings, not the overlay view built above.
+    real_cfg = db.query(ServerConfig).first()
     posture = {"status": peer.posture_status,
-               "quarantined": posture_service.quarantined(db.query(ServerConfig).first(), peer),
+               "quarantined": posture_service.quarantined(real_cfg, peer),
                "failures": posture_service.failures_of(peer)}
 
     return FullConfigResponse(
         approval_status=approval_status,
         posture=posture,
+        session_expired=session_expiry_service.expired(real_cfg, peer),
+        session_expires_at=session_expiry_service.expires_at_utc(real_cfg, peer),
         revision=revision,
         dns_routes=routes_for(db, peer),
         server=WireGuardServerConfig(
@@ -733,11 +752,14 @@ def get_config_version(
 ):
     """Get current configuration revision number."""
     peer = _get_or_create_peer(db, user)
+    from app.services import session_expiry_service
+    session_expiry_service.refresh(db, [peer])
     from app.services.sync_service import refresh_revisions
     refresh_revisions(db)
     latest = db.query(ConfigRevision).filter(ConfigRevision.peer_id == peer.id).order_by(ConfigRevision.revision_number.desc()).first()
     return ConfigVersionResponse(current_revision=peer.config_revision, last_updated_at=latest.created_at if latest else None,
-                                 approval_status=approval_service.session_status(db, peer, _device_key(request)))
+                                 approval_status=approval_service.session_status(db, peer, _device_key(request)),
+                                 session_expired=session_expiry_service.expired(db.query(ServerConfig).first(), peer))
 
 
 @router.get("/config/delta", response_model=DeltaConfigResponse)
@@ -907,6 +929,9 @@ def report_client_status(
     db.commit()
     if evaluate_posture:
         posture_service.refresh(db, [peer])
+    from app.services import session_expiry_service
+    session_expiry_service.refresh(db, [peer])
+    session_expired = session_expiry_service.expired(db.query(ServerConfig).first(), peer)
     _psk_heartbeat(db, peer, "psk" in body.capabilities, request, user)
 
     # A heartbeat every ~10 s must not write an audit row each time (~8,600 per device a
@@ -918,7 +943,7 @@ def report_client_status(
         and previous_seen is not None
         and now - previous_seen < HEARTBEAT_AUDIT_GAP
     ):
-        return {"status": "ok", "timestamp": now.isoformat()}
+        return {"status": "ok", "timestamp": now.isoformat(), "session_expired": session_expired}
 
     audit_log(
         db,
@@ -934,7 +959,7 @@ def report_client_status(
         ip_address=request.client.host if request.client else None,
     )
     
-    return {"status": "ok", "timestamp": datetime.now(timezone.utc).isoformat()}
+    return {"status": "ok", "timestamp": datetime.now(timezone.utc).isoformat(), "session_expired": session_expired}
 
 
 @router.get("/settings")

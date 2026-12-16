@@ -171,3 +171,18 @@ def enable(db, days: int | None, now: datetime | None = None) -> list[int]:
     db.commit()
     db.expire_all()
     return refresh(db, now=now)
+
+
+def expires_at_utc(cfg, peer) -> datetime | None:
+    """``expires_at`` with an explicit UTC offset, for the APIs."""
+    at = expires_at(cfg, peer)
+    return at.replace(tzinfo=timezone.utc) if at is not None else None
+
+
+def renews(db, peer, device_key: str | None) -> bool:
+    """Does a sign-in with this key renew the device's session? With device approval on, only
+    from the device itself (its approved key) or for a new device: another computer that knows
+    the password does not renew the approved device's session."""
+    from app.services import approval_service
+    return (not approval_service.approval_required(db) or approval_service.is_new_pending(peer)
+            or approval_service.bound(peer, device_key))
