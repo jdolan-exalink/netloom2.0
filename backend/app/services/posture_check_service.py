@@ -73,12 +73,23 @@ def failing_counts(db: Session, checks: list[PostureCheck]) -> dict[int, int]:
     return out
 
 
-def results_for(db: Session, peer) -> list[dict]:
+def checks_by_org(db: Session) -> dict[int, list[PostureCheck]]:
+    """Every check, by organization and name (load once for a list of devices)."""
+    out: dict[int, list[PostureCheck]] = {}
+    for c in db.query(PostureCheck).order_by(PostureCheck.name).all():
+        out.setdefault(c.org_id, []).append(c)
+    return out
+
+
+def results_for(db: Session, peer, by_org: dict[int, list[PostureCheck]] | None = None) -> list[dict]:
     """What each check of the device's organization made of it: ``[{id, name, status, failures}]``.
-    Empty for devices posture does not apply to."""
+    Empty for devices posture does not apply to. ``by_org``: preloaded ``checks_by_org``."""
     if db is None or not posture_service.applies(peer):
         return []
-    checks = db.query(PostureCheck).filter(PostureCheck.org_id == peer.org_id).order_by(PostureCheck.name).all()
+    if by_org is not None:
+        checks = by_org.get(peer.org_id, [])
+    else:
+        checks = db.query(PostureCheck).filter(PostureCheck.org_id == peer.org_id).order_by(PostureCheck.name).all()
     results = posture_service.check_results(peer)
     out = []
     for c in checks:

@@ -2,7 +2,7 @@ export type CellAction = "allow" | "deny" | "none";
 
 export interface AccessMatrix {
   firewall_enabled: boolean;
-  groups: { id: number; name: string; device_count: number }[];
+  groups: { id: number; name: string; device_count: number; org_id?: number }[];
   networks: { id: number; name: string; subnet: string; site_name: string | null }[];
   cells: { group_id: number; network_id: number; action: "allow" | "deny"; posture_check_ids?: number[] }[];
 }

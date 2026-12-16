@@ -104,6 +104,8 @@ def test_missing_result_fails_and_exempt_passes(db, lab):
 
 def test_refresh_reapplies_when_a_check_result_changes_even_in_warn_mode(db, lab, applied):
     assert lab.cfg.posture_mode == "warn"
+    lab.cell.posture_checks.append(lab.fw)
+    db.commit()
     posture_service.refresh(db, now=NOW)
     assert applied == [1]
     posture_service.refresh(db, now=NOW)  # nothing changed
@@ -114,6 +116,13 @@ def test_refresh_reapplies_when_a_check_result_changes_even_in_warn_mode(db, lab
     assert applied == [1, 1]
     from app.models.audit import AuditLog
     assert db.query(AuditLog).filter(AuditLog.action == "device.posture_checks_changed").count() >= 1
+
+
+def test_refresh_does_not_reapply_for_checks_no_rule_uses(db, lab, applied):
+    posture_service.refresh(db, now=NOW)  # beto fails "Firewall", but no rule requires it
+    assert applied == []
+    db.refresh(lab.beto)
+    assert posture_service.check_results(lab.beto)[str(lab.fw.id)]["status"] == "failing"
 
 
 def test_checks_of_another_organization_are_not_evaluated(db, lab):
@@ -430,22 +439,116 @@ def test_device_response_lists_check_results(client, db, admin, lab):
     ]
 
 
-def test_heartbeat_reevaluates_checks_and_reapplies(client, db, lab, applied):
-    """A device's new report re-evaluates its per-rule checks (the client heartbeat path)."""
+@pytest.fixture
+def carla(client, db, lab):
+    """Carla logged in from the app (a member of Soporte): (peer, bearer headers)."""
+    db.add(User(username="carla", password_hash=hash_password("secreta123"), must_change_password=False))
+    db.commit()
+    r = client.post("/api/v1/client/login", json={"username": "carla", "password": "secreta123"})
+    assert r.status_code == 200, r.text
+    peer = db.get(Peer, r.json()["device_id"])
+    db.add(PeerGroupMember(peer_id=peer.id, group_id=lab.soporte.id))
     lab.cell.posture_checks.append(lab.fw)
     db.commit()
-    _refresh(db)
-    lab.beto.posture_report = json.dumps(GOOD, sort_keys=True)
+    return peer, {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def _beat(client, carla, posture):
+    peer, headers = carla
+    r = client.post("/api/v1/client/status", json={"peer_id": peer.id, "tunnel_status": "connected",
+                                                   "posture": posture}, headers=headers)
+    assert r.status_code == 200, r.text
+
+
+def test_heartbeat_reevaluates_checks_and_reapplies(client, db, lab, carla, applied):
+    """A new report in the heartbeat re-evaluates the per-rule checks and re-applies."""
+    peer, _ = carla
+    _beat(client, carla, {**GOOD, "firewall_enabled": False})
+    assert PLANTA not in compile_access(db, peer.id).full
+    before = len(applied)
+    _beat(client, carla, GOOD)
+    assert len(applied) > before
+    assert PLANTA in compile_access(db, peer.id).full
+
+
+def test_device_back_after_a_day_with_the_same_report_gets_access_back(client, db, lab, carla, applied):
+    peer, _ = carla
+    _beat(client, carla, GOOD)
+    assert PLANTA in compile_access(db, peer.id).full
+    peer.posture_reported_at = posture_service._utcnow() - timedelta(hours=30)
     db.commit()
-    posture_service.refresh(db, [lab.beto], now=NOW)
-    assert applied == [1]
-    assert PLANTA in compile_access(db, lab.beto.id).full
+    posture_service.sweep(db)
+    db.refresh(peer)
+    assert peer.posture_status == "unknown"
+    assert PLANTA not in compile_access(db, peer.id).full
+    _beat(client, carla, GOOD)  # the very same report
+    db.refresh(peer)
+    assert peer.posture_status == "ok"
+    assert PLANTA in compile_access(db, peer.id).full
 
 
 def test_deleting_a_rule_or_group_drops_the_links(db, lab):
-    from app.models.posture_check import group_network_access_posture_checks
-    lab.cell.posture_checks.append(lab.fw)
+    from app.models.posture_check import group_network_access_posture_checks, policy_posture_checks
+    dest = PeerGroup(name="Ventas")
+    db.add(dest)
     db.commit()
-    db.delete(lab.soporte)
+    pol = Policy(source_group_id=lab.soporte.id, dest_group_id=dest.id, direction="outbound", action="allow")
+    pol.posture_checks.append(lab.fw)
+    other = Policy(source_group_id=dest.id, dest_group_id=lab.soporte.id, direction="outbound", action="allow")
+    other.posture_checks.append(lab.disk)
+    lab.cell.posture_checks.append(lab.fw)
+    db.add_all([pol, other])
+    db.commit()
+    db.delete(pol)  # the rule itself
+    db.commit()
+    assert [r.posture_check_id for r in db.query(policy_posture_checks).all()] == [lab.disk.id]
+    db.delete(lab.soporte)  # its group: the cell and the other rule go with it
     db.commit()
     assert db.query(group_network_access_posture_checks).count() == 0
+    assert db.query(policy_posture_checks).count() == 0
+
+
+def test_posting_an_existing_rule_without_checks_keeps_them(client, db, admin, lab, applied):
+    dest = PeerGroup(name="Ventas")
+    db.add(dest)
+    db.commit()
+    body = {"source_group_id": lab.soporte.id, "dest_group_id": dest.id, "direction": "outbound"}
+    assert client.post("/api/policies", json={**body, "posture_check_ids": [lab.fw.id]}).status_code == 201
+    r = client.post("/api/policies", json=body)  # same rule again, checks not named
+    assert r.json()["posture_check_ids"] == [lab.fw.id]
+    r = client.post("/api/policies", json={**body, "posture_check_ids": []})  # named: replaced
+    assert r.json()["posture_check_ids"] == []
+    r = client.patch(f"/api/policies/{r.json()['id']}", json={"enabled": False})
+    assert r.json()["posture_check_ids"] == []
+
+
+def test_access_check_ignores_a_skipped_cell_in_via(client, db, admin, lab, applied):
+    """Another group still allows beto: the skipped cell is not named as a source."""
+    otros = PeerGroup(name="Otros")
+    db.add(otros)
+    db.commit()
+    db.add_all([PeerGroupMember(peer_id=lab.beto.id, group_id=otros.id),
+                GroupNetworkAccess(group_id=otros.id, network_id=lab.planta.id, action="allow")])
+    lab.cell.posture_checks.append(lab.fw)
+    db.commit()
+    _refresh(db)
+    r = client.post("/api/access/check", json={"peer_id": lab.beto.id, "ip": "192.168.207.10"}).json()
+    assert r["allowed"] is True
+    assert r["via"] == [{"kind": "group", "name": "Otros"}]
+
+
+def test_access_check_reports_a_policy_deny_not_posture(client, db, admin, lab, applied):
+    """beto fails the cell's check, but a deny rule would block him anyway."""
+    sitio = _peer(db, "sitio", "100.169.0.20/32", "ks", peer_type="branch_office")
+    owner = PeerGroup(name="Planta-sitio")
+    db.add(owner)
+    lab.planta.peer_id = sitio.id
+    db.commit()
+    db.add_all([PeerGroupMember(peer_id=sitio.id, group_id=owner.id),
+                Policy(source_group_id=lab.soporte.id, dest_group_id=owner.id, direction="outbound", action="deny")])
+    lab.cell.posture_checks.append(lab.fw)
+    db.commit()
+    _refresh(db)
+    r = client.post("/api/access/check", json={"peer_id": lab.beto.id, "ip": "192.168.207.10"}).json()
+    assert r["allowed"] is False and r["reason"] == "denied"
+    assert r["via"] == [{"kind": "policy", "name": None}]

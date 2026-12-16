@@ -36,6 +36,7 @@ export interface PeerGroup {
 
 export interface Policy {
   id: number;
+  org_id?: number;
   source_group_id: number;
   source_group_name: string | null;
   dest_group_id: number | null;

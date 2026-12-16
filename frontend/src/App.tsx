@@ -113,7 +113,7 @@ export default function App() {
               <Route path="/groups" element={<GroupsPage />} />
               <Route path="/access" element={<AccessPage />} />
               <Route path="/policies" element={<PoliciesPage />} />
-              <Route path="/posture" element={<RequireSystem><PosturePage /></RequireSystem>} />
+              <Route path="/posture" element={<PosturePage />} />
               <Route path="/system" element={<RequireSystem><StatusPage /></RequireSystem>} />
               <Route path="/system/server" element={<RequireSystem><ServerPage /></RequireSystem>} />
               <Route path="/system/backup" element={<RequireSystem><BackupPage /></RequireSystem>} />

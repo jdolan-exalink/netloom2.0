@@ -21,9 +21,9 @@ describe("navigation by task", () => {
     expect(sectionForPath("/posture").id).toBe("access");
   });
 
-  it("keeps posture and integrations for accounts with system pages", () => {
+  it("keeps integrations for accounts with system pages; posture is for every admin", () => {
     const all = visibleSections({ system: false, superadmin: false }).flatMap((s) => s.routes.map((r) => r.path));
-    expect(all).not.toContain("/posture");
+    expect(all).toContain("/posture"); // per-rule checks are per organization
     expect(all).not.toContain("/integrations");
     expect(all).toContain("/enrollment-keys");
     expect(all).toContain("/dns");

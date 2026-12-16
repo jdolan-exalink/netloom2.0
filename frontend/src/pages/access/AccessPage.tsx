@@ -37,6 +37,11 @@ export function diffDraft(m: AccessMatrix, draft: Map<string, CellAction>): Acce
   return out;
 }
 
+function savedPendingError(err: unknown): boolean {
+  const res = (err as { response?: { status?: number; data?: { saved?: boolean } } } | null)?.response;
+  return res?.status === 503 && !!res.data?.saved;
+}
+
 export function AccessPage() {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -74,10 +79,25 @@ export function AccessPage() {
       accessApi.apply([{ group_id: c.group, network_id: c.network, action: "allow", posture_check_ids: c.ids }]).then((r) => r.data),
     onSuccess: (next) => {
       qc.setQueryData(["access-matrix"], next);
-      qc.invalidateQueries({ queryKey: ["posture-checks"] });
-      setPostureCell(null);
+      afterPosture(false);
+    },
+    onError: (err: unknown) => {
+      // Like the main apply: saved, but WireGuard/firewall could not be updated yet.
+      const res = (err as { response?: { status?: number; data?: { saved?: boolean } } }).response;
+      if (res?.status === 503 && res.data?.saved) {
+        qc.invalidateQueries({ queryKey: ["access-matrix"] });
+        afterPosture(true);
+      }
     },
   });
+
+  function afterPosture(pendingApply: boolean) {
+    qc.invalidateQueries({ queryKey: ["posture-checks"] });
+    qc.invalidateQueries({ queryKey: ["topology"] });
+    qc.invalidateQueries({ queryKey: ["peers"] });
+    setPostureCell(null);
+    setSavedPending(pendingApply);
+  }
 
   function afterSave(pendingApply: boolean) {
     qc.invalidateQueries({ queryKey: ["topology"] });
@@ -240,11 +260,12 @@ export function AccessPage() {
           {postureCell && (
             <PostureCheckPicker
               id="matrix-posture"
+              orgId={groupName.get(postureCell.group)?.org_id}
               value={postureCell.ids}
               onChange={(ids) => setPostureCell({ ...postureCell, ids })}
             />
           )}
-          {savePosture.isError && <p role="alert" className="text-sm font-semibold text-danger">{t("postureChecks.matrix.saveError")}</p>}
+          {savePosture.isError && !savedPendingError(savePosture.error) && <p role="alert" className="text-sm font-semibold text-danger">{t("postureChecks.matrix.saveError")}</p>}
           <DialogFooter>
             <button type="button" onClick={() => setPostureCell(null)} className="min-h-11 rounded-full border border-outline px-5 text-sm font-semibold text-on-surface">
               {t("access.cancel")}

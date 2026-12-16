@@ -47,13 +47,14 @@ def get_matrix(db: Session, org_id: int | None = None) -> AccessMatrix:
     networks = nq.order_by(Network.name).all()
     group_ids = {g.id for g in groups}
     network_ids = {n.id for n in networks}
+    from sqlalchemy.orm import selectinload
     cells = [
-        c for c in db.query(GroupNetworkAccess).order_by(GroupNetworkAccess.group_id, GroupNetworkAccess.network_id).all()
+        c for c in db.query(GroupNetworkAccess).options(selectinload(GroupNetworkAccess.posture_checks)).order_by(GroupNetworkAccess.group_id, GroupNetworkAccess.network_id).all()
         if c.group_id in group_ids and c.network_id in network_ids
     ]
     return AccessMatrix(
         firewall_enabled=_firewall_enabled(db),
-        groups=[AccessGroup(id=g.id, name=g.name, device_count=counts.get(g.id, 0)) for g in groups],
+        groups=[AccessGroup(id=g.id, name=g.name, device_count=counts.get(g.id, 0), org_id=g.org_id) for g in groups],
         networks=[
             AccessNetwork(id=n.id, name=n.name, subnet=n.subnet, site_name=n.peer.name if n.peer else None)
             for n in networks
@@ -147,7 +148,7 @@ def check(db: Session, peer_id: int, ip: str, org_id: int | None = None) -> Acce
         if allowed:
             return AccessCheckResult(allowed=True, reason="allowed", via=[AccessVia(kind="ip_rule")], ports=matching_ports)
         failing = _posture_blocks(access, ip, None)
-        if failing:
+        if failing and _allowed_without_posture(db, peer.id, ip):
             return AccessCheckResult(allowed=False, reason="posture", via=failing)
         return AccessCheckResult(allowed=False, reason="no_network")
 
@@ -162,6 +163,9 @@ def check(db: Session, peer_id: int, ip: str, org_id: int | None = None) -> Acce
     user_rule = (
         db.query(UserNetworkAccess).filter_by(user_id=user.id, network_id=net.id).first() if user else None
     )
+    # Cells left out by per-rule posture checks do not decide anything.
+    skipped_cells = {s.rule_id for s in access.skipped if s.kind == "access"}
+    rules = [(rule, name) for rule, name in rules if rule.id not in skipped_cells]
     override = db.query(PeerOverride).filter_by(peer_id=peer.id, network_id=net.id).first()
     direct = db.query(PeerNetworkAccess).filter_by(peer_id=peer.id, network_id=net.id).first()
 
@@ -184,8 +188,18 @@ def check(db: Session, peer_id: int, ip: str, org_id: int | None = None) -> Acce
         return AccessCheckResult(allowed=False, reason="denied", via=denies, **where)
     failing = _posture_blocks(access, ip, net.id)
     if failing:
-        return AccessCheckResult(allowed=False, reason="posture", via=failing, **where)
+        if _allowed_without_posture(db, peer.id, ip):
+            return AccessCheckResult(allowed=False, reason="posture", via=failing, **where)
+        # Passing the checks would not help: a rule between groups blocks it anyway.
+        return AccessCheckResult(allowed=False, reason="denied", via=[AccessVia(kind="policy")], **where)
     return AccessCheckResult(allowed=False, reason="no_rule", **where)
+
+
+def _allowed_without_posture(db: Session, peer_id: int, ip: str) -> bool:
+    access = compile_access(db, peer_id, ignore_posture_checks=True)
+    addr = ipaddress.ip_address(ip)
+    return any(addr in ipaddress.ip_network(c, strict=False) for c in access.full) \
+        or any(rule.matches(ip) for rule in access.port_allow)
 
 
 def _posture_blocks(access, ip: str, network_id: int | None) -> list[AccessVia]:

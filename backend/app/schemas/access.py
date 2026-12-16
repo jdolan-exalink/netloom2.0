@@ -9,6 +9,7 @@ class AccessGroup(BaseModel):
     id: int
     name: str
     device_count: int
+    org_id: int = 1
 
 
 class AccessNetwork(BaseModel):

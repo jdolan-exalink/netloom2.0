@@ -13,12 +13,15 @@ interface Props {
   /** Deny rules never require posture: the picker explains it instead. */
   deny?: boolean;
   id?: string;
+  /** The rule's organization: only its checks can be required (a superadmin sees every org). */
+  orgId?: number;
 }
 
 /** "Postura requerida": the posture checks an allow rule requires (a device must pass all). */
-export function PostureCheckPicker({ value, onChange, deny = false, id = "posture-picker" }: Props) {
+export function PostureCheckPicker({ value, onChange, deny = false, id = "posture-picker", orgId }: Props) {
   const { t } = useTranslation();
-  const { data: checks = [] } = usePostureChecks();
+  const { data: all = [] } = usePostureChecks();
+  const checks = orgId === undefined ? all : all.filter((c) => c.org_id === orgId);
   const toggle = (checkId: number, on: boolean) =>
     onChange(on ? [...new Set([...value, checkId])].sort((a, b) => a - b) : value.filter((v) => v !== checkId));
 

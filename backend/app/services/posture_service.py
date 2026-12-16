@@ -192,6 +192,7 @@ def refresh(db, peers=None, now: datetime | None = None, apply: bool = True) -> 
     if peers is None:
         peers = db.query(Peer).filter(Peer.peer_type == "roadwarrior", Peer.revoked_at.is_(None)).all()
     checks = _checks_by_org(db)
+    linked = _linked_check_ids(db) if checks else set()
     changed = []
     checks_changed = []
     access_changed = False  # warn mode, or failing -> failing: nothing to re-apply
@@ -215,7 +216,9 @@ def refresh(db, peers=None, now: datetime | None = None, apply: bool = True) -> 
             peer.posture_check_results = json.dumps(results, ensure_ascii=False) if results else None
             checks_changed.append((peer, before_failing))
             # Per-rule checks apply whatever the global mode is; exempt devices are not evaluated.
-            access_changed = access_changed or (applies(peer) and before_failing != _failing_ids(results))
+            # Only checks some rule requires change what the device may reach.
+            flipped = set(before_failing) ^ set(_failing_ids(results))
+            access_changed = access_changed or (applies(peer) and bool(flipped & linked))
         if peer.posture_status == status and peer.posture_failures == encoded:
             continue
         was_quarantined = quarantined(cfg, peer)
@@ -236,6 +239,15 @@ def refresh(db, peers=None, now: datetime | None = None, apply: bool = True) -> 
     if access_changed and apply:
         apply_changes(db)
     return [p.id for p, _ in changed]
+
+
+def _linked_check_ids(db) -> set[int]:
+    """Checks at least one rule requires."""
+    from app.models.posture_check import group_network_access_posture_checks, policy_posture_checks
+    out: set[int] = set()
+    for table in (policy_posture_checks, group_network_access_posture_checks):
+        out.update(r[0] for r in db.query(table.c.posture_check_id).distinct().all())
+    return out
 
 
 def _failing_ids(results: dict) -> list[int]:
@@ -259,17 +271,20 @@ REFRESH_EVERY = timedelta(hours=1)  # an unchanged report re-stamps its time thi
 
 def stage(peer, report: dict, now: datetime | None = None) -> bool:
     """Put a heartbeat's report on the device without committing (the heartbeat commits once).
-    Returns True when it must be evaluated: a different report, or never evaluated. An unchanged
-    report only re-stamps its time once an hour (the stale window is 24 h)."""
+    Returns True when it must be evaluated: a different report, never evaluated, marked unknown,
+    or the previous report had gone stale (the device is back after more than 24 h: the same
+    report must lift what the sweep set). An unchanged report only re-stamps its time once an
+    hour (the stale window is 24 h)."""
     now = now or _utcnow()
     encoded = json.dumps(report, sort_keys=True)
     at = _reported_at(peer)
     if encoded != peer.posture_report:
         peer.posture_report, peer.posture_reported_at = encoded, now
         return True
+    was_stale = at is None or now - at > STALE_AFTER
     if at is None or now - at >= REFRESH_EVERY:
         peer.posture_reported_at = now
-    return peer.posture_status is None
+    return peer.posture_status in (None, UNKNOWN) or was_stale
 
 
 def sweep(db, now: datetime | None = None) -> list[int]:

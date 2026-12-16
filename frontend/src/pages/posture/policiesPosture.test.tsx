@@ -7,7 +7,7 @@ import type { Policy } from "@/types/network";
 import { PoliciesPage } from "@/pages/PoliciesPage";
 
 const RULE: Policy = {
-  id: 4, source_group_id: 1, source_group_name: "Soporte", dest_group_id: 2, dest_group_name: "Ventas",
+  id: 4, org_id: 1, source_group_id: 1, source_group_name: "Soporte", dest_group_id: 2, dest_group_name: "Ventas",
   dest_ip_group_id: null, dest_ip_group_name: null, direction: "both", action: "allow", enabled: true,
   posture_check_ids: [5], position: 1, created_at: "", updated_at: "",
 };
@@ -28,6 +28,8 @@ vi.mock("@/api/posture-checks", () => ({
       { id: 5, org_id: 1, name: "Firewall", description: null, min_os: {}, disk_encryption: false, antivirus: false,
         firewall: true, managed: false, rule_count: 1, failing_devices: 0 },
       { id: 6, org_id: 1, name: "Disco", description: null, min_os: {}, disk_encryption: true, antivirus: false,
+        firewall: false, managed: false, rule_count: 0, failing_devices: 0 },
+      { id: 7, org_id: 2, name: "Ajeno", description: null, min_os: {}, disk_encryption: true, antivirus: false,
         firewall: false, managed: false, rule_count: 0, failing_devices: 0 },
     ] }),
   },
@@ -69,5 +71,23 @@ describe("Postura requerida en las reglas", () => {
     expect(screen.queryByRole("button", { name: "Postura requerida de la regla 1" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
     expect(policies.update).toHaveBeenCalledWith(4, { action: "deny", enabled: true });
+  });
+
+  it("keeps the checks when a rule goes to deny and back to allow", async () => {
+    renderPage();
+    await screen.findByRole("button", { name: "Postura requerida de la regla 1" });
+    await userEvent.click(screen.getByRole("button", { name: /Permitir/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Denegar/ }));
+    expect(await within(screen.getByRole("button", { name: "Postura requerida de la regla 1" })).findByText("Firewall")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(policies.update).toHaveBeenCalledWith(4, { action: "allow", enabled: true, posture_check_ids: [5] });
+  });
+
+  it("offers only the checks of the rule's organization", async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Postura requerida de la regla 1" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByRole("checkbox", { name: "Disco" })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("checkbox", { name: "Ajeno" })).toBeNull();
   });
 });

@@ -158,16 +158,17 @@ def _rule_checks(db: Session, table, column: str, ids) -> dict[int, list[tuple[i
     return out
 
 
-def _failing_names(peer, checks: list[tuple[int, str]]) -> tuple[str, ...]:
+def _failing_names(peer, checks: list[tuple[int, str]], ignore: bool = False) -> tuple[str, ...]:
     """Names of the required checks the device fails (none if posture does not apply to it)."""
     from app.services import posture_service
-    if not checks or peer is None:
+    if ignore or not checks or peer is None:
         return ()
     failed = set(posture_service.failed_checks(peer, [cid for cid, _ in checks]))
     return tuple(sorted(name for cid, name in checks if cid in failed))
 
 
-def compile_access(db: Session, peer_id: int, force_policies: bool = False) -> AccessRules:
+def compile_access(db: Session, peer_id: int, force_policies: bool = False,
+                   ignore_posture_checks: bool = False) -> AccessRules:
     """
     Return the concrete firewall rules for a peer: destinations open on every
     port plus the port-restricted rules coming from resources.
@@ -177,6 +178,8 @@ def compile_access(db: Session, peer_id: int, force_policies: bool = False) -> A
     Only policies with enabled=True are evaluated.
 
     force_policies: when True, ignores firewall_enabled and always applies policies
+    ignore_posture_checks: as if the device passed every per-rule posture check (to explain a
+    decision in "probar un acceso"; never for enforcement)
     """
     # Step 0: Check global firewall switch — when OFF, allow everything
     # But allow force_policies to override this
@@ -255,7 +258,7 @@ def compile_access(db: Session, peer_id: int, force_policies: bool = False) -> A
                                    [ga.id for ga in group_assignments if ga.action == "allow"])
         for ga in group_assignments:
             if ga.action == "allow":
-                failing = _failing_names(peer, cell_checks.get(ga.id, []))
+                failing = _failing_names(peer, cell_checks.get(ga.id, []), ignore_posture_checks)
                 if failing:
                     # Per-rule posture: this allow only applies to devices that pass its checks.
                     skipped.append(SkippedAllow("access", ga.id, failing, network_ids=frozenset({ga.network_id})))
@@ -291,7 +294,7 @@ def compile_access(db: Session, peer_id: int, force_policies: bool = False) -> A
         """True (and recorded) when an allow policy does not apply: the device fails its checks."""
         if policy.action != "allow":
             return False
-        failing = _failing_names(peer, policy_checks.get(policy.id, []))
+        failing = _failing_names(peer, policy_checks.get(policy.id, []), ignore_posture_checks)
         if failing:
             skipped.append(SkippedAllow("policy", policy.id, failing, network_ids=frozenset(network_ids),
                                         destinations=frozenset(destinations)))

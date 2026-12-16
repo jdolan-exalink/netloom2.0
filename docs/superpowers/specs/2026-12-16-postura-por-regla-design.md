@@ -44,6 +44,14 @@ no pide nada". Es lo que falta para llegar a esa paridad.
   regla reevalúa y reaplica permisos.
 - La sincronización con MDM/EDR reevalúa también si algún check pide "administrado".
 
+- **Decisión propia (revisión):** Acceso → Postura queda abierta a los administradores de cada
+  organización (los checks son por organización); los requisitos globales solo se muestran a las
+  cuentas de sistema, porque son del servidor entero. El selector ofrece solo los checks de la
+  organización de la regla.
+- Un equipo que vuelve después de más de 24 h con el mismo reporte se reevalúa (la barrida lo
+  había dejado en "sin dato").
+- Solo se reaplican permisos cuando cambia un check que alguna regla pide.
+
 ## API (admin, por organización, auditada)
 - **Decisión propia:** `/api/posture-checks` (no `/api/v1/...`): las rutas del panel viven bajo
   `/api/` y `/api/v1/` es la API de los clientes.

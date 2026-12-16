@@ -164,7 +164,7 @@ export function PoliciesPage() {
   const [newDir, setNewDir]           = useState<"outbound" | "inbound" | "both">("both");
   const [newAction, setNewAction]     = useState<"allow" | "deny">("allow");
   const [newChecks, setNewChecks]     = useState<number[]>([]);
-  const [postureEdit, setPostureEdit] = useState<{ key: string; n: number; ids: number[] } | null>(null);
+  const [postureEdit, setPostureEdit] = useState<{ key: string; n: number; ids: number[]; orgId?: number } | null>(null);
   const { data: postureChecks = [] } = usePostureChecks();
 
   // ── Mutations ───────────────────────────────────────────────────────────────
@@ -212,6 +212,7 @@ export function PoliciesPage() {
       action:    newAction,
       enabled:   true,
       posture_check_ids: newAction === "allow" ? newChecks : [],
+      org_id: sourceGroup?.org_id,
       position:  9999,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
@@ -466,7 +467,13 @@ export function PoliciesPage() {
                     </Select>
                   </div>
                   <div className="col-span-2 md:col-span-6">
-                    <PostureCheckPicker id="new-policy-posture" value={newChecks} onChange={setNewChecks} deny={newAction === "deny"} />
+                    <PostureCheckPicker
+                      id="new-policy-posture"
+                      value={newChecks}
+                      onChange={setNewChecks}
+                      deny={newAction === "deny"}
+                      orgId={(groups ?? []).find((g: PeerGroup) => String(g.id) === newSource)?.org_id}
+                    />
                   </div>
                   <div className="flex items-end gap-2">
                     <Button size="sm" onClick={stageAddRule} disabled={!newSource || (newDestType === "group" && !newDest) || (newDestType === "ip-group" && !newIpGroup)}>
@@ -584,7 +591,8 @@ export function PoliciesPage() {
                           {/* action toggle */}
                           <td className="px-4 py-2">
                             <button
-                              onClick={() => stageUpdate(key, p.action === "allow" ? { action: "deny", posture_check_ids: [] } : { action: "allow" })}
+                              // The draft keeps the checks: a deny is sent without them (the server drops them).
+                              onClick={() => stageUpdate(key, { action: p.action === "allow" ? "deny" : "allow" })}
                               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold transition-colors ${
                                 p.action === "allow"
                                   ? "bg-green-100 text-green-700 hover:bg-green-200 dark:bg-green-900/30 dark:text-green-400"
@@ -603,7 +611,7 @@ export function PoliciesPage() {
                               <button
                                 type="button"
                                 aria-label={t("postureChecks.policies.editAria", { n: idx + 1 })}
-                                onClick={() => setPostureEdit({ key, n: idx + 1, ids: p.posture_check_ids ?? [] })}
+                                onClick={() => setPostureEdit({ key, n: idx + 1, ids: p.posture_check_ids ?? [], orgId: p.org_id })}
                                 className="inline-flex min-h-11 items-center gap-1 rounded px-2 text-xs text-on-surface hover:bg-surface-2"
                               >
                                 <ShieldCheck className="h-3 w-3 shrink-0" aria-hidden />
@@ -728,7 +736,7 @@ export function PoliciesPage() {
             <DialogDescription>{postureEdit && t("postureChecks.policies.editAria", { n: postureEdit.n })}</DialogDescription>
           </DialogHeader>
           {postureEdit && (
-            <PostureCheckPicker id="edit-policy-posture" value={postureEdit.ids} onChange={(ids) => setPostureEdit({ ...postureEdit, ids })} />
+            <PostureCheckPicker id="edit-policy-posture" orgId={postureEdit.orgId} value={postureEdit.ids} onChange={(ids) => setPostureEdit({ ...postureEdit, ids })} />
           )}
           <DialogFooter>
             <Button variant="outline" size="sm" onClick={() => setPostureEdit(null)}>{t("common.cancel")}</Button>

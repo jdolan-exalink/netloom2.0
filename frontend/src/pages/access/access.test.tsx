@@ -204,4 +204,17 @@ describe("Postura requerida en la matriz", () => {
     expect(status).toHaveTextContent("Check de postura «Firewall»");
     expect(status).toHaveTextContent("el equipo no cumple la postura");
   });
+
+  it("saved but not applied yet: closes, refetches and warns", async () => {
+    api.apply.mockRejectedValue({ response: { status: 503, data: { saved: true, applied: false } } });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Postura requerida para Soporte → LAN Planta" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(await within(dialog).findByRole("checkbox", { name: "Firewall" }));
+    const calls = api.matrix.mock.calls.length;
+    await userEvent.click(within(dialog).getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByText(/Se guardó, pero todavía no se aplicó/)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(api.matrix.mock.calls.length).toBeGreaterThan(calls);
+  });
 });
