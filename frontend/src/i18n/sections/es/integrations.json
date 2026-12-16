@@ -1,0 +1,42 @@
+{
+  "title": "Integraciones",
+  "intro": "Con qué se conecta NetLoom, en un solo lugar. Cada tarjeta dice si está andando y lleva a donde se configura.",
+  "configure": "Configurar",
+  "docs": "Ver la guía",
+  "state": {
+    "on": "Conectada",
+    "off": "Sin configurar",
+    "unknown": "Sin datos"
+  },
+  "groups": {
+    "identity": "Identidad",
+    "posture": "Postura del equipo",
+    "automation": "Automatización y métricas"
+  },
+  "cards": {
+    "sso": {
+      "title": "SSO (OpenID Connect)",
+      "desc": "Entrar al panel y a las apps con la cuenta de la empresa."
+    },
+    "scim": {
+      "title": "SCIM",
+      "desc": "Entra ID, Okta o JumpCloud crean, cambian y dan de baja personas y grupos."
+    },
+    "ad": {
+      "title": "Active Directory",
+      "desc": "Usuarios y grupos sincronizados desde el dominio."
+    },
+    "api": {
+      "title": "API y netloomctl",
+      "desc": "Tokens de API para scripts y la línea de comandos."
+    },
+    "terraform": {
+      "title": "Terraform",
+      "desc": "Redes, grupos, accesos, reglas y claves de alta como código."
+    },
+    "prometheus": {
+      "title": "Prometheus",
+      "desc": "Métricas del hub con token o sesión de admin."
+    }
+  }
+}
