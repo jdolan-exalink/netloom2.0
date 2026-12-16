@@ -5,14 +5,14 @@
   the addresses it dropped and whether private answers from public DNS are trusted.
 
 Revision ID: d0a1e5000001
-Revises: 9057e0c40001
+Revises: 51e400000001
 Create Date: 2026-12-16
 """
 import sqlalchemy as sa
 from alembic import op
 
 revision = "d0a1e5000001"
-down_revision = "9057e0c40001"
+down_revision = "51e400000001"
 branch_labels = None
 depends_on = None
 
