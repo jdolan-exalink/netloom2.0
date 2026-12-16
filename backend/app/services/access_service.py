@@ -1,5 +1,6 @@
 """Accesos: the group x network matrix, atomic batch edits and the access checker."""
 import ipaddress
+from datetime import timezone
 
 from sqlalchemy.orm import Session
 
@@ -193,6 +194,46 @@ def check(db: Session, peer_id: int, ip: str, org_id: int | None = None) -> Acce
         # Passing the checks would not help: a rule between groups blocks it anyway.
         return AccessCheckResult(allowed=False, reason="denied", via=[AccessVia(kind="policy")], **where)
     return AccessCheckResult(allowed=False, reason="no_rule", **where)
+
+
+def check_domain(db: Session, peer_id: int, name: str, org_id: int | None = None) -> AccessCheckResult:
+    """"Probar un acceso" towards a domain: only the addresses the leader's job stored for it in
+    the resources of the device's organization (never resolves). Allowed when every stored IPv4
+    address is; otherwise the result of the first blocked one (`blocked_ip`)."""
+    from app.models.ip_group import IpGroup, IpGroupDomain
+    from app.services.domain_service import _ordered
+
+    peer = db.query(Peer).filter(Peer.id == peer_id).first()
+    if peer is None or (org_id is not None and peer.org_id != org_id):
+        raise AccessError("Unknown device")
+    rows = (db.query(IpGroupDomain).join(IpGroup, IpGroup.id == IpGroupDomain.ip_group_id)
+            .filter(IpGroup.org_id == peer.org_id).all())
+    exact = [d for d in rows if d.name == name and not d.wildcard]
+    if not exact:
+        under = any(d.wildcard and (name == d.name or name.endswith(d.name[1:])) for d in rows)
+        return AccessCheckResult(allowed=False, reason="domain_wildcard" if under else "domain_unknown", domain=name)
+    ips = _ordered({ip for d in exact for ip in d.ips})
+    times = [d.resolved_at for d in exact if d.resolved_at is not None]
+    resolved_at = max(times).replace(tzinfo=timezone.utc) if times else None
+    about = {"domain": name, "resolved_ips": ips, "resolved_at": resolved_at}
+    if not ips:
+        return AccessCheckResult(allowed=False, reason="domain_unresolved", **about)
+    v4 = [ip for ip in ips if ":" not in ip]
+    if not v4:
+        return AccessCheckResult(allowed=False, reason="domain_ipv6_only", **about)
+    if not _firewall_enabled(db):
+        # Everything passes the hub, but a device only gets routes to the domain addresses its
+        # rules allow (and to its organization's networks).
+        from app.services.policy_compiler import compile_client_allowed_ips
+        routes = [ipaddress.ip_network(r, strict=False) for r in compile_client_allowed_ips(db, peer.id)]
+        unrouted = next((ip for ip in v4 if not any(
+            ipaddress.ip_address(ip) in r for r in routes if r.version == 4)), None)
+        if unrouted is not None:
+            return AccessCheckResult(allowed=False, reason="domain_no_route", blocked_ip=unrouted, **about)
+    results = [(ip, check(db, peer_id, ip, org_id=org_id)) for ip in v4]
+    blocked = next(((ip, r) for ip, r in results if not r.allowed), None)
+    ip, result = blocked or results[0]
+    return result.model_copy(update={**about, "blocked_ip": ip if blocked else None})
 
 
 def _allowed_without_posture(db: Session, peer_id: int, ip: str) -> bool:

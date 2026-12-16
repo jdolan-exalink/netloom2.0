@@ -19,6 +19,7 @@ Open-source WireGuard control plane with a web dashboard. Manage peers, branch n
 - **HTTPS support** — self-signed TLS certificates with auto-generation, configurable via API and environment variables
 - **Client sync API** — `/api/v1/client/*` endpoints for managed peer configuration and delta sync ([docs/CLIENT_API.md](docs/CLIENT_API.md))
 - **Port/protocol access rules** — allow whole networks or only some TCP/UDP/ICMP ports and ranges
+- **Domain destinations** — resources by name (`intranet.example.com`, `*.example.local`), resolved by the hub ([docs/DESTINOS-DOMINIO.md](docs/DESTINOS-DOMINIO.md))
 - **Enrollment keys** — join servers and other unattended machines without a user (`nlek_…`, single-use or reusable)
 - **Device-generated keys** — clients and agents can keep their WireGuard private key; only the public key reaches the server, with key rotation
 - **Router sync** — deploy and sync tunnels over SSH on MikroTik and OPNsense ([docs/SINCRONIZACION-ROUTERS.md](docs/SINCRONIZACION-ROUTERS.md))

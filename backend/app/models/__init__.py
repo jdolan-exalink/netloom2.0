@@ -13,7 +13,7 @@ from app.models.device import Device
 from app.models.config_revision import ConfigRevision
 from app.models.user_group import UserGroup
 from app.models.user import UserNetworkAccess
-from app.models.ip_group import IpGroup, IpGroupEntry
+from app.models.ip_group import IpGroup, IpGroupDomain, IpGroupEntry
 from app.models.router_target import RouterTarget
 from app.models.enrollment_key import EnrollmentKey
 from app.models.dns_record import DnsRecord
@@ -53,6 +53,7 @@ __all__ = [
     "ADGroupMapping",
     "IpGroup",
     "IpGroupEntry",
+    "IpGroupDomain",
     "RouterTarget",
     "EnrollmentKey",
     "DnsRecord",

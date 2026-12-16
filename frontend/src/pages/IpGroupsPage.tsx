@@ -27,35 +27,69 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Trash2, Edit, Server, MapPin, X } from "lucide-react";
-import type { IpGroup, IpGroupEntry, IpGroupEntryInput, ResourceProtocol } from "@/types/ip-group";
+import { Plus, Trash2, Edit, Server, MapPin, X, Globe, RefreshCw } from "lucide-react";
+import { parseServerDate } from "@/api/alerts";
+import { isValidDomain } from "@/lib/domain";
+import type {
+  IpGroup,
+  IpGroupDomain,
+  IpGroupDomainInput,
+  IpGroupEntry,
+  IpGroupEntryInput,
+  ResourceProtocol,
+} from "@/types/ip-group";
 import type { Network } from "@/types/network";
 
+type DestinationKind = "ip" | "domain";
+
 interface EntryDraft {
+  kind: DestinationKind;
+  /** The IP/CIDR or the domain, depending on `kind`. */
   ip_address: string;
   label: string;
   protocol: ResourceProtocol;
   port_start: string;
   port_end: string;
+  /** Domains only: accept private answers from the public DNS. */
+  trust: boolean;
 }
 
-const EMPTY_DRAFT: EntryDraft = { ip_address: "", label: "", protocol: "tcp", port_start: "", port_end: "" };
+const EMPTY_DRAFT: EntryDraft = {
+  kind: "ip",
+  ip_address: "",
+  label: "",
+  protocol: "tcp",
+  port_start: "",
+  port_end: "",
+  trust: false,
+};
 
-function draftToPayload(draft: EntryDraft, t: TFunction): { entry: IpGroupEntryInput; error?: string } {
-  const ip = draft.ip_address.trim();
-  if (!ip) return { entry: { ip_address: "" }, error: t("resources.errors.ipRequired") };
+type DraftPayload = { entry?: IpGroupEntryInput; domain?: IpGroupDomainInput; error?: string };
+
+function draftToPayload(draft: EntryDraft, t: TFunction): DraftPayload {
+  const value = draft.ip_address.trim();
+  const isDomain = draft.kind === "domain";
+  if (!value) return { error: t(isDomain ? "resources.errors.domainRequired" : "resources.errors.ipRequired") };
+  if (isDomain && !isValidDomain(value)) return { error: t("resources.errors.domainInvalid") };
+  const label = draft.label.trim() || null;
   const start = draft.port_start.trim();
   const end = draft.port_end.trim() || start;
-  if (!start) return { entry: { ip_address: ip, label: draft.label.trim() || null } };
+  let ports: Pick<IpGroupEntryInput, "protocol" | "port_start" | "port_end"> = {};
+  if (start) {
+    const from = Number(start);
+    const to = Number(end);
+    if (!Number.isInteger(from) || !Number.isInteger(to)) return { error: t("resources.errors.portNotNumber") };
+    if (from < 1 || to > 65535) return { error: t("resources.errors.portRange") };
+    if (from > to) return { error: t("resources.errors.portOrder") };
+    ports = { protocol: draft.protocol, port_start: from, port_end: to };
+  }
+  if (isDomain) return { domain: { name: value, ...ports, label, ...(draft.trust ? { trust_public_private: true } : {}) } };
+  return { entry: { ip_address: value, ...ports, label } };
+}
 
-  const from = Number(start);
-  const to = Number(end);
-  if (!Number.isInteger(from) || !Number.isInteger(to)) return { entry: { ip_address: "" }, error: t("resources.errors.portNotNumber") };
-  if (from < 1 || to > 65535) return { entry: { ip_address: "" }, error: t("resources.errors.portRange") };
-  if (from > to) return { entry: { ip_address: "" }, error: t("resources.errors.portOrder") };
-  return {
-    entry: { ip_address: ip, protocol: draft.protocol, port_start: from, port_end: to, label: draft.label.trim() || null },
-  };
+function portText(p: { protocol?: ResourceProtocol | null; port_start?: number | null; port_end?: number | null }): string | null {
+  if (p.port_start == null) return null;
+  return `${p.protocol}/${p.port_start === p.port_end ? p.port_start : `${p.port_start}-${p.port_end}`}`;
 }
 
 function EntryDraftForm({
@@ -74,17 +108,36 @@ function EntryDraftForm({
   const { t } = useTranslation();
   const field = "min-h-9 rounded-md border border-outline-variant bg-surface px-3 text-sm text-on-surface";
   const hasPort = draft.port_start.trim().length > 0;
+  const isDomain = draft.kind === "domain";
+  const kindButton = (kind: DestinationKind, text: string) => (
+    <button
+      type="button"
+      aria-pressed={draft.kind === kind}
+      onClick={() => onChange({ ...draft, kind })}
+      className={`min-h-8 rounded-full px-3 text-xs font-semibold ${
+        draft.kind === kind ? "bg-primary text-on-primary" : "text-on-surface-variant hover:bg-surface-2"
+      }`}
+    >
+      {text}
+    </button>
+  );
   return (
     <div className="space-y-2">
+      <div role="group" aria-label={t("resources.entry.kindLabel")} className="inline-flex gap-1 rounded-full border border-outline-variant p-0.5">
+        {kindButton("ip", t("resources.entry.kindIp"))}
+        {kindButton("domain", t("resources.entry.kindDomain"))}
+      </div>
       <div className="flex flex-wrap items-end gap-2">
         <div className="space-y-1">
-          <Label htmlFor="entry-ip" className="text-xs">{t("resources.entry.ipOrCidr")}</Label>
+          <Label htmlFor="entry-ip" className="text-xs">
+            {isDomain ? t("resources.entry.domain") : t("resources.entry.ipOrCidr")}
+          </Label>
           <Input
             id="entry-ip"
             value={draft.ip_address}
             onChange={(e) => onChange({ ...draft, ip_address: e.target.value })}
-            placeholder="192.168.70.4"
-            className={field}
+            placeholder={isDomain ? t("resources.entry.domainPlaceholder") : "192.168.70.4"}
+            className={`${field} ${isDomain ? "w-64" : ""}`}
           />
         </div>
         <div className="space-y-1">
@@ -144,6 +197,20 @@ function EntryDraftForm({
       <p className="text-xs text-on-surface-variant">
         {t("resources.entry.hint")}
       </p>
+      {isDomain && <p className="text-xs text-on-surface-variant">{t("resources.entry.domainHint")}</p>}
+      {isDomain && (
+        <div className="space-y-1">
+          <label className="flex items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              checked={draft.trust}
+              onChange={(e) => onChange({ ...draft, trust: e.target.checked })}
+            />
+            {t("resources.domain.trust")}
+          </label>
+          {draft.trust && <p className="text-xs text-warning" role="note">{t("resources.domain.trustWarning")}</p>}
+        </div>
+      )}
     </div>
   );
 }
@@ -172,14 +239,117 @@ function EntryRow({ entry, onDelete, deleting }: { entry: IpGroupEntry; onDelete
   );
 }
 
+function DomainRow({
+  domain,
+  onDelete,
+  deleting,
+  onTrust,
+}: {
+  domain: IpGroupDomain;
+  onDelete: () => void;
+  deleting?: boolean;
+  onTrust?: (trust: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const ips = domain.resolved_ips ?? [];
+  const dropped = domain.dropped ?? [];
+  const stale = dropped.filter((d) => d.reason === "stale");
+  const rejected = dropped.filter((d) => d.reason !== "stale");
+  const listOf = (items: { ip: string; reason: string }[]) =>
+    items.map((d) => `${d.ip} (${t(`resources.domain.reason.${d.reason}`, { defaultValue: d.reason })})`).join(", ");
+  return (
+    <div className="text-sm bg-surface-2/30 rounded-md px-3 py-1.5 space-y-1" data-testid={`domain-${domain.id}`}>
+      <div className="flex items-center gap-2">
+        <Globe className="h-3 w-3 text-on-surface-variant shrink-0" aria-hidden="true" />
+        <code className="font-mono text-xs">{domain.name}</code>
+        {domain.port_label ? (
+          <Badge variant="outline" className="text-xs py-0 font-mono">{domain.port_label}</Badge>
+        ) : (
+          <span className="text-[11px] text-on-surface-variant">{t("resources.entry.allPorts")}</span>
+        )}
+        {domain.wildcard && <Badge variant="secondary" className="text-xs py-0">{t("resources.domain.dnsOnly")}</Badge>}
+        {domain.label && <Badge variant="secondary" className="text-xs py-0">{domain.label}</Badge>}
+        <button
+          onClick={onDelete}
+          disabled={deleting}
+          aria-label={t("resources.domain.remove", { name: domain.name })}
+          className="ml-auto grid h-8 w-8 place-items-center rounded-full text-on-surface-variant hover:bg-danger/10 hover:text-danger disabled:opacity-50"
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+      {domain.wildcard ? (
+        <p className="text-[11px] text-on-surface-variant">{t("resources.domain.wildcardNote")}</p>
+      ) : (
+        <div className="space-y-0.5 pl-5">
+          {ips.length > 0 && (
+            <ul className="flex flex-wrap gap-1" aria-label={domain.name}>
+              {ips.map((ip) => (
+                <li key={ip}>
+                  <code
+                    className={`font-mono text-[11px] rounded px-1 ${ip.includes(":") ? "text-on-surface-variant line-through" : "bg-surface-2"}`}
+                    title={ip.includes(":") ? t("resources.domain.ipv6") : undefined}
+                  >
+                    {ip}
+                  </code>
+                </li>
+              ))}
+            </ul>
+          )}
+          {ips.some((ip) => ip.includes(":")) && (
+            <p className="text-[11px] text-on-surface-variant">{t("resources.domain.ipv6")}</p>
+          )}
+          <p className="text-[11px] text-on-surface-variant">
+            {domain.resolved_at
+              ? t("resources.domain.resolvedAt", { when: parseServerDate(domain.resolved_at).toLocaleString() })
+              : !domain.last_error && t("resources.domain.pending")}
+          </p>
+          {domain.last_error && (
+            <p className="text-[11px] text-danger" role="alert">
+              {t("resources.domain.error", { error: domain.last_error })}
+              {ips.length > 0 && <> {t("resources.domain.keptIps")}</>}
+            </p>
+          )}
+          {stale.length > 0 && (
+            <p className="text-[11px] text-danger">{t("resources.domain.staleDropped", { list: stale.map((d) => d.ip).join(", ") })}</p>
+          )}
+          {rejected.length > 0 && (
+            <p className="text-[11px] text-warning">{t("resources.domain.dropped", { list: listOf(rejected) })}</p>
+          )}
+          {onTrust && (
+            <label className="flex items-center gap-2 text-[11px] text-on-surface-variant">
+              <input
+                type="checkbox"
+                checked={!!domain.trust_public_private}
+                onChange={(e) => onTrust(e.target.checked)}
+              />
+              {t("resources.domain.trust")}
+            </label>
+          )}
+          {domain.trust_public_private && <p className="text-[11px] text-warning">{t("resources.domain.trustWarning")}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+type RemoveTarget = { groupId: number; kind: DestinationKind; id: number; target: string };
+
 export function IpGroupsPage() {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const [entryToDelete, setEntryToDelete] = useState<{ groupId: number; entry: IpGroupEntry } | null>(null);
+  const [entryToDelete, setEntryToDelete] = useState<RemoveTarget | null>(null);
+  const [viewingGroupId, setViewingGroupId] = useState<number | null>(null);
 
   const { data: ipGroups = [], isLoading } = useQuery({
     queryKey: ["ip-groups"],
     queryFn: () => ipGroupsApi.list().then((r) => r.data),
+    // While a resource with domains is open, keep its resolution fresh (the hub resolves in the background).
+    refetchInterval: (query) =>
+      viewingGroupId !== null &&
+      (query.state.data ?? []).some((g) => g.id === viewingGroupId && (g.domains?.length ?? 0) > 0)
+        ? 10_000
+        : false,
   });
 
   const { data: networks = [] } = useQuery({
@@ -189,7 +359,9 @@ export function IpGroupsPage() {
 
   // ── Dialogs ──
   const [showCreate, setShowCreate] = useState(false);
-  const [viewingGroup, setViewingGroup] = useState<IpGroup | null>(null);
+  // Always the fresh copy from the list, so new destinations and resolutions show up.
+  const viewingGroup = ipGroups.find((g) => g.id === viewingGroupId) ?? null;
+  const setViewingGroup = (g: IpGroup | null) => setViewingGroupId(g ? g.id : null);
   const [deleteConfirm, setDeleteConfirm] = useState<IpGroup | null>(null);
 
   // ── Create form ──
@@ -197,6 +369,7 @@ export function IpGroupsPage() {
   const [newNetworkId, setNewNetworkId] = useState("");
   const [newDescription, setNewDescription] = useState("");
   const [newEntries, setNewEntries] = useState<IpGroupEntryInput[]>([]);
+  const [newDomains, setNewDomains] = useState<IpGroupDomainInput[]>([]);
   const [newDraft, setNewDraft] = useState<EntryDraft>(EMPTY_DRAFT);
   const [newDraftError, setNewDraftError] = useState("");
 
@@ -233,10 +406,31 @@ export function IpGroupsPage() {
     onError: (err) => setDetailDraftError(errorText(err)),
   });
 
+  const addDomainMutation = useMutation({
+    mutationFn: ({ groupId, domain }: { groupId: number; domain: IpGroupDomainInput }) =>
+      ipGroupsApi.addDomain(groupId, domain),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["ip-groups"] });
+      setDetailDraft({ ...EMPTY_DRAFT, kind: "domain" });
+      setDetailDraftError("");
+    },
+    onError: (err) => setDetailDraftError(errorText(err)),
+  });
+
   const deleteEntryMutation = useMutation({
-    mutationFn: ({ groupId, entryId }: { groupId: number; entryId: number }) =>
-      ipGroupsApi.deleteEntry(groupId, entryId),
+    mutationFn: ({ groupId, kind, id }: RemoveTarget) =>
+      kind === "domain" ? ipGroupsApi.deleteDomain(groupId, id) : ipGroupsApi.deleteEntry(groupId, id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["ip-groups"] }),
+  });
+
+  const trustMutation = useMutation({
+    mutationFn: ({ groupId, domainId, trust }: { groupId: number; domainId: number; trust: boolean }) =>
+      ipGroupsApi.updateDomain(groupId, domainId, { trust_public_private: trust }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["ip-groups"] }),
+  });
+
+  const resolveMutation = useMutation({
+    mutationFn: (groupId: number) => ipGroupsApi.resolve(groupId),
   });
 
   const resetCreateForm = () => {
@@ -244,16 +438,29 @@ export function IpGroupsPage() {
     setNewNetworkId("");
     setNewDescription("");
     setNewEntries([]);
+    setNewDomains([]);
     setNewDraft(EMPTY_DRAFT);
     setNewDraftError("");
   };
 
   const handleAddEntryToForm = () => {
-    const { entry, error } = draftToPayload(newDraft, t);
+    const { entry, domain, error } = draftToPayload(newDraft, t);
     if (error) {
       setNewDraftError(error);
       return;
     }
+    if (domain) {
+      const name = domain.name.toLowerCase().replace(/\.$/, "");
+      if (newDomains.some((d) => d.name.toLowerCase().replace(/\.$/, "") === name && (d.port_start ?? null) === (domain.port_start ?? null))) {
+        setNewDraftError(t("resources.errors.duplicate"));
+        return;
+      }
+      setNewDraftError("");
+      setNewDomains((prev) => [...prev, domain]);
+      setNewDraft({ ...EMPTY_DRAFT, kind: "domain" });
+      return;
+    }
+    if (!entry) return;
     if (newEntries.some((e) => e.ip_address === entry.ip_address && (e.port_start ?? null) === (entry.port_start ?? null))) {
       setNewDraftError(t("resources.errors.duplicate"));
       return;
@@ -270,18 +477,23 @@ export function IpGroupsPage() {
       network_id: parseInt(newNetworkId),
       description: newDescription || undefined,
       entries: newEntries,
+      ...(newDomains.length > 0 ? { domains: newDomains } : {}),
     });
   };
 
   const handleAddEntry = () => {
     if (!viewingGroup) return;
-    const { entry, error } = draftToPayload(detailDraft, t);
+    const { entry, domain, error } = draftToPayload(detailDraft, t);
     if (error) {
       setDetailDraftError(error);
       return;
     }
-    addEntryMutation.mutate({ groupId: viewingGroup.id, entry });
+    if (domain) addDomainMutation.mutate({ groupId: viewingGroup.id, domain });
+    else if (entry) addEntryMutation.mutate({ groupId: viewingGroup.id, entry });
   };
+
+  const viewingDomains = viewingGroup?.domains ?? [];
+  const hasExactDomains = viewingDomains.some((d) => !d.wildcard);
 
   return (
     <div className="space-y-4">
@@ -362,6 +574,32 @@ export function IpGroupsPage() {
                   ))}
                 </div>
               )}
+              {newDomains.length > 0 && (
+                <div className="space-y-1 mt-2">
+                  {newDomains.map((d, i) => (
+                    <div key={`${d.name}-${d.port_start ?? "all"}-${i}`} className="flex items-center gap-2 text-sm bg-surface-2/30 rounded-md px-3 py-1.5">
+                      <Globe className="h-3 w-3 text-on-surface-variant" aria-hidden="true" />
+                      <code className="font-mono text-xs">{d.name}</code>
+                      {portText(d) ? (
+                        <Badge variant="outline" className="text-xs py-0 font-mono">{portText(d)}</Badge>
+                      ) : (
+                        <span className="text-[11px] text-on-surface-variant">{t("resources.entry.allPorts")}</span>
+                      )}
+                      {d.name.trim().startsWith("*.") && (
+                        <Badge variant="secondary" className="text-xs py-0">{t("resources.domain.dnsOnly")}</Badge>
+                      )}
+                      {d.label && <Badge variant="secondary" className="text-xs py-0">{d.label}</Badge>}
+                      <button
+                        onClick={() => setNewDomains((prev) => prev.filter((_, j) => j !== i))}
+                        aria-label={t("resources.domain.remove", { name: d.name })}
+                        className="ml-auto text-on-surface-variant hover:text-danger"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {createMutation.isError && (
@@ -429,7 +667,7 @@ export function IpGroupsPage() {
                       <code className="text-xs ml-1 font-mono">{g.subnet}</code>
                     </td>
                     <td className="px-4 py-2">
-                      <Badge variant="secondary" className="text-xs">{g.entry_count}</Badge>
+                      <Badge variant="secondary" className="text-xs">{g.entry_count + (g.domain_count ?? 0)}</Badge>
                     </td>
                     <td className="px-4 py-2 text-xs text-on-surface-variant max-w-[200px] truncate">
                       {g.description || "—"}
@@ -458,6 +696,7 @@ export function IpGroupsPage() {
           setViewingGroup(null);
           setDetailDraft(EMPTY_DRAFT);
           setDetailDraftError("");
+          resolveMutation.reset();
         }
       }}>
         <DialogContent className="max-w-lg">
@@ -477,11 +716,11 @@ export function IpGroupsPage() {
               draft={detailDraft}
               onChange={setDetailDraft}
               onSubmit={handleAddEntry}
-              error={detailDraftError || (addEntryMutation.isError ? errorText(addEntryMutation.error) : "")}
-              disabled={addEntryMutation.isPending}
+              error={detailDraftError}
+              disabled={addEntryMutation.isPending || addDomainMutation.isPending}
             />
 
-            {viewingGroup?.entries.length === 0 && (
+            {viewingGroup?.entries.length === 0 && viewingDomains.length === 0 && (
               <p className="text-xs text-on-surface-variant text-center py-2">{t("resources.entry.none")}</p>
             )}
 
@@ -491,10 +730,63 @@ export function IpGroupsPage() {
                   key={e.id}
                   entry={e}
                   deleting={deleteEntryMutation.isPending}
-                  onDelete={() => setEntryToDelete({ groupId: viewingGroup.id, entry: e })}
+                  onDelete={() =>
+                    setEntryToDelete({
+                      groupId: viewingGroup.id,
+                      kind: "ip",
+                      id: e.id,
+                      target: `${e.ip_address}${e.port_label ? ` (${e.port_label})` : ""}`,
+                    })
+                  }
+                />
+              ))}
+              {viewingDomains.map((d) => (
+                <DomainRow
+                  key={`d-${d.id}`}
+                  domain={d}
+                  deleting={deleteEntryMutation.isPending}
+                  onTrust={
+                    viewingGroup
+                      ? (trust) => trustMutation.mutate({ groupId: viewingGroup.id, domainId: d.id, trust })
+                      : undefined
+                  }
+                  onDelete={() =>
+                    viewingGroup &&
+                    setEntryToDelete({
+                      groupId: viewingGroup.id,
+                      kind: "domain",
+                      id: d.id,
+                      target: `${d.name}${d.port_label ? ` (${d.port_label})` : ""}`,
+                    })
+                  }
                 />
               ))}
             </div>
+
+            {viewingDomains.length > 0 && (
+              <div className="space-y-2 border-t border-outline-variant pt-3">
+                <p className="text-xs text-on-surface-variant">{t("resources.domain.dnsNote")}</p>
+                {hasExactDomains && <p className="text-xs text-on-surface-variant">{t("resources.domain.bestEffort")}</p>}
+                {hasExactDomains && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => viewingGroup && resolveMutation.mutate(viewingGroup.id)}
+                      disabled={resolveMutation.isPending}
+                    >
+                      <RefreshCw className="h-4 w-4 mr-1" aria-hidden="true" /> {t("resources.domain.resolveNow")}
+                    </Button>
+                    {resolveMutation.isSuccess && (
+                      <span className="text-xs text-on-surface-variant" role="status">{t("resources.domain.resolveQueued")}</span>
+                    )}
+                    {resolveMutation.isError && (
+                      <span className="text-xs text-danger" role="alert">{errorText(resolveMutation.error)}</span>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </DialogContent>
       </Dialog>
@@ -503,16 +795,13 @@ export function IpGroupsPage() {
         open={entryToDelete !== null}
         danger
         busy={deleteEntryMutation.isPending}
-        title={t("resources.removeEntry.title", { target: `${entryToDelete?.entry.ip_address ?? ""}${entryToDelete?.entry.port_label ? ` (${entryToDelete.entry.port_label})` : ""}` })}
+        title={t("resources.removeEntry.title", { target: entryToDelete?.target ?? "" })}
         body={t("resources.removeEntry.body")}
         action={t("resources.removeEntry.action")}
         onCancel={() => setEntryToDelete(null)}
         onConfirm={() => {
           if (!entryToDelete) return;
-          deleteEntryMutation.mutate(
-            { groupId: entryToDelete.groupId, entryId: entryToDelete.entry.id },
-            { onSettled: () => setEntryToDelete(null) },
-          );
+          deleteEntryMutation.mutate(entryToDelete, { onSettled: () => setEntryToDelete(null) });
         }}
       />
 

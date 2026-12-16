@@ -1,5 +1,5 @@
 import client from "./client";
-import type { IpGroup, IpGroupEntry, IpGroupEntryInput } from "@/types/ip-group";
+import type { IpGroup, IpGroupDomain, IpGroupDomainInput, IpGroupEntry, IpGroupEntryInput } from "@/types/ip-group";
 
 export const ipGroupsApi = {
   list: (networkId?: number) => {
@@ -9,7 +9,13 @@ export const ipGroupsApi = {
 
   get: (id: number) => client.get<IpGroup>(`/ip-groups/${id}`),
 
-  create: (data: { name: string; network_id: number; description?: string; entries?: IpGroupEntryInput[] }) =>
+  create: (data: {
+    name: string;
+    network_id: number;
+    description?: string;
+    entries?: IpGroupEntryInput[];
+    domains?: IpGroupDomainInput[];
+  }) =>
     client.post<IpGroup>("/ip-groups", data),
 
   update: (id: number, data: { name?: string; description?: string }) =>
@@ -25,4 +31,16 @@ export const ipGroupsApi = {
 
   deleteEntry: (ipGroupId: number, entryId: number) =>
     client.delete(`/ip-groups/${ipGroupId}/entries/${entryId}`),
+
+  addDomain: (ipGroupId: number, domain: IpGroupDomainInput) =>
+    client.post<IpGroupDomain>(`/ip-groups/${ipGroupId}/domains`, domain),
+
+  updateDomain: (ipGroupId: number, domainId: number, data: { trust_public_private?: boolean; label?: string | null }) =>
+    client.patch<IpGroupDomain>(`/ip-groups/${ipGroupId}/domains/${domainId}`, data),
+
+  deleteDomain: (ipGroupId: number, domainId: number) =>
+    client.delete(`/ip-groups/${ipGroupId}/domains/${domainId}`),
+
+  /** Queues the resource's exact domains for the hub's resolver (once every 30 s). */
+  resolve: (ipGroupId: number) => client.post<{ queued: number }>(`/ip-groups/${ipGroupId}/resolve`),
 };

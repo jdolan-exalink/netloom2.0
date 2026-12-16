@@ -645,10 +645,10 @@
     "check": {
       "title": "Probar un acceso",
       "from": "Desde",
-      "to": "Hacia (IP)",
+      "to": "Hacia (IP o dominio)",
       "choose": "Elegí un equipo",
       "submit": "Probar",
-      "invalidIp": "Escribí una IP válida, por ejemplo 10.10.10.25",
+      "invalidIp": "Escribí una IP o un dominio válido, por ejemplo 10.10.10.25 o intranet.empresa.com",
       "allowed": "Permitido",
       "blocked": "Bloqueado",
       "by": "por {{via}}",
@@ -659,10 +659,18 @@
         "no_rule": "Ninguna regla lo permite, así que se bloquea por defecto.",
         "no_network": "Esa IP no pertenece a ninguna red cargada en NetLoom.",
         "disabled": "El equipo está suspendido.",
-        "posture": "Una regla lo permitiría, pero el equipo no cumple la postura que esa regla pide."
+        "posture": "Una regla lo permitiría, pero el equipo no cumple la postura que esa regla pide.",
+        "domain_unknown": "Ese dominio no está en ningún recurso. Al probar no se resuelven nombres: probá con la IP.",
+        "domain_unresolved": "El hub todavía no resolvió ese dominio (o falla hace más de 24 h): no abre nada.",
+        "domain_wildcard": "Lo cubre un comodín, que es solo DNS y no abre nada por sí mismo. Probá con la IP a la que resuelve.",
+        "domain_ipv6_only": "Ese dominio solo tiene direcciones IPv6, que el firewall del hub no aplica.",
+        "domain_no_route": "El firewall está apagado, pero las rutas hacia un dominio siguen las reglas: este equipo no recibe ruta a esa IP."
       },
       "network": "Red: {{name}}",
-      "ports": "Solo puertos: {{ports}}"
+      "ports": "Solo puertos: {{ports}}",
+      "domainIps": "{{domain}} resuelve a {{ips}}",
+      "domainResolvedAt": "Resuelto: {{when}}",
+      "blockedIp": "Bloqueado hacia {{ip}}"
     },
     "savedPending": "Se guardó, pero todavía no se aplicó a la VPN: el servidor no pudo actualizar WireGuard o el firewall. Revisá el estado del servidor en Ajustes.",
     "via": {

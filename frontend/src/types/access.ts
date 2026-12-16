@@ -17,12 +17,30 @@ export interface AccessChange {
 
 export interface AccessCheckResult {
   allowed: boolean;
-  reason: "firewall_off" | "allowed" | "denied" | "no_rule" | "no_network" | "disabled" | "posture";
+  reason:
+    | "firewall_off"
+    | "allowed"
+    | "denied"
+    | "no_rule"
+    | "no_network"
+    | "disabled"
+    | "posture"
+    | "domain_unknown"
+    | "domain_unresolved"
+    | "domain_wildcard"
+    | "domain_ipv6_only"
+    | "domain_no_route";
   network_id: number | null;
   network_name: string | null;
   via: { kind: "group" | "user" | "override" | "direct" | "ip_rule" | "policy" | "posture_check"; name: string | null }[];
   /** When access is limited to specific ports, e.g. ["192.168.70.4 tcp/5432"]. */
   ports?: string[];
+  /** A domain destination: the addresses the hub stored for it (never resolved for the test). */
+  domain?: string | null;
+  resolved_ips?: string[];
+  resolved_at?: string | null;
+  /** When one of the domain's addresses is blocked: which (the rest of the result explains it). */
+  blocked_ip?: string | null;
 }
 
 export interface Enforcement {
