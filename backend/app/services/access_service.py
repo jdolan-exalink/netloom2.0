@@ -221,6 +221,15 @@ def check_domain(db: Session, peer_id: int, name: str, org_id: int | None = None
     v4 = [ip for ip in ips if ":" not in ip]
     if not v4:
         return AccessCheckResult(allowed=False, reason="domain_ipv6_only", **about)
+    if not _firewall_enabled(db):
+        # Everything passes the hub, but a device only gets routes to the domain addresses its
+        # rules allow (and to its organization's networks).
+        from app.services.policy_compiler import compile_client_allowed_ips
+        routes = [ipaddress.ip_network(r, strict=False) for r in compile_client_allowed_ips(db, peer.id)]
+        unrouted = next((ip for ip in v4 if not any(
+            ipaddress.ip_address(ip) in r for r in routes if r.version == 4)), None)
+        if unrouted is not None:
+            return AccessCheckResult(allowed=False, reason="domain_no_route", blocked_ip=unrouted, **about)
     results = [(ip, check(db, peer_id, ip, org_id=org_id)) for ip in v4]
     blocked = next(((ip, r) for ip, r in results if not r.allowed), None)
     ip, result = blocked or results[0]

@@ -28,7 +28,8 @@ export interface AccessCheckResult {
     | "domain_unknown"
     | "domain_unresolved"
     | "domain_wildcard"
-    | "domain_ipv6_only";
+    | "domain_ipv6_only"
+    | "domain_no_route";
   network_id: number | null;
   network_name: string | null;
   via: { kind: "group" | "user" | "override" | "direct" | "ip_rule" | "policy" | "posture_check"; name: string | null }[];

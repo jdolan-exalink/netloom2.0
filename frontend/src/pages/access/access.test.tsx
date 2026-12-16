@@ -169,6 +169,17 @@ describe("Probar un acceso", () => {
     expect(result).toHaveTextContent("Bloqueado hacia 172.16.5.9");
   });
 
+  it("explains that routes to a domain follow the rules with the firewall off", async () => {
+    api.check.mockResolvedValue({ data: { allowed: false, reason: "domain_no_route", network_id: null, network_name: null,
+      via: [], ports: [], domain: "intranet.empresa.com", resolved_ips: ["172.16.5.9"], resolved_at: null, blocked_ip: "172.16.5.9" } });
+    renderPage();
+    await screen.findByRole("button", { name: "Soporte → LAN Planta" });
+    await userEvent.selectOptions(await screen.findByLabelText("Desde"), "7");
+    await userEvent.type(screen.getByLabelText("Hacia (IP o dominio)"), "intranet.empresa.com");
+    await userEvent.click(screen.getByRole("button", { name: "Probar" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("las rutas hacia un dominio siguen las reglas");
+  });
+
   it("explains a domain only a wildcard covers", async () => {
     api.check.mockResolvedValue({ data: { allowed: false, reason: "domain_wildcard", network_id: null, network_name: null,
       via: [], ports: [], domain: "erp.empresa.local", resolved_ips: [], resolved_at: null, blocked_ip: null } });

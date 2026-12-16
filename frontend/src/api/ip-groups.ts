@@ -35,6 +35,9 @@ export const ipGroupsApi = {
   addDomain: (ipGroupId: number, domain: IpGroupDomainInput) =>
     client.post<IpGroupDomain>(`/ip-groups/${ipGroupId}/domains`, domain),
 
+  updateDomain: (ipGroupId: number, domainId: number, data: { trust_public_private?: boolean; label?: string | null }) =>
+    client.patch<IpGroupDomain>(`/ip-groups/${ipGroupId}/domains/${domainId}`, data),
+
   deleteDomain: (ipGroupId: number, domainId: number) =>
     client.delete(`/ip-groups/${ipGroupId}/domains/${domainId}`),
 

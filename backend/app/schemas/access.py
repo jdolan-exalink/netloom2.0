@@ -61,9 +61,11 @@ class AccessCheckResult(BaseModel):
     allowed: bool
     # posture: an allow covered the address but the device fails its posture checks (via names them)
     # domain_*: the destination was a domain that could not be checked from stored data
-    # (unknown in the resources, not resolved yet, only a wildcard covers it, only IPv6).
+    # (unknown in the resources, not resolved yet, only a wildcard covers it, only IPv6), or the
+    # firewall is off but the device gets no route to it (routes to domains follow the rules).
     reason: Literal["firewall_off", "allowed", "denied", "no_rule", "no_network", "disabled", "posture",
-                    "domain_unknown", "domain_unresolved", "domain_wildcard", "domain_ipv6_only"]
+                    "domain_unknown", "domain_unresolved", "domain_wildcard", "domain_ipv6_only",
+                    "domain_no_route"]
     network_id: int | None = None
     network_name: str | None = None
     via: list[AccessVia] = []

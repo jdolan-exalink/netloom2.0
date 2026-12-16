@@ -483,10 +483,12 @@ domains) so only those names go to the tunnel. A rule whose servers do not answe
 never fall back to public resolvers for them.
 
 Entries may also come from **domain destinations** of resources the device may reach
-([docs/DESTINOS-DOMINIO.md](DESTINOS-DOMINIO.md)), with the hub's own DNS address (on the device's
-VPN network) as the only server, and only while the internal DNS is on. A wildcard resource
-`*.example.local` arrives as `example.local`. As for every entry, `domain` covers that name and
-everything below it; if a forwarding rule has the same domain, only the rule is listed:
+([docs/DESTINOS-DOMINIO.md](DESTINOS-DOMINIO.md)), only while the internal DNS is on. Their server
+is the one the hub resolved the name with: the servers of the organization's forwarding rule that
+covers the name and applies to the device, else the hub's own DNS address (on the device's VPN
+network). A wildcard resource `*.example.local` arrives as `example.local`. As for every entry,
+`domain` covers that name and everything below it; a domain already covered by a listed entry is
+not repeated:
 
 ```json
 "dns_routes": [{"domain": "corp.local", "servers": ["10.10.10.53"]},

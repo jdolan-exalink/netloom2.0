@@ -663,7 +663,8 @@
         "domain_unknown": "Ese dominio no está en ningún recurso. Al probar no se resuelven nombres: probá con la IP.",
         "domain_unresolved": "El hub todavía no resolvió ese dominio (o falla hace más de 24 h): no abre nada.",
         "domain_wildcard": "Lo cubre un comodín, que es solo DNS y no abre nada por sí mismo. Probá con la IP a la que resuelve.",
-        "domain_ipv6_only": "Ese dominio solo tiene direcciones IPv6, que el firewall del hub no aplica."
+        "domain_ipv6_only": "Ese dominio solo tiene direcciones IPv6, que el firewall del hub no aplica.",
+        "domain_no_route": "El firewall está apagado, pero las rutas hacia un dominio siguen las reglas: este equipo no recibe ruta a esa IP."
       },
       "network": "Red: {{name}}",
       "ports": "Solo puertos: {{ports}}",

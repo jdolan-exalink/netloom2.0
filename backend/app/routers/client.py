@@ -696,7 +696,10 @@ def get_full_config(
     device_key = _device_key(request)
     approval_status = approval_service.session_status(db, peer, device_key)
     entitled = _entitled(db, peer, request)
-    allowed_ips = compile_client_allowed_ips(db, peer.id) if entitled else []
+    from app.services.policy_compiler import domain_access
+    # Compiled once and shared by the routes and the DNS of domain destinations.
+    domains = domain_access(db, peer)
+    allowed_ips = compile_client_allowed_ips(db, peer.id, access=domains) if entitled else []
     revision = peer.config_revision
     # Peers of an extra overlay talk to its interface (own key, endpoint and port).
     from app.services.overlay_service import server_view
@@ -718,7 +721,7 @@ def get_full_config(
         session_expires_at=session_expiry_service.expires_at_utc(real_cfg, peer),
         revision=revision,
         # An expired session reaches nothing, not even the hub's DNS: leave the system resolver alone.
-        dns_routes=[] if cut_off else routes_for(db, peer),
+        dns_routes=[] if cut_off else routes_for(db, peer, access=domains),
         server=WireGuardServerConfig(
             public_key=server_cfg.public_key,
             endpoint=server_cfg.endpoint,

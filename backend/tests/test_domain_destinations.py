@@ -452,3 +452,166 @@ def test_check_a_domain_whose_addresses_are_partly_denied(api):
     body = _check(api, "intranet.empresa.com")
     assert body["allowed"] is False
     assert body["blocked_ip"] == "172.16.5.9"
+
+
+# ── Review fixes: routing, DNS choice and cost ──────────────────────────────
+
+def test_a_resource_also_denied_gives_no_dns_route(lab):
+    from app.services import dns_service
+    db = lab["db"]
+    blockers = PeerGroup(name="Bloqueados")
+    db.add(blockers)
+    db.flush()
+    db.add_all([PeerGroupMember(peer_id=lab["peer"].id, group_id=blockers.id),
+                Policy(source_group_id=blockers.id, dest_ip_group_id=lab["res"].id, action="deny", direction="outbound")])
+    db.commit()
+    assert dns_service.routes_for(db, lab["peer"]) == []
+
+
+def test_the_endpoint_never_reaches_allowed_ips(lab):
+    from app.services.policy_compiler import compile_client_allowed_ips
+    db = lab["db"]
+    db.query(ServerConfig).update({"endpoint": "172.16.5.9"})
+    db.commit()
+    assert "172.16.5.9/32" not in compile_client_allowed_ips(db, lab["peer"].id)
+
+
+def test_a_forward_rule_covering_the_domain_is_enough(lab):
+    from app.models.dns_forward import DnsForward
+    from app.services import dns_service
+    db = lab["db"]
+    db.add(DnsForward(org_id=1, domain="empresa.com", servers="10.10.10.53"))
+    db.commit()
+    routes = dns_service.routes_for(db, lab["peer"])
+    assert {"domain": "empresa.com", "servers": ["10.10.10.53"]} in routes
+    assert not [r for r in routes if r["domain"] == "intranet.empresa.com"]  # covered by the rule (suffix)
+
+
+def test_a_group_limited_rule_that_does_not_apply_leaves_the_hub(lab):
+    from app.models.dns_forward import DnsForward
+    from app.services import dns_service
+    db = lab["db"]
+    other = PeerGroup(name="Otros")
+    db.add(other)
+    db.flush()
+    db.add(DnsForward(org_id=1, domain="empresa.com", servers="10.10.10.53", group_ids=f"[{other.id}]"))
+    db.commit()
+    routes = dns_service.routes_for(db, lab["peer"])
+    assert {"domain": "intranet.empresa.com", "servers": ["100.79.0.1"]} in routes
+    assert not [r for r in routes if r["domain"] == "empresa.com"]
+
+
+def test_another_organization_on_wg0_routes_to_its_own_rule(lab):
+    """wg0 applies only the Default organization's rules: an organization B device reaches its
+    rule's servers directly, the same servers the hub's job resolved with."""
+    from app.models.dns_forward import DnsForward
+    from app.models.organization import Organization
+    from app.services import dns_service
+    db = lab["db"]
+    org = Organization(name="B", slug="b")
+    db.add(org)
+    db.flush()
+    for obj in (lab["net"], lab["group"], lab["peer"], lab["res"]):
+        obj.org_id = org.id
+    db.add(DnsForward(org_id=org.id, domain="empresa.com", servers="10.10.10.53"))
+    db.commit()
+    routes = dns_service.routes_for(db, lab["peer"])
+    assert {"domain": "intranet.empresa.com", "servers": ["10.10.10.53"]} in routes
+    assert {"domain": "empresa.local", "servers": ["100.79.0.1"]} in routes
+    assert not [r for r in routes if r["domain"] == "empresa.com"]  # wg0 does not apply it
+
+
+def test_config_compiles_once_for_routes_and_dns(lab, monkeypatch):
+    from app.services import dns_service, policy_compiler
+    db = lab["db"]
+    calls = []
+    real = policy_compiler.compile_access
+    monkeypatch.setattr(policy_compiler, "compile_access", lambda *a, **k: calls.append(k) or real(*a, **k))
+    access = policy_compiler.domain_access(db, lab["peer"])
+    assert "172.16.5.9/32" in policy_compiler.compile_client_allowed_ips(db, lab["peer"].id, access=access)
+    assert dns_service.routes_for(db, lab["peer"], access=access)
+    assert calls == [{"force_policies": True, "quiet": True}]
+
+
+def _count_queries(db, fn):
+    from sqlalchemy import event
+    n = [0]
+
+    def count(*a, **k):
+        n[0] += 1
+
+    engine = db.get_bind()
+    event.listen(engine, "before_cursor_execute", count)
+    try:
+        fn()
+    finally:
+        event.remove(engine, "before_cursor_execute", count)
+    return n[0]
+
+
+def test_domains_no_rule_points_at_cost_one_query(lab):
+    """Refreshing every device's routes: without a rule towards a resource with domains, one extra
+    query and no second compilation."""
+    from app.services.policy_compiler import compile_client_allowed_ips
+    db = lab["db"]
+    peer_id = lab["other"].id
+    db.query(Policy).delete()
+    db.commit()
+    with_domains = _count_queries(db, lambda: compile_client_allowed_ips(db, peer_id))
+    db.query(IpGroupDomain).delete()
+    db.commit()
+    without = _count_queries(db, lambda: compile_client_allowed_ips(db, peer_id))
+    assert with_domains - without <= 1
+
+
+def test_forced_compile_does_not_warn(lab, caplog):
+    import logging
+    from app.services.policy_compiler import domain_access
+    with caplog.at_level(logging.INFO, logger="app.services.policy_compiler"):
+        domain_access(lab["db"], lab["other"])  # no access at all: would log "BLOCKED"
+        domain_access(lab["db"], lab["peer"])
+    assert "BLOCKED" not in caplog.text and "ALLOWED" not in caplog.text
+
+
+def test_too_many_domains_in_an_organization(api, monkeypatch):
+    from app.services import domain_service
+    monkeypatch.setattr(domain_service, "MAX_DOMAINS_PER_ORG", 3)
+    client, res, net = api["client"], api["res"], api["net"]
+    assert client.post(f"/api/ip-groups/{res.id}/domains", json={"name": "c.empresa.com"}).status_code == 201
+    r = client.post(f"/api/ip-groups/{res.id}/domains", json={"name": "d.empresa.com"})
+    assert r.status_code == 422 and "3" in r.json()["detail"]
+    r = client.post("/api/ip-groups", json={"name": "Web", "network_id": net.id, "domains": [{"name": "e.empresa.com"}]})
+    assert r.status_code == 422
+
+
+def test_trusting_private_answers_from_public_dns(api):
+    from app.services import domain_service
+    client, db, res, exact = api["client"], api["db"], api["res"], api["exact"]
+    r = client.post(f"/api/ip-groups/{res.id}/domains", json={"name": "erp.empresa.com", "trust_public_private": True})
+    assert r.status_code == 201 and r.json()["trust_public_private"] is True
+    exact.next_resolve_at = datetime(2030, 1, 1)
+    exact.seen_ips = json.dumps({"10.10.10.5": "2026-12-16T12:00:00"})
+    db.commit()
+    domain_service.wake.clear()
+    r = client.patch(f"/api/ip-groups/{res.id}/domains/{exact.id}", json={"trust_public_private": True})
+    assert r.status_code == 200 and r.json()["trust_public_private"] is True
+    db.refresh(exact)
+    assert exact.next_resolve_at is None and exact.seen == {} and domain_service.wake.is_set()
+    assert len(_audit(db, "ip_group.domain.update")) == 1
+
+
+def test_dropped_addresses_are_listed(api):
+    client, db, exact = api["client"], api["db"], api["exact"]
+    exact.dropped_ips = json.dumps([{"ip": "169.254.169.254", "reason": "link_local"}])
+    db.commit()
+    d = [x for x in client.get("/api/ip-groups").json()[0]["domains"] if x["name"] == "intranet.empresa.com"][0]
+    assert d["dropped"] == [{"ip": "169.254.169.254", "reason": "link_local"}]
+
+
+def test_check_with_the_firewall_off_follows_the_routes(api):
+    db = api["db"]
+    db.query(ServerConfig).update({"firewall_enabled": False})
+    db.commit()
+    assert _check(api, "intranet.empresa.com")["reason"] == "firewall_off"  # it has the routes
+    body = _check(api, "intranet.empresa.com", peer="other")  # no rule: no route to 172.16.5.9
+    assert (body["allowed"], body["reason"], body["blocked_ip"]) == (False, "domain_no_route", "172.16.5.9")

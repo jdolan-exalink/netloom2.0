@@ -663,7 +663,8 @@
         "domain_unknown": "That domain is in no resource. Names are never resolved for a test: try the IP.",
         "domain_unresolved": "The hub has not resolved that domain yet (or it has failed for over 24 h): it opens nothing.",
         "domain_wildcard": "A wildcard covers it, and wildcards are DNS only: they open nothing by themselves. Try the IP it resolves to.",
-        "domain_ipv6_only": "That domain only has IPv6 addresses, which the hub firewall does not apply."
+        "domain_ipv6_only": "That domain only has IPv6 addresses, which the hub firewall does not apply.",
+        "domain_no_route": "The firewall is off, but routes to a domain follow the rules: this device gets no route to that IP."
       },
       "network": "Network: {{name}}",
       "ports": "Ports only: {{ports}}",

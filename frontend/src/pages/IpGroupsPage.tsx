@@ -50,9 +50,19 @@ interface EntryDraft {
   protocol: ResourceProtocol;
   port_start: string;
   port_end: string;
+  /** Domains only: accept private answers from the public DNS. */
+  trust: boolean;
 }
 
-const EMPTY_DRAFT: EntryDraft = { kind: "ip", ip_address: "", label: "", protocol: "tcp", port_start: "", port_end: "" };
+const EMPTY_DRAFT: EntryDraft = {
+  kind: "ip",
+  ip_address: "",
+  label: "",
+  protocol: "tcp",
+  port_start: "",
+  port_end: "",
+  trust: false,
+};
 
 type DraftPayload = { entry?: IpGroupEntryInput; domain?: IpGroupDomainInput; error?: string };
 
@@ -73,7 +83,7 @@ function draftToPayload(draft: EntryDraft, t: TFunction): DraftPayload {
     if (from > to) return { error: t("resources.errors.portOrder") };
     ports = { protocol: draft.protocol, port_start: from, port_end: to };
   }
-  if (isDomain) return { domain: { name: value, ...ports, label } };
+  if (isDomain) return { domain: { name: value, ...ports, label, ...(draft.trust ? { trust_public_private: true } : {}) } };
   return { entry: { ip_address: value, ...ports, label } };
 }
 
@@ -188,6 +198,19 @@ function EntryDraftForm({
         {t("resources.entry.hint")}
       </p>
       {isDomain && <p className="text-xs text-on-surface-variant">{t("resources.entry.domainHint")}</p>}
+      {isDomain && (
+        <div className="space-y-1">
+          <label className="flex items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              checked={draft.trust}
+              onChange={(e) => onChange({ ...draft, trust: e.target.checked })}
+            />
+            {t("resources.domain.trust")}
+          </label>
+          {draft.trust && <p className="text-xs text-warning" role="note">{t("resources.domain.trustWarning")}</p>}
+        </div>
+      )}
     </div>
   );
 }
@@ -216,9 +239,24 @@ function EntryRow({ entry, onDelete, deleting }: { entry: IpGroupEntry; onDelete
   );
 }
 
-function DomainRow({ domain, onDelete, deleting }: { domain: IpGroupDomain; onDelete: () => void; deleting?: boolean }) {
+function DomainRow({
+  domain,
+  onDelete,
+  deleting,
+  onTrust,
+}: {
+  domain: IpGroupDomain;
+  onDelete: () => void;
+  deleting?: boolean;
+  onTrust?: (trust: boolean) => void;
+}) {
   const { t } = useTranslation();
   const ips = domain.resolved_ips ?? [];
+  const dropped = domain.dropped ?? [];
+  const stale = dropped.filter((d) => d.reason === "stale");
+  const rejected = dropped.filter((d) => d.reason !== "stale");
+  const listOf = (items: { ip: string; reason: string }[]) =>
+    items.map((d) => `${d.ip} (${t(`resources.domain.reason.${d.reason}`, { defaultValue: d.reason })})`).join(", ");
   return (
     <div className="text-sm bg-surface-2/30 rounded-md px-3 py-1.5 space-y-1" data-testid={`domain-${domain.id}`}>
       <div className="flex items-center gap-2">
@@ -272,6 +310,23 @@ function DomainRow({ domain, onDelete, deleting }: { domain: IpGroupDomain; onDe
               {ips.length > 0 && <> {t("resources.domain.keptIps")}</>}
             </p>
           )}
+          {stale.length > 0 && (
+            <p className="text-[11px] text-danger">{t("resources.domain.staleDropped", { list: stale.map((d) => d.ip).join(", ") })}</p>
+          )}
+          {rejected.length > 0 && (
+            <p className="text-[11px] text-warning">{t("resources.domain.dropped", { list: listOf(rejected) })}</p>
+          )}
+          {onTrust && (
+            <label className="flex items-center gap-2 text-[11px] text-on-surface-variant">
+              <input
+                type="checkbox"
+                checked={!!domain.trust_public_private}
+                onChange={(e) => onTrust(e.target.checked)}
+              />
+              {t("resources.domain.trust")}
+            </label>
+          )}
+          {domain.trust_public_private && <p className="text-[11px] text-warning">{t("resources.domain.trustWarning")}</p>}
         </div>
       )}
     </div>
@@ -365,6 +420,12 @@ export function IpGroupsPage() {
   const deleteEntryMutation = useMutation({
     mutationFn: ({ groupId, kind, id }: RemoveTarget) =>
       kind === "domain" ? ipGroupsApi.deleteDomain(groupId, id) : ipGroupsApi.deleteEntry(groupId, id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["ip-groups"] }),
+  });
+
+  const trustMutation = useMutation({
+    mutationFn: ({ groupId, domainId, trust }: { groupId: number; domainId: number; trust: boolean }) =>
+      ipGroupsApi.updateDomain(groupId, domainId, { trust_public_private: trust }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["ip-groups"] }),
   });
 
@@ -684,6 +745,11 @@ export function IpGroupsPage() {
                   key={`d-${d.id}`}
                   domain={d}
                   deleting={deleteEntryMutation.isPending}
+                  onTrust={
+                    viewingGroup
+                      ? (trust) => trustMutation.mutate({ groupId: viewingGroup.id, domainId: d.id, trust })
+                      : undefined
+                  }
                   onDelete={() =>
                     viewingGroup &&
                     setEntryToDelete({
@@ -700,6 +766,7 @@ export function IpGroupsPage() {
             {viewingDomains.length > 0 && (
               <div className="space-y-2 border-t border-outline-variant pt-3">
                 <p className="text-xs text-on-surface-variant">{t("resources.domain.dnsNote")}</p>
+                {hasExactDomains && <p className="text-xs text-on-surface-variant">{t("resources.domain.bestEffort")}</p>}
                 {hasExactDomains && (
                   <div className="flex flex-wrap items-center gap-2">
                     <Button

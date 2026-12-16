@@ -136,6 +136,9 @@ class IpGroupDomainCreate(BaseModel):
     port_start: int | None = None
     port_end: int | None = None
     label: str | None = None
+    # Accept private answers (RFC1918, 100.64/10, ULA) from the public DNS. Off: only the
+    # organization's own DNS (a split DNS rule) may point a domain at private addresses.
+    trust_public_private: bool = False
 
     @field_validator("name", mode="before")
     @classmethod
@@ -150,6 +153,18 @@ class IpGroupDomainCreate(BaseModel):
     @model_validator(mode="after")
     def _ports(self) -> "IpGroupDomainCreate":
         return _check_ports(self)
+
+
+class IpGroupDomainUpdate(BaseModel):
+    trust_public_private: bool | None = None
+    label: str | None = None
+
+
+class DroppedAddress(BaseModel):
+    ip: str
+    # loopback, unspecified, multicast, link_local, broadcast, reserved, hub, endpoint, vpn,
+    # private_public_dns (a private answer from the public DNS), stale (24 h without an answer)
+    reason: str
 
 
 class IpGroupDomainResponse(BaseModel):
@@ -168,6 +183,8 @@ class IpGroupDomainResponse(BaseModel):
     last_attempt_at: datetime | None = None
     next_resolve_at: datetime | None = None
     last_error: str | None = None
+    trust_public_private: bool = False
+    dropped: list[DroppedAddress] = []
     created_at: datetime
 
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, false, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.organization import org_id_column
@@ -106,9 +106,32 @@ class IpGroupDomain(Base):
     # When the job resolves it again (NULL = as soon as possible).
     next_resolve_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     last_error: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Private answers (RFC1918, 100.64/10, ULA) count only when a split DNS rule of the organization
+    # resolved the name, or when the admin trusts the public DNS for this domain.
+    trust_public_private: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    # IPv4 seen recently (JSON {ip: ISO time}): round-robin/CDN answers are kept for a grace window.
+    seen_ips: Mapped[str] = mapped_column(Text, nullable=False, default="{}", server_default="{}")
+    # Addresses of the last answer that were not applied, and why (JSON [{ip, reason}]).
+    dropped_ips: Mapped[str] = mapped_column(Text, nullable=False, default="[]", server_default="[]")
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
 
     ip_group: Mapped["IpGroup"] = relationship("IpGroup", back_populates="domains")
+
+    @property
+    def seen(self) -> dict[str, str]:
+        try:
+            value = json.loads(self.seen_ips or "{}")
+        except (TypeError, ValueError):
+            return {}
+        return {str(k): str(v) for k, v in value.items()} if isinstance(value, dict) else {}
+
+    @property
+    def dropped(self) -> list[dict]:
+        try:
+            value = json.loads(self.dropped_ips or "[]")
+        except (TypeError, ValueError):
+            return []
+        return [v for v in value if isinstance(v, dict)] if isinstance(value, list) else []
 
     @property
     def wildcard(self) -> bool:

@@ -96,7 +96,28 @@ actualizarla cuando cambia.
 `d0a1e5000001_domain_destinations.py`, `down_revision = "9057e0c40001"`. Solo crea la tabla
 (SQLite y PostgreSQL).
 
+## Correcciones de la revisión
+- **Qué abre una respuesta:** se descartan (y se muestran con el motivo) loopback, sin especificar,
+  multicast, link-local (metadatos), reservadas, broadcast, el hub, su endpoint (también resuelto)
+  y las subredes VPN. Privadas (RFC1918, 100.64/10, ULA) solo si resolvió una regla de reenvío de
+  la organización o con la opción por dominio "Confiar en IP privadas del DNS público" (apagada).
+  La IP del endpoint nunca va a AllowedIPs.
+- **Rotación:** las IPv4 vistas quedan max(2×TTL acotado, 10 min), hasta 32, las más recientes;
+  solo se reaplica si cambia el conjunto IPv4. Permitir por dominio puede no cubrir IP que el
+  equipo obtiene y el hub no vio; bloquear por dominio es de mejor esfuerzo.
+- **Misma elección de DNS** para el equipo y el hub: regla de reenvío que cubre el nombre y aplica
+  al equipo → sus servidores (o ya listada); si no, el hub.
+- **Costo:** una consulta de guarda; una sola compilación forzada por equipo compartida entre
+  AllowedIPs y `dns_routes`; sin logs por equipo en esa compilación.
+- **Cliente DNS:** pregunta verificada, cadena de CNAME, EDNS0 1232, TCP si viene truncada (sin
+  achicar con una respuesta parcial), socket UDP conectado que ignora IDs ajenos.
+- **Pasadas:** 20 s, 8 hilos, commit por dominio (un borrado en paralelo no deshace el resto),
+  500 dominios por organización.
+- **Panel:** "Probar un acceso" con el firewall apagado mira las rutas; IP descartadas tras 24 h;
+  "hasta 30 s"; los dominios de un recurso también denegado no van a `dns_routes`.
+
 ## Fuera de alcance
+- Registrar las respuestas A que el DNS del hub sirve a los equipos.
 - Provider de Terraform (`netloom_ip_group` con dominios): siguiente paso.
 - IPv6 en el firewall del hub (y con eso los `/128`).
 - Resolver comodines (haría falta ver las respuestas del DNS del hub y abrir el firewall al

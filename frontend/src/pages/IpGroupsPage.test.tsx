@@ -40,6 +40,7 @@ const api = vi.hoisted(() => ({
   deleteEntry: vi.fn(),
   addDomain: vi.fn(),
   deleteDomain: vi.fn(),
+  updateDomain: vi.fn(),
   resolve: vi.fn(),
 }));
 vi.mock("@/api/ip-groups", () => ({ ipGroupsApi: api }));
@@ -220,7 +221,7 @@ describe("Recursos: destinos por dominio", () => {
     await openResource();
     await userEvent.click(await screen.findByRole("button", { name: "Resolver ahora" }));
     expect(api.resolve).toHaveBeenCalledWith(1);
-    expect(await screen.findByText("Pedido: el hub lo resuelve en unos segundos.")).toBeInTheDocument();
+    expect(await screen.findByText("Pedido: el hub lo resuelve en hasta 30 s.")).toBeInTheDocument();
   });
 
   it("removes a domain after confirming", async () => {
@@ -236,5 +237,37 @@ describe("Recursos: destinos por dominio", () => {
     renderPage();
     const row = (await screen.findByRole("button", { name: "Servidores" })).closest("tr")!;
     expect(within(row).getByText("3")).toBeInTheDocument();
+  });
+
+  it("adds a domain trusting private IPs from public DNS, with a warning", async () => {
+    await openResource();
+    await userEvent.click(screen.getByRole("button", { name: "Dominio" }));
+    await userEvent.type(screen.getByLabelText("Dominio"), "erp.empresa.com");
+    await userEvent.click(screen.getByRole("checkbox", { name: "Confiar en IP privadas del DNS público" }));
+    expect(screen.getByRole("note")).toHaveTextContent("cualquiera que controle el dominio");
+    await userEvent.click(screen.getByRole("button", { name: "Agregar destino" }));
+    expect(api.addDomain).toHaveBeenCalledWith(1, { name: "erp.empresa.com", label: null, trust_public_private: true });
+  });
+
+  it("shows the addresses that were not applied and the ones dropped after 24 h", async () => {
+    const d = WITH_DOMAINS.domains![0];
+    api.list.mockResolvedValue({
+      data: [{ ...WITH_DOMAINS, domains: [{ ...d, dropped: [{ ip: "169.254.169.254", reason: "link_local" }, { ip: "10.0.0.9", reason: "private_public_dns" }] },
+        { ...d, id: 23, name: "viejo.empresa.com", resolved_ips: [], resolved_at: null, dropped: [{ ip: "203.0.113.9", reason: "stale" }] }] }],
+    });
+    await openResource();
+    const row = await screen.findByTestId("domain-21");
+    expect(within(row).getByText(/No aplicadas: 169.254.169.254 \(link-local \/ metadatos\), 10.0.0.9 \(IP privada del DNS público\)/)).toBeInTheDocument();
+    const old = screen.getByTestId("domain-23");
+    expect(within(old).getByText("Descartadas tras 24 h sin respuesta: 203.0.113.9")).toBeInTheDocument();
+  });
+
+  it("turns trusting private IPs on for an existing domain", async () => {
+    api.list.mockResolvedValue({ data: [WITH_DOMAINS] });
+    api.updateDomain.mockResolvedValue({ data: {} });
+    await openResource();
+    const row = await screen.findByTestId("domain-21");
+    await userEvent.click(within(row).getByRole("checkbox", { name: "Confiar en IP privadas del DNS público" }));
+    expect(api.updateDomain).toHaveBeenCalledWith(1, 21, { trust_public_private: true });
   });
 });

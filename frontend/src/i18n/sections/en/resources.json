@@ -41,7 +41,7 @@
     "kindDomain": "Domain",
     "domain": "Domain",
     "domainPlaceholder": "intranet.example.com or *.example.local",
-    "domainHint": "Exact name: the hub resolves it (A and AAAA) and opens its IPs; they refresh on their own following the TTL (between 1 minute and 1 hour). Wildcard (*.example.local): DNS only, never resolved in advance."
+    "domainHint": "Exact name: the hub resolves it (A and AAAA) and opens its IPs; they refresh on their own following the TTL (between 1 minute and 1 hour) and rotating IPs are kept for at least 10 minutes. Wildcard (*.example.local): DNS only, never resolved in advance."
   },
   "errors": {
     "ipRequired": "Enter an IP or CIDR",
@@ -66,13 +66,32 @@
     "dnsOnly": "DNS only",
     "wildcardNote": "Wildcard: devices with access resolve these names through the tunnel, but it opens nothing by itself. Their IPs only pass if they fall inside another allowed network or destination.",
     "resolvedAt": "Resolved: {{when}}",
-    "pending": "Not resolved yet: the hub resolves it in a few seconds.",
+    "pending": "Not resolved yet: the hub resolves it within 30 s.",
     "error": "Last error: {{error}}",
     "keptIps": "The last good IPs are kept (up to 24 h).",
     "ipv6": "IPv6: shown but not applied (the hub firewall is IPv4 only)",
     "resolveNow": "Resolve now",
-    "resolveQueued": "Requested: the hub resolves it in a few seconds.",
+    "resolveQueued": "Requested: the hub resolves it within 30 s.",
     "remove": "Remove {{name}}",
-    "dnsNote": "Devices with access to this resource get its domains in their split DNS, pointing at the hub's DNS, so they resolve through the tunnel. Needs the internal DNS on (Networks → DNS)."
+    "dnsNote": "Devices with access to this resource get its domains in their split DNS, pointing at the hub's DNS, so they resolve through the tunnel. Needs the internal DNS on (Networks → DNS).",
+    "trust": "Trust private IPs from public DNS",
+    "trustWarning": "Only if you know that public DNS publishes internal IPs on purpose: whoever controls the domain could point it at a private network and open it. Not needed with an organization split DNS rule for the domain.",
+    "dropped": "Not applied: {{list}}",
+    "staleDropped": "Dropped after 24 h without an answer: {{list}}",
+    "reason": {
+      "loopback": "loopback",
+      "unspecified": "unspecified",
+      "multicast": "multicast",
+      "link_local": "link-local / metadata",
+      "broadcast": "broadcast",
+      "reserved": "reserved",
+      "hub": "the hub itself",
+      "endpoint": "hub endpoint",
+      "vpn": "VPN subnet",
+      "private_public_dns": "private IP from public DNS",
+      "invalid": "invalid",
+      "stale": "stale"
+    },
+    "bestEffort": "The hub sees its own answers: if a device gets another IP for the same name (fast-rotating DNS, CDN, another resolver), it may not be allowed, and a deny by domain is best-effort."
   }
 }

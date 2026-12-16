@@ -41,7 +41,7 @@
     "kindDomain": "Dominio",
     "domain": "Dominio",
     "domainPlaceholder": "intranet.empresa.com o *.empresa.local",
-    "domainHint": "Nombre exacto: el hub lo resuelve (A y AAAA) y abre sus IP; se actualizan solas según el TTL (entre 1 minuto y 1 hora). Comodín (*.empresa.local): solo DNS, no se resuelve de antemano."
+    "domainHint": "Nombre exacto: el hub lo resuelve (A y AAAA) y abre sus IP; se actualizan solas según el TTL (entre 1 minuto y 1 hora) y las IP que van rotando se mantienen al menos 10 minutos. Comodín (*.empresa.local): solo DNS, no se resuelve de antemano."
   },
   "errors": {
     "ipRequired": "Ingresá una IP o un CIDR",
@@ -66,13 +66,32 @@
     "dnsOnly": "Solo DNS",
     "wildcardNote": "Comodín: los equipos con acceso resuelven estos nombres por el túnel, pero no abre nada por sí solo. Sus IP pasan solo si caen dentro de otra red o destino permitido.",
     "resolvedAt": "Resuelto: {{when}}",
-    "pending": "Todavía sin resolver: el hub lo resuelve en unos segundos.",
+    "pending": "Todavía sin resolver: el hub lo resuelve en hasta 30 s.",
     "error": "Último error: {{error}}",
     "keptIps": "Se mantienen las últimas IP buenas (hasta 24 h).",
     "ipv6": "IPv6: se muestra pero no se aplica (el firewall del hub es solo IPv4)",
     "resolveNow": "Resolver ahora",
-    "resolveQueued": "Pedido: el hub lo resuelve en unos segundos.",
+    "resolveQueued": "Pedido: el hub lo resuelve en hasta 30 s.",
     "remove": "Eliminar {{name}}",
-    "dnsNote": "Los equipos con acceso a este recurso reciben sus dominios en el DNS dividido, apuntando al DNS del hub, así resuelven por el túnel. Requiere el DNS interno prendido (Redes → DNS)."
+    "dnsNote": "Los equipos con acceso a este recurso reciben sus dominios en el DNS dividido, apuntando al DNS del hub, así resuelven por el túnel. Requiere el DNS interno prendido (Redes → DNS).",
+    "trust": "Confiar en IP privadas del DNS público",
+    "trustWarning": "Solo si sabés que ese DNS público publica IP internas a propósito: cualquiera que controle el dominio podría apuntarlo a una red privada y abrirla. Con una regla de reenvío por dominio de la organización no hace falta.",
+    "dropped": "No aplicadas: {{list}}",
+    "staleDropped": "Descartadas tras 24 h sin respuesta: {{list}}",
+    "reason": {
+      "loopback": "loopback",
+      "unspecified": "sin especificar",
+      "multicast": "multicast",
+      "link_local": "link-local / metadatos",
+      "broadcast": "broadcast",
+      "reserved": "reservada",
+      "hub": "el propio hub",
+      "endpoint": "endpoint del hub",
+      "vpn": "subred de la VPN",
+      "private_public_dns": "IP privada del DNS público",
+      "invalid": "inválida",
+      "stale": "vieja"
+    },
+    "bestEffort": "El hub ve sus propias respuestas: si un equipo recibe otra IP del mismo nombre (DNS que rota mucho, CDN, otro resolvedor), puede no estar permitida, y un bloqueo por dominio es de mejor esfuerzo."
   }
 }

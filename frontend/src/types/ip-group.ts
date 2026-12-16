@@ -40,6 +40,10 @@ export interface IpGroupDomain {
   last_attempt_at: string | null;
   next_resolve_at: string | null;
   last_error: string | null;
+  /** Private answers (RFC1918, 100.64/10, ULA) from the public DNS are accepted. */
+  trust_public_private?: boolean;
+  /** Addresses of the last answer that were not applied, and why ("stale": dropped after 24 h). */
+  dropped?: { ip: string; reason: string }[];
   created_at: string;
 }
 
@@ -49,6 +53,7 @@ export interface IpGroupDomainInput {
   port_start?: number | null;
   port_end?: number | null;
   label?: string | null;
+  trust_public_private?: boolean;
 }
 
 export interface IpGroup {

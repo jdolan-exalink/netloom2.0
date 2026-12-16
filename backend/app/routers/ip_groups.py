@@ -13,6 +13,7 @@ from app.schemas.ip_group import (
     IpGroupCreate,
     IpGroupDomainCreate,
     IpGroupDomainResponse,
+    IpGroupDomainUpdate,
     IpGroupEntryCreate,
     IpGroupEntryResponse,
     IpGroupEntryUpdate,
@@ -69,6 +70,8 @@ def _domain_response(domain: IpGroupDomain) -> IpGroupDomainResponse:
         last_attempt_at=_utc(domain.last_attempt_at),
         next_resolve_at=_utc(domain.next_resolve_at),
         last_error=domain.last_error,
+        trust_public_private=bool(domain.trust_public_private),
+        dropped=domain.dropped,
         created_at=_utc(domain.created_at),
     )
 
@@ -131,7 +134,15 @@ def _check_domain(db: Session, ip_group_id: int, data: IpGroupDomainCreate) -> N
 def _domain_payload(data: IpGroupDomainCreate, ip_group_id: int) -> IpGroupDomain:
     # next_resolve_at NULL: the leader's job resolves it on its next pass (never here).
     return IpGroupDomain(ip_group_id=ip_group_id, name=data.name, protocol=data.protocol,
-                         port_start=data.port_start, port_end=data.port_end, label=data.label)
+                         port_start=data.port_start, port_end=data.port_end, label=data.label,
+                         trust_public_private=data.trust_public_private)
+
+
+def _check_domain_quota(db: Session, org_id: int, adding: int) -> None:
+    from app.services.domain_service import MAX_DOMAINS_PER_ORG, org_domain_count
+    if adding and org_domain_count(db, org_id) + adding > MAX_DOMAINS_PER_ORG:
+        raise HTTPException(status_code=422,
+                            detail=f"Hasta {MAX_DOMAINS_PER_ORG} dominios por organización")
 
 
 def _entry_payload(data: IpGroupEntryCreate, ip_group_id: int) -> IpGroupEntry:
@@ -199,6 +210,7 @@ def create_ip_group(
             raise HTTPException(status_code=400, detail=f"Destino repetido: {entry_data.ip_address}")
         seen.add(key)
         db.add(_entry_payload(entry_data, ip_group.id))
+    _check_domain_quota(db, ip_group.org_id, len(body.domains))
     seen_domains: set[tuple] = set()
     for domain_data in body.domains:
         if _domain_key(domain_data) in seen_domains:
@@ -351,15 +363,51 @@ def add_domain(
     """A destination by name. Nothing opens until the leader's job resolves it (seconds)."""
     from app.services import domain_service
 
-    get_scoped_or_404(db, IpGroup, ip_group_id, org, "IP Group not found")
+    g = get_scoped_or_404(db, IpGroup, ip_group_id, org, "IP Group not found")
     _check_domain(db, ip_group_id, body)
+    _check_domain_quota(db, g.org_id, 1)
     domain = _domain_payload(body, ip_group_id)
     db.add(domain)
     db.commit()
     db.refresh(domain)
     domain_service.wake.set()
     audit_log(db, "ip_group.domain.create", user_id=admin.id, target_type="ip_group", target_id=ip_group_id,
-              details={"name": domain.name, "port": domain.port_label, "label": domain.label}, ip_address=_ip(request))
+              details={"name": domain.name, "port": domain.port_label, "label": domain.label,
+                       "trust_public_private": domain.trust_public_private}, ip_address=_ip(request))
+    return _domain_response(domain)
+
+
+@router.patch("/{ip_group_id}/domains/{domain_id}", response_model=IpGroupDomainResponse)
+def update_domain(
+    ip_group_id: int,
+    domain_id: int,
+    body: IpGroupDomainUpdate,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
+):
+    """Trust private answers from the public DNS (or not), or rename the destination. Changing the
+    trust resolves it again on the next pass (never here)."""
+    from app.services import domain_service
+
+    get_scoped_or_404(db, IpGroup, ip_group_id, org, "Entry not found")
+    domain = db.query(IpGroupDomain).filter(
+        IpGroupDomain.id == domain_id, IpGroupDomain.ip_group_id == ip_group_id).first()
+    if not domain:
+        raise HTTPException(status_code=404, detail="Entry not found")
+    changes = body.model_dump(exclude_unset=True)
+    if changes.get("trust_public_private") is not None and changes["trust_public_private"] != domain.trust_public_private:
+        domain.trust_public_private = changes["trust_public_private"]
+        domain.seen_ips = "{}"  # what the old setting let in must not linger in the grace window
+        domain.next_resolve_at = None
+        domain_service.wake.set()
+    if "label" in changes:
+        domain.label = changes["label"]
+    db.commit()
+    db.refresh(domain)
+    audit_log(db, "ip_group.domain.update", user_id=admin.id, target_type="ip_group", target_id=ip_group_id,
+              details={"name": domain.name, **changes}, ip_address=_ip(request))
     return _domain_response(domain)
 
 
