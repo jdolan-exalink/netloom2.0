@@ -4,14 +4,14 @@
 * peers.public_ip, .public_ip_source, .public_ip_at: the public source IP the hub sees.
 
 Revision ID: 6e0c0de00001
-Revises: 9057e0c40001
+Revises: d0a1e5000001
 Create Date: 2026-12-16
 """
 import sqlalchemy as sa
 from alembic import op
 
 revision = "6e0c0de00001"
-down_revision = "9057e0c40001"
+down_revision = "d0a1e5000001"
 branch_labels = None
 depends_on = None
 
