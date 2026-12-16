@@ -17,6 +17,15 @@ BLOCK_DURATION_SECONDS = 600  # 10 minutes
 
 # /sso/start: anyone may call it and each call stores a row for 10 minutes.
 _RATE_LIMITED_PATHS = {"/api/auth/login", "/api/v1/client/login", "/api/v1/client/enroll", "/api/v1/client/sso/start"}
+# Public invitation endpoints (read and accept): every method counts, like a login attempt.
+_RATE_LIMITED_PREFIXES = ("/api/auth/invitations/",)
+
+
+def _rate_limited(request: Request) -> bool:
+    path = request.url.path
+    if path.startswith(_RATE_LIMITED_PREFIXES):
+        return True
+    return path in _RATE_LIMITED_PATHS and request.method == "POST"
 
 
 def _is_api_token_request(request: Request) -> bool:
@@ -58,11 +67,11 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         if (
             request.url.path.startswith("/api/")
-            and request.url.path not in _RATE_LIMITED_PATHS
+            and not _rate_limited(request)
             and _is_api_token_request(request)
         ):
             return await _limit_api_token_failures(request, call_next)
-        if request.url.path in _RATE_LIMITED_PATHS and request.method == "POST":
+        if _rate_limited(request):
             client_ip = request.client.host if request.client else "unknown"
             now = time.time()
 

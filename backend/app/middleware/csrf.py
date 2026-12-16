@@ -30,7 +30,9 @@ class CSRFMiddleware(BaseHTTPMiddleware):
         if request.method not in SAFE_METHODS and request.url.path.startswith("/api/"):
             # Skip CSRF check on login (no session cookie yet), health, and client API
             skip_paths = {"/api/auth/login", "/api/system/health"}
-            skip_prefixes = ("/api/v1/client", "/api/scim/", "/api/v1/device-compliance")  # SCIM: bearer token only, no cookies
+            # SCIM: bearer token only, no cookies. Invitations: public, no session yet (like /login);
+            # the token in the link is the secret.
+            skip_prefixes = ("/api/v1/client", "/api/scim/", "/api/v1/device-compliance", "/api/auth/invitations/")
             # The app's SSO code form: a plain HTML form, guarded by a SameSite=Strict cookie of
             # the browser that signed in plus the code (routers/auth.py, oidc_client_confirm).
             sso_confirm = request.url.path.startswith("/api/auth/oidc/client/") and request.url.path.endswith("/confirm")

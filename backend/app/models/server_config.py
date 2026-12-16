@@ -63,6 +63,13 @@ class ServerConfig(Base):
     # People unknown to NetLoom whose email domain an organization owns become VPN users at their
     # first SSO sign-in from the app.
     oidc_client_autoprovision: Mapped[bool] = mapped_column(nullable=False, default=True, server_default="1")
+    # Outgoing email (invitations). Optional: without a host the panel shows the link to copy.
+    smtp_host: Mapped[str | None] = mapped_column(String, nullable=True)
+    smtp_port: Mapped[int] = mapped_column(Integer, nullable=False, default=587, server_default="587")
+    smtp_tls: Mapped[str] = mapped_column(String, nullable=False, default="starttls", server_default="starttls")  # starttls | tls | none
+    smtp_username: Mapped[str | None] = mapped_column(String, nullable=True)
+    smtp_password: Mapped[str | None] = mapped_column(String, nullable=True)  # encrypted (secret_box.SMTP)
+    smtp_from: Mapped[str | None] = mapped_column(String, nullable=True)
     mfa_required: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
     # Flow logs (docs/FLOW-LOGS.md): connections opened by devices, from conntrack on the hub. Off by default.
     flow_logs_enabled: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")

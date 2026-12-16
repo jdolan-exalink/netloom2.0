@@ -180,11 +180,13 @@ def delete_organization(org_id: int, request: Request, db: Session = Depends(get
     db.flush()
     for network in db.query(Network).filter(Network.org_id == org_id).all():
         delete_network(db, network)
+    from app.models.invitation import Invitation
     from app.models.scim import ScimGroup, ScimToken
     for group in db.query(ScimGroup).filter(ScimGroup.org_id == org_id).all():
         db.delete(group)  # its members cascade
     db.flush()
-    for model in (EnrollmentKey, DnsRecord, Alert, ConnectionLog, FlowLog, AuditLog, ApiToken, Device, RouterTarget, ScimToken):
+    for model in (EnrollmentKey, DnsRecord, Alert, ConnectionLog, FlowLog, AuditLog, ApiToken, Device, RouterTarget, ScimToken,
+                  Invitation):
         db.query(model).filter(model.org_id == org_id).delete(synchronize_session=False)
     db.delete(org)
     db.commit()
