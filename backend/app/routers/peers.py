@@ -1,10 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 import hashlib
 import json
 import re
+from typing import Literal
 
 from app.database import get_db
 from app.dependencies import current_org, require_admin, require_superadmin
@@ -22,6 +23,7 @@ from app.schemas.peer import (
     RoadWarriorCreate,
 )
 from app.schemas.group import AddMembersRequest
+from app.schemas.peer_metrics import PeerMetricsResponse
 from app.services import peer_service
 from app.services.audit_service import diff as audit_diff, log as audit_log, snapshot as audit_snapshot
 from app.services.config_service import generate_client_config, generate_mikrotik_config, generate_mikrotik_manual_commands
@@ -60,11 +62,15 @@ def list_peers(
     wg_statuses = get_peer_statuses()
     from app.services.posture_check_service import checks_by_org
     by_org = checks_by_org(db)  # once, not once per device
+    from app.services.peer_metrics_service import totals_24h
+    traffic = totals_24h(db, [p.id for p in peers])  # one grouped query over the hourly rollups
 
     result = []
     for p in peers:
         wg = wg_statuses.get(p.public_key)
-        result.append(_for_viewer(PeerResponse.from_orm_peer(p, db=db, wg_status=wg, posture_checks=by_org), viewer))
+        row = PeerResponse.from_orm_peer(p, db=db, wg_status=wg, posture_checks=by_org)
+        row.rx_24h, row.tx_24h = traffic.get(p.id, (0, 0))
+        result.append(_for_viewer(row, viewer))
     return result
 
 
@@ -95,6 +101,28 @@ def get_peer(
     wg = wg_statuses.get(peer.public_key)
 
     return _for_viewer(PeerResponse.from_orm_peer(peer, db=db, wg_status=wg), viewer)
+
+
+@router.get("/{peer_id}/metrics", response_model=PeerMetricsResponse)
+def get_peer_metrics(
+    peer_id: int,
+    range: Literal["1h", "24h", "7d", "30d"] = "24h",
+    tz: str = Query(default="UTC", max_length=64, description="IANA time zone for day and 6 h buckets"),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_admin),
+    org: OrgScope = Depends(current_org),
+):
+    """Traffic and connection history of one device (raw samples up to 24 h, hourly rollups beyond)."""
+    from app.services import peer_metrics_service
+    from app.services.wg_service import get_peer_statuses
+
+    peer = peer_service.get_peer(db, peer_id, org)
+    if not peer:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer not found")
+    data = peer_metrics_service.series(db, peer, range, tz=tz)
+    wg = get_peer_statuses().get(peer.public_key)
+    data["last_handshake"] = int(wg.last_handshake or 0) if wg else 0
+    return data
 
 
 @router.post("/roadwarrior", response_model=PeerResponse, status_code=status.HTTP_201_CREATED)

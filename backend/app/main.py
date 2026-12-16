@@ -143,6 +143,22 @@ async def watch_flows():
     await flow_log_service.run_collector(SessionLocal, is_leader)
 
 
+async def watch_peer_metrics():
+    """Per-device traffic and connection history: sample the hub WireGuard counters (leader only).
+    A passive node forgets its counter baselines: the other hub has its own counters."""
+    import time
+
+    from app.services import peer_metrics_service
+
+    while True:
+        # On wall-clock multiples of the interval, so samples line up with the chart's buckets.
+        await asyncio.sleep(peer_metrics_service.seconds_to_next_tick(time.time(), peer_metrics_service.interval()))
+        if await is_leader():
+            await asyncio.to_thread(peer_metrics_service.run_tick, SessionLocal)
+        else:
+            peer_metrics_service.SAMPLER.reset()
+
+
 async def watch_leader():
     """Keep the leader election fresh (and /api/system/health's `leader` accurate) even when no
     loop asked recently: on PostgreSQL a passive node takes over within this interval."""
@@ -207,7 +223,7 @@ async def lifespan(app: FastAPI):
         db.close()
     await asyncio.to_thread(_ensure_overlays_up)
 
-    watchers = [asyncio.create_task(w()) for w in (watch_leader, watch_routes, watch_routers, watch_alerts, watch_backups, watch_flows, watch_mdm)]
+    watchers = [asyncio.create_task(w()) for w in (watch_leader, watch_routes, watch_routers, watch_alerts, watch_backups, watch_flows, watch_mdm, watch_peer_metrics)]
     try:
         yield
     finally:

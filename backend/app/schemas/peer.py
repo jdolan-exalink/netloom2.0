@@ -200,6 +200,9 @@ class PeerResponse(BaseModel):
     last_seen_at: str | None = None
     last_handshake: int = 0
     owner: str | None = None
+    # Traffic over the last 24 hourly rollups (GET /api/peers only; None elsewhere).
+    rx_24h: int | None = None
+    tx_24h: int | None = None
 
     model_config = {"from_attributes": True}
 

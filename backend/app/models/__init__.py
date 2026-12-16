@@ -25,6 +25,7 @@ from app.models.device_integration import DeviceComplianceRecord, DeviceIntegrat
 from app.models.client_sso_login import ClientSsoLogin
 from app.models.invitation import Invitation
 from app.models.posture_check import PostureCheck
+from app.models.peer_metric import PeerMetricHourly, PeerMetricSample
 
 __all__ = [
     "ClientSsoLogin",
@@ -59,4 +60,5 @@ __all__ = [
     "DeviceIntegration", "DeviceComplianceRecord",
     "Invitation",
     "PostureCheck",
+    "PeerMetricSample", "PeerMetricHourly",
 ]

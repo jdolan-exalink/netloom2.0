@@ -7,6 +7,17 @@ Newest first.
 
 ## Unreleased
 
+- **Per-device metrics.** Each device's detail gets a **Traffic** card: upload and download
+  over the last hour, 24 hours, 7 days or 30 days, the periods it was connected, totals and the
+  last connection. The active node samples the hub's WireGuard counters every
+  `NETLOOM_PEER_METRICS_INTERVAL` seconds (60 by default) and stores the bytes since the previous
+  sample and whether the device had a recent handshake; only samples with something in them are
+  written, in one batch per round. Counter resets (WireGuard or the container restarted, a new
+  key) count 0 and start over. Raw samples are kept 48 hours and hourly rollups 30 days. API:
+  `GET /api/peers/{id}/metrics?range=1h|24h|7d|30d` (buckets and totals) and `rx_24h`/`tx_24h`
+  in `GET /api/peers`. `/metrics` already had per-device counters, so it does not change. See
+  the README, "Per-device traffic history". Migration `3e7c1c5a0001`.
+
 - **Posture checks per rule.** Named, reusable posture checks (same requirements as the global
   ones: minimum OS, disk encryption, antivirus, firewall, managed device) that allow rules can
   require: a group → group or group → resource rule, or a group → network cell of the access

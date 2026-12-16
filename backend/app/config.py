@@ -76,6 +76,8 @@ class Settings(BaseSettings):
     # Optional URL that receives a JSON POST when an alert opens or resolves (best-effort).
     alert_webhook_url: str = ""
     alert_interval: int = 60  # seconds between alert evaluations
+    # Per-device traffic history: seconds between samples of the hub WireGuard counters
+    peer_metrics_interval: int = Field(default=60, ge=10)
 
     # Automatic daily backups (SQLite only; on PostgreSQL use pg_dump, see docs/BACKUPS.md)
     backup_enabled: bool = True
