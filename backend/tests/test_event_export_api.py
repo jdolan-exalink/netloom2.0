@@ -70,15 +70,15 @@ def test_create_list_and_never_return_secrets(client, db, root):
 
 
 def test_audit_of_config_changes_has_no_secrets(client, db, root):
-    url = "https://siem.example.com/in?api_key=QUERYKEY"
+    url = "https://siem.example.com/hooks/PATHTOKEN/in?api_key=QUERYKEY"
     did = client.post(BASE, json=WEBHOOK | {"config": WEBHOOK["config"] | {"url": url}}).json()["id"]
     client.put(f"{BASE}/{did}", json={"header_value": "new-key", "hmac_secret": "", "name": "DD"})
     client.delete(f"{BASE}/{did}")
     everything = json.dumps([a.details for a in db.query(AuditLog).all()])
-    for secret in ("dd-key-123", "hmac-456", "new-key", "QUERYKEY"):
+    for secret in ("dd-key-123", "hmac-456", "new-key", "QUERYKEY", "PATHTOKEN"):
         assert secret not in everything
     [created] = _audits(db, "siem.destination_created")
-    assert created["header_value"] == "set" and created["config"]["url"] == "https://siem.example.com/in"
+    assert created["header_value"] == "set" and created["config"]["url"] == "https://siem.example.com"
     [updated] = _audits(db, "siem.destination_updated")
     assert updated == {"name": "DD", "header_value": "changed", "hmac_secret": "cleared"}
     assert _audits(db, "siem.destination_deleted") == [{"name": "DD", "kind": "webhook"}]
@@ -130,8 +130,12 @@ def test_filters_are_validated(client, db, root):
     assert ok.json()["org_ids"] == [1, 2] and ok.json()["action_prefixes"] == ["device.", "auth."]
     assert client.post(BASE, json=SYSLOG | {"org_ids": [99]}).status_code == 422
     assert client.post(BASE, json=SYSLOG | {"action_prefixes": ["dev ice"]}).status_code == 422
-    # Empty lists mean "all".
-    allr = client.post(BASE, json=SYSLOG | {"org_ids": [], "action_prefixes": []}).json()
+    # null means every organization; an empty list is a mistake, not "all".
+    r = client.post(BASE, json=SYSLOG | {"org_ids": []})
+    assert r.status_code == 422 and "al menos una organización" in r.text
+    did = ok.json()["id"]
+    assert client.put(f"{BASE}/{did}", json={"org_ids": []}).status_code == 422
+    allr = client.post(BASE, json=SYSLOG | {"org_ids": None, "action_prefixes": []}).json()
     assert allr["org_ids"] is None and allr["action_prefixes"] is None
 
 
@@ -172,26 +176,31 @@ def test_delete_removes_queue(client, db, root):
     assert db.get(EventExportDestination, did) is None
 
 
-def test_test_endpoint_sends_now_and_records_the_result(client, db, root, monkeypatch):
+def test_test_endpoint_sends_now_and_leaves_the_delivery_state_alone(client, db, root, monkeypatch):
     sent = []
     did = client.post(BASE, json=WEBHOOK).json()["id"]
+    dest = db.get(EventExportDestination, did)
+    dest.last_error = "HTTP 503"
+    db.commit()
 
     def fake_send(dest, events):
         sent.append(events)
         if len(sent) == 2:
             raise tr.DeliveryError("HTTP 403")
+        return [None] * len(events)
 
     monkeypatch.setattr(svc, "send", fake_send)
     r = client.post(f"{BASE}/{did}/test")
     assert r.status_code == 200 and r.json() == {"ok": True, "error": None}
     [[event]] = sent
     assert event["action"] == "siem.test" and event["version"] == 1 and event["actor"]["username"] == "root"
+    # A good test doesn't hide that the queue is failing.
     st = client.get(f"{BASE}/{did}/status").json()
-    assert st["last_success_at"] is not None and st["last_error"] is None
+    assert st["last_success_at"] is None and st["last_error"] == "HTTP 503"
     r = client.post(f"{BASE}/{did}/test")
     assert r.json() == {"ok": False, "error": "HTTP 403"}
     st = client.get(f"{BASE}/{did}/status").json()
-    assert st["last_error"] == "HTTP 403" and st["last_error_at"] is not None
+    assert st["last_error"] == "HTTP 503"
     assert [a["ok"] for a in _audits(db, "siem.destination_tested")] == [True, False]
 
 
@@ -217,3 +226,41 @@ def test_superadmin_only(client, db):
     _as(client, _org_admin(db, "orgadmin", 2))
     assert client.get(BASE).status_code == 403
     assert client.post(BASE, json=SYSLOG).status_code == 403
+
+
+def test_url_is_masked_and_write_only(client, db, root):
+    url = "https://hooks.example.com:8443/services/T0KEN123?sig=abc"
+    r = client.post(BASE, json=WEBHOOK | {"config": {"url": url, "format": "json"}, "header_value": None})
+    assert r.status_code == 201, r.text
+    did = r.json()["id"]
+    assert r.json()["config"]["url"] == "https://hooks.example.com:8443/…"
+    assert "T0KEN123" not in client.get(BASE).text
+    # Omitted, empty or sent back masked: the stored URL stays.
+    for cfg in ({"format": "ndjson"}, {"url": "", "format": "ndjson"},
+                {"url": "https://hooks.example.com:8443/…", "format": "ndjson"}):
+        assert client.put(f"{BASE}/{did}", json={"config": cfg}).status_code == 200
+        db.expire_all()
+        stored = json.loads(db.get(EventExportDestination, did).config)
+        assert stored["url"] == url and stored["format"] == "ndjson"
+    # A new URL replaces it.
+    assert client.put(f"{BASE}/{did}", json={"config": {"url": "https://hooks.example.com:8443/new"}}).status_code == 200
+    db.expire_all()
+    assert json.loads(db.get(EventExportDestination, did).config)["url"] == "https://hooks.example.com:8443/new"
+    # A bare origin is shown as is.
+    r = client.post(BASE, json={"name": "b", "kind": "webhook", "config": {"url": "https://siem.example.com/"}})
+    assert r.json()["config"]["url"] == "https://siem.example.com"
+
+
+def test_omitted_url_still_needs_the_header_when_nothing_changes_host(client, db, root):
+    did = client.post(BASE, json=WEBHOOK).json()["id"]
+    # Keeping the URL (omitted) keeps the host: the header value may stay.
+    assert client.put(f"{BASE}/{did}", json={"config": {"header_name": "DD-API-KEY"}}).status_code == 200
+
+
+def test_audit_entries_land_where_other_system_settings_do(client, db, root):
+    """No organization owns a destination: like SMTP, SSO or MDM settings, the entry goes to the
+    acting superadmin's organization (not looked up through the target)."""
+    did = client.post(BASE, json=SYSLOG).json()["id"]
+    entry = db.query(AuditLog).filter(AuditLog.action == "siem.destination_created").one()
+    assert entry.target_type == "event_export_destination" and entry.target_id == did
+    assert entry.org_id == root.org_id

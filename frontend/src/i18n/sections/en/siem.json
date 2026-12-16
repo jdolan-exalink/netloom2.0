@@ -52,7 +52,7 @@
     "kind": "Type",
     "name": "Name",
     "url": "URL",
-    "urlHint": "https:// only. Credentials go in the header, not in the URL. Redirects are not followed.",
+    "urlHint": "https:// only. Credentials go in the header, not in the URL. Redirects are not followed. For safety the full URL is never shown again.",
     "format": "Format",
     "headerName": "Authentication header (optional)",
     "headerValue": "Header value",
@@ -74,6 +74,9 @@
     "create": "Add",
     "save": "Save",
     "cancel": "Cancel",
-    "error": "Could not save"
+    "error": "Could not save",
+    "keepUrl": "Saved: {{url}} (leave empty to keep it)",
+    "headerDropped": "With no header name, the saved value will be deleted when you save.",
+    "noOrgs": "Pick at least one organization, or tick «All organizations»."
   }
 }

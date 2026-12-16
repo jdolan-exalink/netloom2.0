@@ -37,7 +37,10 @@ beforeEach(() => {
   systemApi.listDeviceIntegrations.mockResolvedValue({ data: [] });
   scimApi.listTokens.mockResolvedValue({ data: [{ id: 1 }] });
   tokensApi.list.mockRejectedValue(new Error("boom"));
-  eventExportApi.list.mockResolvedValue({ data: [{ id: 1, enabled: false }, { id: 2, enabled: true }] });
+  eventExportApi.list.mockResolvedValue({ data: [
+    { id: 1, enabled: false, status: { last_error: "HTTP 500" } },
+    { id: 2, enabled: true, status: { last_error: null } },
+  ] });
 });
 
 describe("Integraciones", () => {
@@ -68,9 +71,19 @@ describe("Integraciones", () => {
   });
 
   it("shows event export as not set up when every destination is paused", async () => {
-    eventExportApi.list.mockResolvedValue({ data: [{ id: 1, enabled: false }] });
+    eventExportApi.list.mockResolvedValue({ data: [{ id: 1, enabled: false, status: { last_error: null } }] });
     renderPage();
     expect(await within(card("Exportar eventos (SIEM)")).findByText("Sin configurar")).toBeInTheDocument();
+  });
+
+  it("shows event export as failing when every active destination is failing", async () => {
+    eventExportApi.list.mockResolvedValue({ data: [
+      { id: 1, enabled: true, status: { last_error: "HTTP 503" } },
+      { id: 2, enabled: true, status: { last_error: "Tiempo de espera agotado (10 s)" } },
+      { id: 3, enabled: false, status: { last_error: null } },
+    ] });
+    renderPage();
+    expect(await within(card("Exportar eventos (SIEM)")).findByText("Con errores")).toBeInTheDocument();
   });
 
   it("shows MDM/EDR here and survives a failing request", async () => {

@@ -22,6 +22,7 @@ from app.utils import secret_box
 NOW = datetime(2026, 12, 16, 12, 0, 0)
 REAL_HTTP_CLIENT = tr._http_client  # before the autouse fixture replaces them
 REAL_TCP_SEND = tr._tcp_send
+REAL_RESOLVE = tr._resolve
 
 
 @pytest.fixture(autouse=True)
@@ -175,6 +176,7 @@ def sent(monkeypatch):
         calls.append((dest.id, events))
         if state["error"]:
             raise tr.DeliveryError(state["error"])
+        return [None] * len(events)
 
     monkeypatch.setattr(svc, "send", fake_send)
     return calls, state
@@ -193,9 +195,7 @@ def test_worker_sends_in_batches_and_marks_delivered(db, sent, monkeypatch):
     dest = _dest(db)
     _enqueue(db, dest, 5)
     svc.run_once(db, NOW)
-    assert [len(e) for _, e in calls] == [3]
-    assert [r.status for r in _queued(db)] == ["delivered"] * 3 + ["pending"] * 2
-    svc.run_once(db, NOW)
+    assert [len(e) for _, e in calls] == [3, 2]  # a full batch: another one in the same pass
     assert [r.status for r in _queued(db)] == ["delivered"] * 5
     db.refresh(dest)
     assert dest.last_success_at is not None and dest.last_error is None
@@ -241,6 +241,7 @@ def test_one_failing_destination_does_not_stop_the_others(db, monkeypatch):
     def fake_send(dest, events):
         if dest.id == bad.id:
             raise RuntimeError("bug")
+        return [None] * len(events)
 
     monkeypatch.setattr(svc, "send", fake_send)
     svc.run_once(db, NOW)
@@ -276,12 +277,12 @@ def test_done_rows_are_pruned_after_seven_days(db, sent):
 
 
 def test_deleting_a_destination_drops_its_queue(db):
-    dest = _dest(db)
+    dest, other = _dest(db), _dest(db, "syslog")
     _enqueue(db, dest, 2)
-    db.query(EventExportOutbox).filter(EventExportOutbox.destination_id == dest.id).delete()
-    db.delete(dest)
-    db.commit()
-    assert _queued(db) == []
+    _enqueue(db, other, 1)
+    svc.delete_destination(db, dest)  # what DELETE /destinations/{id} calls
+    assert db.get(EventExportDestination, dest.id) is None
+    assert [r.destination_id for r in _queued(db)] == [other.id]
 
 
 # --- webhook transport ---------------------------------------------------------------------
@@ -307,7 +308,9 @@ def test_webhook_posts_json_with_auth_header_and_signature(db, monkeypatch):
     dest = _dest(db, header_name="DD-API-KEY", header_value="k3y", hmac_secret="s3cret")
     svc.send(dest, EVENTS)
     [req] = seen
-    assert str(req.url) == "https://siem.example.com/intake"
+    assert str(req.url) == "https://203.0.113.10/intake"  # the checked address, not a new lookup
+    assert req.headers["host"] == "siem.example.com"
+    assert req.extensions["sni_hostname"] == "siem.example.com"
     assert req.headers["DD-API-KEY"] == "k3y"
     assert req.headers["content-type"] == "application/json"
     assert json.loads(req.content) == EVENTS
@@ -348,17 +351,74 @@ def test_webhook_errors_never_include_the_url(db, monkeypatch):
         svc.send(dest, EVENTS)
 
 
-def test_real_client_has_timeout_and_no_redirects():
+def test_real_client_has_timeout_no_redirects_and_ignores_proxy_env(monkeypatch):
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.example:3128")
+    monkeypatch.setenv("ALL_PROXY", "http://proxy.example:3128")
     c = REAL_HTTP_CLIENT()
     try:
         assert c.follow_redirects is False
         assert c.timeout.read == 10.0 and c.timeout.connect == 10.0
+        assert c.trust_env is False
+        assert c._mounts == {}  # no proxy transport picked up from the environment
     finally:
         c.close()
 
 
+def test_real_client_connects_to_the_pinned_ip_and_verifies_tls_for_the_name(db, monkeypatch):
+    """Through real httpx/httpcore with a fake network backend: TCP goes to the checked IP, the TLS
+    handshake uses (and the default context verifies) the configured name."""
+    import ssl
+
+    import httpcore
+
+    seen = {}
+
+    class Stream:
+        def start_tls(self, ssl_context, server_hostname=None, timeout=None):
+            seen.update(ctx=ssl_context, sni=server_hostname)
+            raise httpcore.ConnectError("stop here")
+
+        def close(self):
+            pass
+
+    class Backend(httpcore.NetworkBackend):
+        def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
+            seen.update(host=host, port=port)
+            return Stream()
+
+    def client():
+        c = REAL_HTTP_CLIENT()
+        c._transport._pool._network_backend = Backend()
+        return c
+
+    monkeypatch.setattr(tr, "_http_client", client)
+    with pytest.raises(tr.DeliveryError, match="Error de conexión"):
+        svc.send(_dest(db, url="https://siem.example.com:8443/intake"), EVENTS)
+    assert (seen["host"], seen["port"]) == ("203.0.113.10", 8443)
+    assert seen["sni"] == "siem.example.com"
+    assert seen["ctx"].check_hostname is True and seen["ctx"].verify_mode == ssl.CERT_REQUIRED
+
+
+def test_dns_rebinding_goes_to_the_first_checked_address(db, monkeypatch):
+    """getaddrinfo answers a public address and then 127.0.0.1: the request goes to the first one,
+    and nothing resolves the name again."""
+    lookups = []
+
+    def fake_getaddrinfo(host, port, *a, **k):
+        lookups.append(host)
+        return [(2, 1, 6, "", ("203.0.113.10", port)), (2, 1, 6, "", ("127.0.0.1", port))]
+
+    monkeypatch.setattr(tr, "_resolve", REAL_RESOLVE)
+    monkeypatch.setattr(tr.socket, "getaddrinfo", fake_getaddrinfo)
+    seen = _mock_http(monkeypatch, lambda r: httpx.Response(200))
+    assert svc.send(_dest(db), EVENTS) == [None, None]
+    assert [r.url.host for r in seen] == ["203.0.113.10"]
+    assert lookups == ["siem.example.com"]
+
+
 @pytest.mark.parametrize("ip", ["127.0.0.1", "169.254.169.254", "::1", "0.0.0.0", "224.0.0.1",
-                                "::ffff:127.0.0.1", "fe80::1", "0.1.2.3"])
+                                "::ffff:127.0.0.1", "fe80::1", "0.1.2.3", "fd00:ec2::254",
+                                "100.100.100.200", "192.0.0.192"])
 def test_blocked_addresses(db, monkeypatch, ip):
     monkeypatch.setattr(tr, "_resolve", lambda host, port: [ip])
     _mock_http(monkeypatch, lambda r: httpx.Response(200))
@@ -369,7 +429,8 @@ def test_blocked_addresses(db, monkeypatch, ip):
 
 
 def test_private_addresses_are_allowed(monkeypatch):
-    for ip in ("10.0.0.5", "192.168.1.10", "172.16.0.1", "8.8.8.8"):
+    # CGNAT stays allowed: only the metadata address inside 100.64.0.0/10 is blocked.
+    for ip in ("10.0.0.5", "192.168.1.10", "172.16.0.1", "8.8.8.8", "100.64.1.1", "100.100.100.201"):
         assert tr.blocked_address(ip) is False
 
 
@@ -398,7 +459,7 @@ FULL = {"version": 1, "id": "audit:7", "type": "audit", "timestamp": "2026-12-16
 
 def test_syslog_udp_rfc5424_json(db, monkeypatch):
     got = []
-    monkeypatch.setattr(tr, "_udp_send", lambda ip, port, datagrams: got.append((ip, port, datagrams)))
+    monkeypatch.setattr(tr, "_udp_send", lambda ip, port, datagrams: got.append((ip, port, datagrams)) or [None] * len(datagrams))
     monkeypatch.setattr(tr.settings, "server_endpoint", "vpn.acme.com:51820")
     svc.send(_dest(db, "syslog", port=514), [FULL, FULL])
     [(ip, port, datagrams)] = got
@@ -412,13 +473,14 @@ def test_syslog_udp_rfc5424_json(db, monkeypatch):
 def test_syslog_tcp_uses_octet_counting(db, monkeypatch):
     got = {}
 
-    def fake_tcp(ip, port, host, payload, tls, ca_pem):
-        got.update(ip=ip, host=host, payload=payload, tls=tls, ca=ca_pem)
+    def fake_tcp(ip, port, host, frames, tls, ca_pem):
+        got.update(ip=ip, host=host, frames=frames, tls=tls, ca=ca_pem)
+        return [None] * len(frames)
 
     monkeypatch.setattr(tr, "_tcp_send", fake_tcp)
     svc.send(_dest(db, "syslog", transport="tcp", format="cef"), [FULL])
     first = tr.syslog_message({"format": "cef", "facility": 13}, FULL)
-    assert got["payload"] == str(len(first)).encode() + b" " + first
+    assert got["frames"] == [str(len(first)).encode() + b" " + first]
     assert got["tls"] is False and got["host"] == "syslog.example.com"
 
 
@@ -427,7 +489,7 @@ def test_syslog_tls_wraps_with_server_name_and_custom_ca(db, monkeypatch):
 
     class FakeSock:
         def sendall(self, data):
-            calls["data"] = data
+            calls.setdefault("data", []).append(data)
 
         def close(self):
             calls["closed"] = True
@@ -443,7 +505,7 @@ def test_syslog_tls_wraps_with_server_name_and_custom_ca(db, monkeypatch):
     svc.send(_dest(db, "syslog", transport="tls", ca_pem="-----BEGIN CERTIFICATE-----x"), [FULL])
     assert calls["addr"] == ("203.0.113.10", 6514) and calls["timeout"] == 10.0
     assert calls["sni"] == "syslog.example.com" and calls["ca"].startswith("-----BEGIN")
-    assert calls["closed"] is True and calls["data"].split(b" ", 1)[1].startswith(b"<110>1 ")
+    assert calls["closed"] is True and calls["data"][0].split(b" ", 1)[1].startswith(b"<110>1 ")
 
 
 def test_syslog_connection_errors_are_delivery_errors(db, monkeypatch):
@@ -495,3 +557,206 @@ def test_worker_loop_runs_only_on_the_leader(monkeypatch):
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(main.watch_event_export())
     assert ran == ["session"]
+
+
+# --- review fixes: per-event results, size caps, breaker, deadline ---------------------------
+
+REAL_UDP_SEND = tr._udp_send
+
+
+def test_rolling_back_the_audit_write_drops_its_outbox_rows(db):
+    _dest(db)
+    entry = AuditLog(org_id=1, action="device.approve")
+    db.add(entry)
+    svc.enqueue_audit(db, entry)
+    db.flush()
+    assert db.query(EventExportOutbox).count() == 1  # flushed in this transaction
+    db.rollback()
+    assert db.query(EventExportOutbox).count() == 0 and db.query(AuditLog).count() == 0
+
+
+def test_udp_sends_each_datagram_and_reports_each_result(monkeypatch):
+    sent = []
+
+    class Sock:
+        def __init__(self, *a):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def settimeout(self, t):
+            pass
+
+        def sendto(self, data, addr):
+            if data == b"bad":
+                raise OSError(90, "Message too long")
+            sent.append(data)
+
+    monkeypatch.setattr(tr.socket, "socket", Sock)
+    assert REAL_UDP_SEND("203.0.113.10", 514, [b"a", b"bad", b"c"]) == [None, "Error de conexión (Message too long)", None]
+    assert sent == [b"a", b"c"]
+
+
+def test_tcp_failure_midway_fails_only_the_rest(monkeypatch):
+    class Sock:
+        n = 0
+
+        def sendall(self, data):
+            Sock.n += 1
+            if Sock.n == 2:
+                raise BrokenPipeError(32, "Broken pipe")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(tr.socket, "create_connection", lambda addr, timeout: Sock())
+    assert REAL_TCP_SEND("203.0.113.10", 514, "h", [b"1", b"2", b"3"], False, None) == [
+        None, "Error de conexión (Broken pipe)", "Error de conexión (Broken pipe)"]
+
+
+def test_worker_records_syslog_results_per_row(db, monkeypatch):
+    dest = _dest(db, "syslog")
+    _enqueue(db, dest, 3)
+    monkeypatch.setattr(tr, "_udp_send", lambda ip, port, d: [None, "Error de conexión (Message too long)", None])
+    svc.run_once(db, NOW)
+    rows = _queued(db, dest)
+    assert [r.status for r in rows] == ["delivered", "pending", "delivered"]
+    assert rows[1].attempts == 1 and rows[0].attempts == 0
+    db.refresh(dest)
+    # It reached the server: no breaker, but the error is shown.
+    assert dest.consecutive_failures == 0 and dest.last_success_at == NOW
+    assert dest.last_error == "Error de conexión (Message too long)"
+
+
+@pytest.mark.parametrize("transport,limit", [("udp", tr.UDP_MAX), ("tcp", tr.TCP_MAX), ("tls", tr.TCP_MAX)])
+@pytest.mark.parametrize("fmt", ["json", "cef"])
+def test_syslog_messages_are_capped_with_a_marker(transport, limit, fmt):
+    big = dict(FULL, details={"blob": "x" * (limit + 10)}, changes={"f": {"old": "y" * 5000, "new": "z"}})
+    msg = tr.syslog_message({"format": fmt, "transport": transport}, big)
+    assert len(msg) <= limit
+    assert b"truncated" in msg
+    if fmt == "json":
+        payload = json.loads(msg.decode().split(" device.approve - ", 1)[1])
+        assert payload["details"]["truncated"] is True and payload["details"]["bytes"] > limit
+        assert payload["id"] == "audit:7"
+    small = tr.syslog_message({"format": fmt, "transport": transport}, FULL)
+    assert b"truncated" not in small
+
+
+def test_syslog_message_is_cut_as_last_resort():
+    huge = dict(FULL, target={"type": "device", "id": 1, "name": "n" * 100_000}, org_name="o" * 100_000)
+    assert len(tr.syslog_message({"format": "json", "transport": "udp"}, huge)) == tr.UDP_MAX
+
+
+def test_webhook_4xx_retries_one_by_one_and_only_the_bad_event_fails(db, monkeypatch):
+    def handler(request):
+        body = json.loads(request.content)
+        return httpx.Response(400 if any(e["id"] == "audit:2" for e in body) else 200)
+
+    seen = _mock_http(monkeypatch, handler)
+    events = [{"id": "audit:1"}, {"id": "audit:2"}, {"id": "audit:3"}]
+    assert svc.send(_dest(db), events) == [None, "HTTP 400", None]
+    assert len(seen) == 4  # the batch, then one per event
+
+
+@pytest.mark.parametrize("code", [408, 429, 500, 503])
+def test_webhook_busy_or_server_errors_fail_the_batch_without_splitting(db, monkeypatch, code):
+    seen = _mock_http(monkeypatch, lambda r: httpx.Response(code))
+    with pytest.raises(tr.DeliveryError, match=f"HTTP {code}"):
+        svc.send(_dest(db), EVENTS)
+    assert len(seen) == 1
+
+
+def test_worker_backs_off_only_the_rejected_webhook_row(db, monkeypatch):
+    dest = _dest(db)
+    _enqueue(db, dest, 3)  # ids audit:0..2
+    _mock_http(monkeypatch, lambda r: httpx.Response(
+        422 if any(e["id"] == "audit:1" for e in json.loads(r.content)) else 202))
+    svc.run_once(db, NOW)
+    rows = _queued(db, dest)
+    assert [r.status for r in rows] == ["delivered", "pending", "delivered"]
+    assert rows[1].last_error == "HTTP 422" and rows[1].next_attempt_at == NOW + svc.backoff(1)
+
+
+class Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+
+def test_dead_destination_is_skipped_while_the_healthy_one_delivers_every_tick(db, monkeypatch):
+    clock = Clock()
+    monkeypatch.setattr(svc, "_monotonic", clock)
+    dead, healthy = _dest(db), _dest(db, "syslog")
+    calls = []
+
+    def fake_send(dest, events):
+        calls.append(dest.id)
+        if dest.id == dead.id:
+            clock.t += 10  # a blackholed host: the whole timeout
+            raise tr.DeliveryError("Tiempo de espera agotado (10 s)")
+        return [None] * len(events)
+
+    monkeypatch.setattr(svc, "send", fake_send)
+    for tick in range(6):  # every 5 s for 30 s
+        now = NOW + timedelta(seconds=5 * tick)
+        _enqueue(db, dead, 1, when=now)
+        _enqueue(db, healthy, 1, when=now)
+        svc.run_once(db, now)
+        assert [r.status for r in _queued(db, healthy)] == ["delivered"] * (tick + 1)
+    # The dead one was tried once; its breaker (30 s after 1 failure) kept it out since.
+    assert calls.count(dead.id) == 1 and calls.count(healthy.id) == 6
+    db.refresh(dead)
+    assert dead.consecutive_failures == 1 and svc.breaker_open(dead, NOW + timedelta(seconds=29))
+    assert not svc.breaker_open(dead, NOW + timedelta(seconds=30))
+    svc.run_once(db, NOW + timedelta(seconds=30))
+    assert calls.count(dead.id) == 2
+    db.refresh(dead)
+    assert dead.consecutive_failures == 2  # next try 60 s later
+
+
+def test_a_backlog_drains_in_several_batches_per_tick(db, sent, monkeypatch):
+    calls, _ = sent
+    monkeypatch.setattr(svc, "BATCH_SIZE", 2)
+    dest = _dest(db)
+    _enqueue(db, dest, 5)
+    svc.run_once(db, NOW)
+    assert [len(e) for _, e in calls] == [2, 2, 1]
+    assert {r.status for r in _queued(db)} == {"delivered"}
+
+
+def test_each_pass_stops_at_its_deadline(db, monkeypatch):
+    clock = Clock()
+    monkeypatch.setattr(svc, "_monotonic", clock)
+    monkeypatch.setattr(svc, "BATCH_SIZE", 2)
+    monkeypatch.setattr(svc, "RUN_DEADLINE", 20.0)
+
+    def slow_send(dest, events):
+        clock.t += 8
+        return [None] * len(events)
+
+    monkeypatch.setattr(svc, "send", slow_send)
+    dest = _dest(db)
+    _enqueue(db, dest, 10)
+    svc.run_once(db, NOW)  # batches start at 0, 8 and 16 s; the next one would start at 24
+    assert [r.status for r in _queued(db)].count("delivered") == 6
+
+
+def test_destination_deleted_while_sending(db, monkeypatch, caplog):
+    dest = _dest(db)
+    _enqueue(db, dest, 2)
+
+    def send_and_delete(d, events):
+        svc.delete_destination(db, d)
+        return [None] * len(events)
+
+    monkeypatch.setattr(svc, "send", send_and_delete)
+    svc.run_once(db, NOW)
+    assert _queued(db) == [] and db.query(EventExportDestination).count() == 0
+    assert "failed" not in caplog.text

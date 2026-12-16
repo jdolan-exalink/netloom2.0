@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func
@@ -25,7 +26,8 @@ PENDING, DELIVERED, FAILED = "pending", "delivered", "failed"
 
 INTERVAL = 5  # seconds between worker passes
 BATCH_SIZE = 100
-MAX_ATTEMPTS = 12  # 30 s, 1, 2, 4, 8, 16, 32 min, then hourly: ~6 h in all
+RUN_DEADLINE = 30.0  # seconds one worker pass may spend sending (a batch already started finishes)
+MAX_ATTEMPTS = 12  # waits of 30 s, 1, 2, 4, 8, 16, 32 min, then 4 × 1 h: about 5 h in all
 BASE_BACKOFF = 30
 MAX_BACKOFF = 3600
 MAX_QUEUE = 100_000  # pending rows per destination; older ones are dropped and counted
@@ -214,8 +216,9 @@ def config_of(dest: EventExportDestination) -> dict:
     return json.loads(dest.config or "{}")
 
 
-def send(dest: EventExportDestination, events: list[dict]) -> None:
-    """Deliver `events` to `dest` now. Raises transport.DeliveryError."""
+def send(dest: EventExportDestination, events: list[dict]) -> list[str | None]:
+    """Deliver `events` to `dest` now. Per event: None (delivered) or its error.
+    Raises transport.DeliveryError when the whole batch failed the same way."""
     cfg = config_of(dest)
     if dest.kind == WEBHOOK:
         try:
@@ -223,24 +226,38 @@ def send(dest: EventExportDestination, events: list[dict]) -> None:
             hmac_secret = secret_box.decrypt(dest.hmac_secret, secret_box.SIEM) if dest.hmac_secret else None
         except secret_box.SecretUnavailable as exc:
             raise transport.DeliveryError(str(exc)) from exc
-        transport.send_webhook(cfg, header_value, hmac_secret, events)
-    elif dest.kind == SYSLOG:
-        transport.send_syslog(cfg, events)
-    else:
-        raise transport.DeliveryError(f"Tipo de destino desconocido: {dest.kind}")
+        return transport.send_webhook(cfg, header_value, hmac_secret, events)
+    if dest.kind == SYSLOG:
+        return transport.send_syslog(cfg, events)
+    raise transport.DeliveryError(f"Tipo de destino desconocido: {dest.kind}")
 
 
 def backoff(attempts: int) -> timedelta:
     return timedelta(seconds=min(BASE_BACKOFF * 2 ** max(attempts - 1, 0), MAX_BACKOFF))
 
 
-def _record(dest: EventExportDestination, error: str | None, now: datetime) -> None:
-    if error is None:
+def _record(dest: EventExportDestination, error: str | None, now: datetime, reached: bool) -> None:
+    """`reached`: at least one event got through. Only a batch where none did counts toward the
+    destination's breaker (consecutive_failures)."""
+    if reached:
         dest.last_success_at = now
+        dest.consecutive_failures = 0
+    else:
+        dest.consecutive_failures = (dest.consecutive_failures or 0) + 1
+    if error is None:
         dest.last_error = None
     else:
         dest.last_error = error[:ERROR_LIMIT]
         dest.last_error_at = now
+
+
+def breaker_open(dest: EventExportDestination, now: datetime) -> bool:
+    """After consecutive failed batches the destination is left alone for the same backoff as a
+    row, so a dead or blackholed one doesn't spend every pass on its timeout."""
+    failures = dest.consecutive_failures or 0
+    if failures <= 0 or dest.last_error_at is None:
+        return False
+    return now < dest.last_error_at + backoff(failures)
 
 
 def _error_text(exc: Exception) -> str:
@@ -281,73 +298,107 @@ def enforce_cap(db: Session) -> None:
             logger.warning("Event export: queue for destination %s full, dropped %d events", dest_id, dropped)
 
 
-def deliver_destination(db: Session, dest: EventExportDestination, now: datetime) -> int:
-    """Send one batch of due rows; returns how many were delivered."""
+def deliver_destination(db: Session, dest: EventExportDestination, now: datetime) -> tuple[int, bool]:
+    """Send one batch of due rows. Returns (rows taken, whether every one was delivered)."""
+    dest_id = dest.id
     rows = (db.query(EventExportOutbox)
-            .filter(EventExportOutbox.destination_id == dest.id, EventExportOutbox.status == PENDING,
+            .filter(EventExportOutbox.destination_id == dest_id, EventExportOutbox.status == PENDING,
                     EventExportOutbox.next_attempt_at <= now)
             .order_by(EventExportOutbox.id).limit(BATCH_SIZE).all())
     if not rows:
-        return 0
-    events, good = [], []
+        return 0, True
+    events, ids = [], []
     for row in rows:
         try:
             events.append(json.loads(row.event))
-            good.append(row)
+            ids.append(row.id)
         except ValueError:
             row.status, row.last_error = FAILED, "Evento ilegible"
-    error = None
-    ids = [row.id for row in good]
-    if events:
-        db.commit()  # don't hold a transaction open while waiting on the network
-        try:
-            send(dest, events)
-        except Exception as exc:  # noqa: BLE001
-            error = _error_text(exc)
-    done = now
-    if events:  # the commit above expired them: reload in one query
-        good = db.query(EventExportOutbox).filter(EventExportOutbox.id.in_(ids)).all()
-    for row in good:
+    if not events:
+        db.commit()
+        return len(rows), False
+    db.commit()  # don't hold a transaction open while waiting on the network
+    try:
+        results = send(dest, events)
+        if len(results) != len(events):
+            raise transport.DeliveryError("Respuesta incompleta del transporte")
+    except Exception as exc:  # noqa: BLE001
+        results = [_error_text(exc)] * len(events)
+    # The commit above expired everything: reload, and give up quietly if the destination
+    # was deleted meanwhile (its rows went with it).
+    dest = db.get(EventExportDestination, dest_id)
+    if dest is None:
+        db.rollback()
+        return len(rows), False
+    by_id = {r.id: r for r in db.query(EventExportOutbox).filter(EventExportOutbox.id.in_(ids)).all()}
+    first_error = None
+    for row_id, error in zip(ids, results):
+        row = by_id.get(row_id)
+        if row is None:
+            continue
         if error is None:
-            row.status, row.delivered_at, row.last_error = DELIVERED, done, None
+            row.status, row.delivered_at, row.last_error = DELIVERED, now, None
+            continue
+        first_error = first_error or error
+        row.attempts += 1
+        row.last_error = error[:ERROR_LIMIT]
+        if row.attempts >= MAX_ATTEMPTS:
+            row.status = FAILED
         else:
-            row.attempts += 1
-            row.last_error = error[:ERROR_LIMIT]
-            if row.attempts >= MAX_ATTEMPTS:
-                row.status = FAILED
-            else:
-                row.next_attempt_at = done + backoff(row.attempts)
-    if events:
-        _record(dest, error, done)
+            row.next_attempt_at = now + backoff(row.attempts)
+    _record(dest, first_error, now, reached=any(e is None for e in results))
     db.commit()
-    return len(good) if error is None else 0
+    return len(rows), first_error is None and len(events) == len(rows)
+
+
+def _monotonic() -> float:
+    return time.monotonic()
 
 
 def run_once(db: Session, now: datetime | None = None) -> None:
-    """One pass of the leader's worker: prune, cap, then a batch per enabled destination."""
+    """One pass of the leader's worker: prune, cap, then batches round-robin over the enabled
+    destinations whose breaker is closed, while there is time (RUN_DEADLINE) and backlog."""
     now = now or _utcnow()
+    started = _monotonic()
     prune(db, now)
     enforce_cap(db)
     db.commit()
-    for dest in db.query(EventExportDestination).filter(EventExportDestination.enabled.is_(True)) \
-            .order_by(EventExportDestination.id).all():
-        try:
-            deliver_destination(db, dest, now)
-        except Exception:  # noqa: BLE001 - one broken destination never stops the others
-            db.rollback()
-            logger.exception("Event export: delivery to destination %s failed", dest.id)
+    active = [d.id for d in db.query(EventExportDestination).filter(EventExportDestination.enabled.is_(True))
+              .order_by(EventExportDestination.id).all() if not breaker_open(d, now)]
+    while active:
+        more = []
+        for dest_id in active:
+            if _monotonic() - started >= RUN_DEADLINE:
+                return
+            dest = db.get(EventExportDestination, dest_id)
+            if dest is None:
+                continue
+            try:
+                taken, ok = deliver_destination(db, dest, now)
+            except Exception:  # noqa: BLE001 - one broken destination never stops the others
+                db.rollback()
+                logger.exception("Event export: delivery to destination %s failed", dest_id)
+                continue
+            if ok and taken >= BATCH_SIZE:
+                more.append(dest_id)  # full batch: there may be more due
+        active = more
 
 
 def send_test(db: Session, dest: EventExportDestination, admin) -> str | None:
-    """Send a test event right now (not through the queue). Returns the error, or None."""
-    error = None
+    """Send a test event right now (not through the queue). Returns the error, or None.
+    The destination's delivery state is left alone: a test says nothing about the queue."""
     try:
-        send(dest, [sample_event(dest, admin)])
+        results = send(dest, [sample_event(dest, admin)])
+        return results[0] if results else None
     except Exception as exc:  # noqa: BLE001
-        error = _error_text(exc)
-    _record(dest, error, _utcnow())
+        return _error_text(exc)
+
+
+def delete_destination(db: Session, dest: EventExportDestination) -> None:
+    """Remove a destination and its queue (explicitly: SQLite may run without foreign keys)."""
+    db.query(EventExportOutbox).filter(EventExportOutbox.destination_id == dest.id).delete(synchronize_session=False)
+    db.delete(dest)
     db.commit()
-    return error
 
 
 def status(db: Session, dest: EventExportDestination) -> dict:

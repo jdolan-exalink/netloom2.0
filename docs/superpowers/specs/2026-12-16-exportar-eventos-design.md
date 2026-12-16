@@ -54,23 +54,50 @@ Formato estable, `version: 1`:
   nunca rompe el pedido: un error se registra en el log y la auditoría se guarda igual.
 - **Worker** (solo el líder en HA, como alertas y MDM): cada 5 s toma hasta 100 filas pendientes
   por destino y las manda en un solo envío (webhook: un POST; syslog: una conexión, un mensaje por
-  evento). Bien: `delivered`. Mal: reintento con espera exponencial (30 s, 1 min, 2 min… tope
-  1 h); a los 12 intentos (~6 h) la fila queda `failed`. Un destino lento no frena a los demás más
-  que el timeout de 10 s.
+  evento). Mientras haya tiempo (30 s por pasada) y lotes llenos, sigue con otro lote, por turnos
+  entre destinos, así una cola atrasada se vacía rápido.
+- **Resultado por fila**: bien: `delivered`; mal: reintento con espera exponencial (30 s, 1 min,
+  2 min… tope 1 h); a los 12 intentos (unas 5 h) la fila queda `failed`. Syslog manda y anota cada
+  mensaje por separado (un datagrama UDP que salió no se reenvía; en TCP, un corte a mitad de
+  camino falla solo los que faltaban). Webhook: un 4xx que no sea 408/429 puede ser un evento malo,
+  así que el lote se reintenta de a uno y solo el rechazado espera o falla.
+- **Tamaño**: un mensaje syslog no pasa de 60 000 bytes en UDP (un datagrama bajo 64 KB) ni de
+  256 KB en TCP/TLS: `details` y `changes` se reemplazan por `{"truncated": true, "bytes": N}`,
+  después se acortan los nombres y, como último recurso, se corta el mensaje.
+- **Cortacircuito por destino**: si un lote entero falla, el destino no se vuelve a intentar hasta
+  `last_error_at` + la misma espera, según los fallos seguidos; así uno caído o que no contesta
+  (timeout de 10 s) no frena a los demás en cada pasada. Un lote donde algo llegó lo reinicia.
 - **Tope**: 100 000 filas pendientes por destino; las más viejas se descartan y se suman a
   `dropped_count` (se ve en el estado). Las entregadas y fallidas se borran a los 7 días.
 - Un destino pausado no encola; lo que ya estaba en cola espera a que lo reactiven.
+- **HA**: entrega "al menos una vez". Si el líder cambia a mitad de un envío, el nuevo puede
+  reenviar ese lote; no se reclaman filas (haría falta un lock por fila para un caso raro). Se
+  documenta: el SIEM deduplica con `id`.
 
 ## Seguridad
 - Secretos (valor del encabezado y secreto HMAC) cifrados con `secret_box` (propósito propio,
   como OIDC y SMTP). Nunca se devuelven: la API dice `has_header_value` / `has_hmac_secret`.
+- La **URL** también se trata como sensible (Slack, Teams y muchos colectores llevan el token en
+  la ruta): la API la devuelve como `https://host[:puerto]/…`, el formulario la pide de nuevo solo
+  si se quiere cambiar (omitida, vacía o devuelta enmascarada: se conserva) y la auditoría guarda
+  solo esquema, host y puerto.
   Omitido: se conserva; `""`: se borra. Cambiar el host de la URL sin volver a cargar el valor del
   encabezado: 422 (el secreto solo va al host para el que se cargó, igual que MDM).
 - **SSRF**: la URL tiene que ser `https://` (no hay en el código una excepción de desarrollo para
   las integraciones; MDM también exige https). No se siguen redirecciones (un 3xx es error).
-  Timeout 10 s. Además, al enviar se resuelve el host y se rechazan direcciones loopback,
-  link-local (incluye 169.254.169.254), multicast, sin especificar o reservadas, también para
-  syslog. Las privadas (10/8, 192.168/16…) se permiten: el SIEM suele estar en la red interna.
+  Timeout 10 s, y el cliente no toma proxies del entorno (`trust_env=False`). Al enviar se
+  resuelve el host una sola vez, se descartan las direcciones loopback, link-local (incluye
+  169.254.169.254), multicast, sin especificar o reservadas, y la conexión va a la **primera
+  permitida**: la URL se reescribe a esa IP, con `Host: <nombre>` y TLS con SNI y verificación del
+  certificado contra el nombre (`sni_hostname`). Así un DNS que cambia entre el chequeo y la
+  conexión (rebinding) no puede mandar el pedido a otro lado. Syslog hace lo mismo (conecta a la
+  IP, TLS con `server_hostname`). Las privadas (10/8, 192.168/16…) se permiten: el SIEM suele
+  estar en la red interna.
+- **Metadatos de nube fuera de link-local**: se bloquean las direcciones exactas
+  `100.100.100.200` (Alibaba), `fd00:ec2::254` (AWS IMDS por IPv6) y `192.0.0.192` (Oracle). No
+  se bloquea todo `100.64.0.0/10`: es el rango de CGNAT, donde puede estar un SIEM (por ejemplo
+  detrás de Tailscale o de un proveedor con CGNAT), y bloquearlo entero rompería esos casos para
+  cubrir una sola dirección.
 - **Firma**: `X-NetLoom-Signature: t=<unix>,v1=<hex>` con
   `HMAC-SHA256(secreto, "<t>.<cuerpo>")`, estilo Stripe: el receptor verifica y rechaza firmas
   viejas.
@@ -79,7 +106,8 @@ Formato estable, `version: 1`:
 
 ## API (superadmin, `/api/system/event-export`)
 `GET/POST /destinations`, `PUT/DELETE /destinations/{id}`, `POST /destinations/{id}/test`
-(manda en el momento un evento `siem.test`, no pasa por la cola; 200 con `{ok, error}`),
+(manda en el momento un evento `siem.test`, no pasa por la cola ni toca el estado de entrega del
+destino, así una prueba buena no tapa que la cola falla; 200 con `{ok, error}`),
 `GET /destinations/{id}/status` (`last_success_at`, `last_error`, `last_error_at`, `queued`,
 `failed`, `dropped`).
 

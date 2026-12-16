@@ -13,10 +13,13 @@ Newest first.
   or TCP+TLS with an optional custom CA, JSON or CEF payload). Several destinations, each filtered
   by organization and action prefix. Events use a stable, documented format (`version: 1`) and
   are queued in an outbox in the same transaction as the audit entry; the HA leader delivers them
-  in batches with exponential-backoff retries (12 attempts), caps each queue at 100,000 pending
-  events (oldest dropped and counted) and prunes delivered ones after 7 days. Webhooks must be
-  https, redirects are not followed, the timeout is 10 s and loopback/link-local addresses are
-  refused; secrets are encrypted and never returned. Manage → Integrations → "Event export
+  in batches with per-event results and exponential-backoff retries (12 attempts, about 5 h), a
+  per-destination breaker and a time budget per pass, caps each queue at 100,000 pending events
+  (oldest dropped and counted) and prunes delivered ones after 7 days. Delivery is at least once:
+  deduplicate on `id`. Webhooks must be https, redirects and proxy variables are ignored, the
+  timeout is 10 s, connections go to the checked IP (no DNS rebinding) and loopback, link-local
+  and cloud metadata addresses are refused; secrets are encrypted and never returned, and the URL
+  is shown masked. Manage → Integrations → "Event export
   (SIEM)" (`/system/siem`, superadmins) lists destinations with their state, queue and last error,
   with test, pause and delete. API: `/api/system/event-export/destinations` (with `/test` and
   `/status`). See [docs/SIEM.md](docs/SIEM.md). Migration `51e400000001`.

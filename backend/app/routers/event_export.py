@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.dependencies import require_superadmin
-from app.models.event_export import EventExportDestination, EventExportOutbox
+from app.models.event_export import EventExportDestination
 from app.models.organization import Organization
 from app.models.user import User
 from app.services import event_export_service as svc
@@ -140,7 +140,11 @@ class Filters(BaseModel):
     @field_validator("org_ids")
     @classmethod
     def _o(cls, v):
-        return sorted(set(v)) or None if v is not None else None
+        if v is None:
+            return None  # every organization
+        if not v:
+            raise ValueError("Elegí al menos una organización, o null para todas")
+        return sorted(set(v))
 
 
 class DestinationCreate(Filters):
@@ -185,9 +189,28 @@ class DestinationOut(BaseModel):
     status: DestinationStatus
 
 
+def _origin(url: str) -> str:
+    u = urlsplit(url)
+    return urlunsplit((u.scheme, u.netloc, "", "", ""))
+
+
+def masked_url(url: str) -> str:
+    """scheme://host[:port], plus "/…" when there is a path or query: a token there stays private."""
+    u = urlsplit(url)
+    rest = (u.path not in ("", "/")) or bool(u.query) or bool(u.fragment)
+    return _origin(url) + ("/…" if rest else "")
+
+
+def _public_config(d: EventExportDestination) -> dict:
+    cfg = svc.config_of(d)
+    if cfg.get("url"):
+        cfg["url"] = masked_url(cfg["url"])
+    return cfg
+
+
 def _out(db: Session, d: EventExportDestination) -> DestinationOut:
     return DestinationOut(
-        id=d.id, name=d.name, kind=d.kind, enabled=d.enabled, config=svc.config_of(d),
+        id=d.id, name=d.name, kind=d.kind, enabled=d.enabled, config=_public_config(d),
         has_header_value=bool(d.header_value), has_hmac_secret=bool(d.hmac_secret),
         org_ids=json.loads(d.org_ids) if d.org_ids else None,
         action_prefixes=json.loads(d.action_prefixes) if d.action_prefixes else None,
@@ -225,11 +248,11 @@ def _seal(value: str | None) -> str | None:
 
 
 def _safe_config(cfg: dict) -> dict:
-    """What the audit log keeps of a config: no query string (it may carry a key), no CA blob."""
+    """What the audit log keeps of a config: the URL's scheme, host and port only (a path or
+    query may carry a token), no CA blob."""
     out = {k: v for k, v in cfg.items() if k != "ca_pem"}
     if out.get("url"):
-        u = urlsplit(out["url"])
-        out["url"] = urlunsplit((u.scheme, u.netloc, u.path, "", ""))
+        out["url"] = _origin(out["url"])
     if cfg.get("ca_pem"):
         out["ca_pem"] = "set"
     return out
@@ -277,7 +300,14 @@ def update_destination(did: int, body: DestinationUpdate, request: Request, db: 
     data = body.model_dump(exclude_unset=True)
     cfg = svc.config_of(d)
     if data.get("config") is not None:
-        new = _check_config(d.kind, data["config"])
+        incoming = dict(data["config"])
+        if d.kind == svc.WEBHOOK:
+            # The URL is write-only (it may carry a token): omitted, empty or sent back masked
+            # keeps the stored one.
+            url = (incoming.get("url") or "").strip()
+            if not url or url == masked_url(cfg.get("url", "")):
+                incoming["url"] = cfg.get("url", "")
+        new = _check_config(d.kind, incoming)
         if d.kind == svc.WEBHOOK and d.header_value and "header_value" not in data:
             old_u, new_u = urlsplit(cfg.get("url", "")), urlsplit(new["url"])
             if (old_u.hostname, old_u.port) != (new_u.hostname, new_u.port):
@@ -326,9 +356,7 @@ def delete_destination(did: int, request: Request, db: Session = Depends(get_db)
                        admin: User = Depends(require_superadmin)):
     d = _get(db, did)
     name, kind = d.name, d.kind
-    db.query(EventExportOutbox).filter(EventExportOutbox.destination_id == did).delete(synchronize_session=False)
-    db.delete(d)
-    db.commit()
+    svc.delete_destination(db, d)
     audit_log(db, "siem.destination_deleted", user_id=admin.id, target_type="event_export_destination",
               target_id=did, details={"name": name, "kind": kind}, ip_address=_ip(request))
 

@@ -74,7 +74,7 @@ function formOf(d: Destination): Form {
   return {
     ...EMPTY,
     name: d.name, kind: d.kind, enabled: d.enabled, format: c.format ?? "json",
-    url: c.url ?? "", headerName: c.header_name ?? "",
+    url: "", headerName: c.header_name ?? "",
     host: c.host ?? "", port: String(c.port ?? 514), transport: c.transport ?? "udp",
     facility: String(c.facility ?? 13), caPem: c.ca_pem ?? "",
     allOrgs: !d.org_ids, orgIds: d.org_ids ?? [],
@@ -83,8 +83,10 @@ function formOf(d: Destination): Form {
 }
 
 function bodyOf(f: Form, editing: Destination | null): DestinationInput {
+  // The URL is write-only (it may carry a token): editing without retyping it keeps the saved one.
+  const url = f.url.trim();
   const config: WebhookConfig | SyslogConfig = f.kind === "webhook"
-    ? { url: f.url.trim(), header_name: f.headerName.trim() || null, format: f.format as WebhookConfig["format"] }
+    ? { ...(url || !editing ? { url } : {}), header_name: f.headerName.trim() || null, format: f.format as WebhookConfig["format"] }
     : {
         host: f.host.trim(), port: Number(f.port), transport: f.transport, format: f.format as SyslogConfig["format"],
         facility: Number(f.facility), ca_pem: f.transport === "tls" && f.caPem.trim() ? f.caPem.trim() : null,
@@ -142,13 +144,15 @@ function DestinationForm({ editing, onDone }: { editing: Destination | null; onD
     },
   });
   const webhook = f.kind === "webhook";
+  const noOrgs = multi && !f.allOrgs && f.orgIds.length === 0;
+  const headerDropped = !!editing?.has_header_value && !!editing.config.header_name && !f.headerName.trim() && !f.clearHeader;
 
   return (
     <section aria-labelledby="siem-form-title" className={SECTION}>
       <h2 id="siem-form-title" className="mb-3 text-lg font-bold text-on-surface">
         {editing ? t("siem.form.editTitle", { name: editing.name }) : t("siem.form.newTitle")}
       </h2>
-      <form className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+      <form className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); if (!noOrgs) save.mutate(); }}>
         <Field label={t("siem.form.kind")}>
           <select aria-label={t("siem.form.kind")} className={SELECT} value={f.kind} disabled={!!editing}
             onChange={(e) => setF({ ...f, kind: e.target.value as DestinationKind, format: "json" })}>
@@ -163,7 +167,8 @@ function DestinationForm({ editing, onDone }: { editing: Destination | null; onD
         {webhook ? (
           <>
             <Field label={t("siem.form.url")} wide>
-              <Input aria-label={t("siem.form.url")} value={f.url} required type="url" placeholder="https://…"
+              <Input aria-label={t("siem.form.url")} value={f.url} required={!editing} type="url"
+                placeholder={editing ? t("siem.form.keepUrl", { url: editing.config.url }) : "https://…"}
                 onChange={(e) => set("url", e.target.value)} />
               <span className="block text-xs text-on-surface-variant">{t("siem.form.urlHint")}</span>
             </Field>
@@ -176,6 +181,7 @@ function DestinationForm({ editing, onDone }: { editing: Destination | null; onD
             <Field label={t("siem.form.headerName")}>
               <Input aria-label={t("siem.form.headerName")} value={f.headerName} placeholder="Authorization"
                 onChange={(e) => set("headerName", e.target.value)} />
+              {headerDropped && <span role="status" className="block text-xs text-warning">{t("siem.form.headerDropped")}</span>}
             </Field>
             <Field label={t("siem.form.headerValue")}>
               <Input aria-label={t("siem.form.headerValue")} type="password" autoComplete="off" value={f.headerValue}
@@ -248,6 +254,9 @@ function DestinationForm({ editing, onDone }: { editing: Destination | null; onD
                   ))}
                 </div>
               )}
+              {noOrgs && (
+                <p role="alert" className="pl-6 text-xs text-danger">{t("siem.form.noOrgs")}</p>
+              )}
             </div>
           )}
           <Check label={t("siem.form.connectionEvents")} checked={f.connectionEvents} onChange={(v) => set("connectionEvents", v)} />
@@ -255,7 +264,7 @@ function DestinationForm({ editing, onDone }: { editing: Destination | null; onD
         </fieldset>
 
         <div className="flex items-center gap-3 sm:col-span-2">
-          <button type="submit" disabled={save.isPending} className="rounded-full bg-primary px-6 py-2 font-bold text-on-primary disabled:opacity-50">
+          <button type="submit" disabled={save.isPending || noOrgs} className="rounded-full bg-primary px-6 py-2 font-bold text-on-primary disabled:opacity-50">
             {editing ? t("siem.form.save") : t("siem.form.create")}
           </button>
           <button type="button" className="rounded-full border px-6 py-2" onClick={onDone}>{t("siem.form.cancel")}</button>

@@ -4,7 +4,8 @@ import client from "./client";
 export type DestinationKind = "webhook" | "syslog";
 
 export interface WebhookConfig {
-  url: string;
+  /** Write-only: the API returns it masked (scheme://host[:port]/…); omit it on update to keep it. */
+  url?: string;
   header_name?: string | null;
   format: "json" | "ndjson";
 }

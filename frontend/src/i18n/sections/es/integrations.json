@@ -6,7 +6,8 @@
   "state": {
     "on": "Conectada",
     "off": "Sin configurar",
-    "unknown": "Sin datos"
+    "unknown": "Sin datos",
+    "error": "Con errores"
   },
   "groups": {
     "identity": "Identidad",

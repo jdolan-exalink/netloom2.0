@@ -15,7 +15,7 @@ vi.mock("@/lib/useOrganizations", () => ({ useOrganizations: () => orgs.value })
 const STATUS = { last_success_at: "2026-12-16T12:00:00", last_error: null, last_error_at: null, queued: 3, failed: 0, dropped: 0 };
 const WEBHOOK = {
   id: 1, name: "Datadog", kind: "webhook", enabled: true,
-  config: { url: "https://http-intake.logs.datadoghq.com/api/v2/logs", header_name: "DD-API-KEY", format: "json" },
+  config: { url: "https://http-intake.logs.datadoghq.com/…", header_name: "DD-API-KEY", format: "json" },
   has_header_value: true, has_hmac_secret: false, org_ids: null, action_prefixes: ["device."],
   connection_events: false, created_at: "2026-12-16T10:00:00", status: STATUS,
 };
@@ -121,11 +121,16 @@ describe("Exportar eventos (SIEM)", () => {
     expect(screen.getByLabelText("Tipo")).toBeDisabled();
     expect(screen.getByLabelText("Valor del encabezado")).toHaveValue("");
     expect(screen.getByLabelText("Valor del encabezado")).toHaveAttribute("placeholder", "Guardado: dejalo vacío para conservarlo");
+    // The URL is write-only: empty, with the masked one as a hint, and not required.
+    expect(screen.getByLabelText("URL")).toHaveValue("");
+    expect(screen.getByLabelText("URL")).not.toBeRequired();
+    expect(screen.getByLabelText("URL")).toHaveAttribute("placeholder", expect.stringContaining("https://http-intake.logs.datadoghq.com/…"));
     await userEvent.clear(screen.getByLabelText("Nombre"));
     await userEvent.type(screen.getByLabelText("Nombre"), "DD");
     await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
     expect(eventExportApi.update).toHaveBeenCalledWith(1, {
-      name: "DD", enabled: true, config: WEBHOOK.config, org_ids: null, action_prefixes: ["device."], connection_events: false,
+      name: "DD", enabled: true, config: { header_name: "DD-API-KEY", format: "json" },
+      org_ids: null, action_prefixes: ["device."], connection_events: false,
     });
     await userEvent.click(await screen.findByRole("button", { name: "Editar Datadog" }));
     await userEvent.click(screen.getByLabelText("Borrar el valor guardado"));
@@ -173,5 +178,39 @@ describe("Exportar eventos (SIEM)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Borrar Datadog" }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Borrar" }));
     await waitFor(() => expect(eventExportApi.remove).toHaveBeenCalledWith(1));
+  });
+
+  it("sends a retyped URL", async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Editar Datadog" }));
+    await userEvent.type(screen.getByLabelText("URL"), "https://new.example.com/logs");
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(eventExportApi.update).toHaveBeenCalledWith(1, expect.objectContaining({
+      config: { url: "https://new.example.com/logs", header_name: "DD-API-KEY", format: "json" },
+    }));
+  });
+
+  it("warns that clearing the header name drops the saved value", async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Editar Datadog" }));
+    expect(screen.queryByText(/el valor guardado se va a borrar/)).toBeNull();
+    await userEvent.clear(screen.getByLabelText("Encabezado de autenticación (opcional)"));
+    expect(screen.getByText(/el valor guardado se va a borrar/)).toBeInTheDocument();
+  });
+
+  it("won't save with no organization picked", async () => {
+    orgs.value = { orgs: [{ id: 1, name: "Default" }, { id: 2, name: "Acme" }], multi: true, superadmin: true };
+    eventExportApi.list.mockResolvedValue({ data: [] });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Agregar destino" }));
+    await userEvent.type(screen.getByLabelText("Nombre"), "x");
+    await userEvent.type(screen.getByLabelText("URL"), "https://x.example");
+    await userEvent.click(screen.getByLabelText("Todas las organizaciones"));
+    expect(screen.getByRole("alert")).toHaveTextContent("Elegí al menos una organización");
+    expect(screen.getByRole("button", { name: "Agregar" })).toBeDisabled();
+    await userEvent.click(screen.getByLabelText("Acme"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Agregar" }));
+    expect(eventExportApi.create).toHaveBeenCalledWith(expect.objectContaining({ org_ids: [2] }));
   });
 });

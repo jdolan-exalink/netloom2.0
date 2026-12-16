@@ -52,7 +52,7 @@
     "kind": "Tipo",
     "name": "Nombre",
     "url": "URL",
-    "urlHint": "Solo https://. Las credenciales van en el encabezado, no en la URL. No se siguen redirecciones.",
+    "urlHint": "Solo https://. Las credenciales van en el encabezado, no en la URL. No se siguen redirecciones. Por seguridad la URL no se vuelve a mostrar completa.",
     "format": "Formato",
     "headerName": "Encabezado de autenticación (opcional)",
     "headerValue": "Valor del encabezado",
@@ -74,6 +74,9 @@
     "create": "Agregar",
     "save": "Guardar",
     "cancel": "Cancelar",
-    "error": "No se pudo guardar"
+    "error": "No se pudo guardar",
+    "keepUrl": "Guardada: {{url}} (dejala vacía para conservarla)",
+    "headerDropped": "Sin nombre de encabezado, el valor guardado se va a borrar al guardar.",
+    "noOrgs": "Elegí al menos una organización, o marcá «Todas las organizaciones»."
   }
 }

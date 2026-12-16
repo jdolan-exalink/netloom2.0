@@ -10,7 +10,7 @@ import { tokensApi } from "@/api/tokens";
 import { cn } from "@/lib/utils";
 import { DeviceIntegrations } from "@/pages/settings/DeviceIntegrations";
 
-type State = "on" | "off" | "unknown";
+type State = "on" | "off" | "error" | "unknown";
 
 const TERRAFORM_DOCS = "https://github.com/jdolan-exalink/netloom2.0/blob/main/docs/TERRAFORM.md";
 
@@ -28,7 +28,9 @@ function Badge({ state }: { state: State }) {
     <span
       className={cn(
         "self-start rounded-full px-2.5 py-1 text-xs font-bold",
-        state === "on" ? "bg-success/15 text-success" : "bg-surface-2 text-on-surface-variant",
+        state === "on" && "bg-success/15 text-success",
+        state === "error" && "bg-danger/15 text-danger",
+        (state === "off" || state === "unknown") && "bg-surface-2 text-on-surface-variant",
       )}
     >
       {t(`integrations.state.${state}`)}
@@ -58,6 +60,16 @@ function Configure({ to }: { to: string }) {
   );
 }
 
+/** Event export: on with an active destination, "error" when every active one is failing. */
+function useSiemState(): State | undefined {
+  const q = useQuery({ queryKey: ["integrations-state", "siem"], queryFn: () => eventExportApi.list().then((r) => r.data), retry: false });
+  if (q.isError) return "unknown";
+  if (q.data === undefined) return undefined;
+  const active = q.data.filter((d) => d.enabled);
+  if (active.length === 0) return "off";
+  return active.every((d) => d.status?.last_error) ? "error" : "on";
+}
+
 /** Gestión → Integraciones: what NetLoom talks to, in one place, with a link to where each is set up. */
 export function IntegrationsPage() {
   const { t } = useTranslation();
@@ -65,7 +77,7 @@ export function IntegrationsPage() {
   const scim = useFlag("scim", () => scimApi.listTokens().then((r) => r.data.length > 0));
   const ad = useFlag("ad", () => systemApi.getADConfig().then((r) => r.data.ad_enabled));
   const api = useFlag("api", () => tokensApi.list().then((r) => r.data.length > 0));
-  const siem = useFlag("siem", () => eventExportApi.list().then((r) => r.data.some((d) => d.enabled)));
+  const siem = useSiemState();
   const metricsUrl = `${window.location.origin}/metrics`;
 
   const group = (id: string, children: ReactNode) => (

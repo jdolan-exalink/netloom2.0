@@ -13,16 +13,26 @@ they are off by default because the hub logs one handshake per device on every p
 - Each audit entry is queued **in the same transaction** that writes it: one row per enabled
   destination whose filters accept it. Building the event never fails the request that caused it.
 - Every 5 seconds the hub (the HA leader) sends up to **100 events per destination** in one
-  delivery (one POST, or one syslog connection). A failed delivery is retried with exponential
-  backoff (30 s, 1 min, 2 min… up to 1 h); after **12 attempts** (about 6 h) the events are marked
-  failed.
+  delivery (one POST, or one syslog connection). While a pass has time (30 s) and a destination
+  had a full batch, it sends another, taking turns between destinations.
+- Results are per event. A failed event is retried with exponential backoff (30 s, 1 min,
+  2 min… up to 1 h); after **12 attempts** (about 5 h) it is marked failed. Syslog sends and
+  records each message on its own. For a webhook, a 4xx other than 408/429 may be one bad event,
+  so the batch is retried one event at a time and only the rejected ones wait or fail.
+- When a whole delivery fails, the destination itself backs off on the same curve (by consecutive
+  failed deliveries): a dead or blackholed destination doesn't slow the others on every pass.
+- Syslog messages are capped at 60,000 bytes over UDP and 256 KB over TCP/TLS: `details` and
+  `changes` become `{"truncated": true, "bytes": <original size>}`, then long names are cut, and as
+  a last resort the message is cut.
 - At most **100,000 pending events per destination**: beyond that the oldest are dropped and
   counted (shown as "dropped"). Delivered and failed events are deleted after **7 days**.
 - A paused destination queues nothing new; what it had queued waits until it is resumed.
 - Only events from after the destination was created are exported (no backfill).
-- Delivery is **at least once**: a retry may resend an event that arrived. Deduplicate on `id`.
+- Delivery is **at least once**: a retry may resend an event that arrived, and with two hubs
+  (PostgreSQL HA) a batch in flight when the leader changes may be sent again by the new leader.
+  **Deduplicate on `id`.**
 
-Filters per destination: organizations (all, or a list) and action prefixes (all, or e.g.
+Filters per destination: organizations (all, or a non-empty list) and action prefixes (all, or e.g.
 `device.` and `auth.`; connection events use `connection.<event_type>`).
 
 ## Event format (version 1)
@@ -126,12 +136,17 @@ CEF payload (severity: info 3, warning 6, error 8, critical 10):
 - The header value and the signing secret are encrypted in the database (with a key derived from
   `NETLOOM_SECRET_KEY`) and never returned by the API. Changing the URL's host requires entering
   the header value again, so a stored credential only goes to the host it was entered for.
-- Put credentials in the header, not in the URL: the URL is shown in the panel (the audit log
-  keeps it without its query string).
-- Webhooks must be `https://`. URLs with a user or password are rejected. On every delivery the
-  host is resolved and loopback, link-local (including `169.254.169.254`), multicast, unspecified
-  and reserved addresses are refused, for webhooks and syslog alike. Private addresses
-  (`10.0.0.0/8`, `192.168.0.0/16`…) are allowed: SIEMs usually live on the internal network.
+- The webhook URL is treated as sensitive too (many collectors put a token in the path): the API
+  returns it as `https://host[:port]/…`, the form asks for it only to change it, and the audit
+  log keeps only scheme, host and port. Prefer the header for credentials anyway.
+- Webhooks must be `https://`. URLs with a user or password are rejected. Proxy environment
+  variables are ignored. On every delivery the host is resolved once, loopback, link-local
+  (including `169.254.169.254`), multicast, unspecified and reserved addresses are discarded, plus
+  the cloud metadata addresses `100.100.100.200`, `fd00:ec2::254` and `192.0.0.192`, and NetLoom
+  connects to the **first allowed address** (no second lookup: DNS rebinding can't redirect it),
+  sending `Host` and TLS SNI for the name and verifying the certificate against the name. Syslog
+  does the same. Private addresses (`10.0.0.0/8`, `192.168.0.0/16`, CGNAT `100.64.0.0/10`…) are
+  allowed: SIEMs usually live on the internal network.
 - Changes are audited as `siem.destination_created`, `siem.destination_updated`,
   `siem.destination_deleted` and `siem.destination_tested`, without secrets.
 
@@ -143,9 +158,9 @@ Superadmin, under `/api/system/event-export`:
 | --- | --- | --- |
 | GET | `/destinations` | List, each with its `status`. |
 | POST | `/destinations` | Create: `name`, `kind` (`webhook`/`syslog`), `config`, optional `header_value`, `hmac_secret`, `org_ids`, `action_prefixes`, `connection_events`, `enabled`. |
-| PUT | `/destinations/{id}` | Update. Secrets: omitted keeps them, `""` clears them. `kind` can't change. |
+| PUT | `/destinations/{id}` | Update. Secrets: omitted keeps them, `""` clears them. The webhook `url` is write-only: omitted, empty or sent back masked keeps it. `kind` can't change. |
 | DELETE | `/destinations/{id}` | Delete it and its queue. |
-| POST | `/destinations/{id}/test` | Send a `siem.test` event now (not queued): `{"ok": true, "error": null}`. |
+| POST | `/destinations/{id}/test` | Send a `siem.test` event now (not queued, doesn't change the destination's status): `{"ok": true, "error": null}`. |
 | GET | `/destinations/{id}/status` | `last_success_at`, `last_error`, `last_error_at`, `queued`, `failed`, `dropped`. |
 
 Webhook `config`: `url`, `header_name` (optional), `format` (`json` or `ndjson`). Syslog
