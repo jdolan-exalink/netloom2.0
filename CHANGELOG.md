@@ -7,6 +7,23 @@ Newest first.
 
 ## Unreleased
 
+- **Domain destinations in resources** (like NetBird's domain resources). A resource destination
+  can be a domain: an exact name (`intranet.example.com`) or a wildcard (`*.example.local`),
+  with the same ports and protocol as an IP. On the leader, a background job resolves exact
+  names (A and AAAA) with the hub's upstream resolvers, or with the servers of the organization's
+  split DNS rule that covers the name; it honours the TTL within 1 minute–1 hour (5 minutes by
+  default), keeps at most 32 addresses, records errors and keeps the last good addresses for up
+  to 24 h. When a domain's addresses change, permissions are re-applied: the hub firewall and the
+  clients' AllowedIPs get `/32` entries (IPv6 addresses are shown but not applied: the hub
+  firewall is IPv4 only). Resolution never runs in a request or in the policy compiler. Devices
+  with access get the domains in `dns_routes` pointing at the hub's DNS (internal DNS on);
+  wildcards are DNS only and open nothing by themselves. The resources editor shows the resolved
+  addresses, the last resolution time and error, and a rate-limited "Resolve now"; "test an
+  access" accepts a domain and answers from stored data. API: `POST/DELETE
+  /api/ip-groups/{id}/domains`, `POST /api/ip-groups/{id}/resolve`, `domains` in resources.
+  See [docs/DESTINOS-DOMINIO.md](docs/DESTINOS-DOMINIO.md). The Terraform provider does not cover
+  them yet. Migration `d0a1e5000001`.
+
 - **Event export (SIEM).** Stream the audit log, and optionally connection events, to HTTPS
   webhooks (JSON array or NDJSON, optional auth header such as `Authorization` or `DD-API-KEY`,
   optional `X-NetLoom-Signature` HMAC-SHA256 signature) and syslog servers (RFC 5424 over UDP, TCP

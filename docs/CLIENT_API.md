@@ -482,6 +482,20 @@ already forwards those domains: nothing to do. An app may also set them natively
 domains) so only those names go to the tunnel. A rule whose servers do not answer gives SERVFAIL;
 never fall back to public resolvers for them.
 
+Entries may also come from **domain destinations** of resources the device may reach
+([docs/DESTINOS-DOMINIO.md](DESTINOS-DOMINIO.md)), with the hub's own DNS address (on the device's
+VPN network) as the only server, and only while the internal DNS is on. A wildcard resource
+`*.example.local` arrives as `example.local`. As for every entry, `domain` covers that name and
+everything below it; if a forwarding rule has the same domain, only the rule is listed:
+
+```json
+"dns_routes": [{"domain": "corp.local", "servers": ["10.10.10.53"]},
+               {"domain": "intranet.example.com", "servers": ["100.64.0.1"]}]
+```
+
+The addresses an exact domain resolves to (on the hub) also reach `allowed_ips` as `/32` when they
+lie outside the routed networks. Changing `dns_routes` alone does not bump the config revision.
+
 ## Device posture
 
 People's devices report their security state; the hub compares it with the server's
