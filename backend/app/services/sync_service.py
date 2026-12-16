@@ -34,7 +34,7 @@ def refresh_revisions(db: Session) -> list[int]:
 
 
 def _refresh_revisions(db: Session) -> list[int]:
-    from app.services import posture_service
+    from app.services import posture_service, session_expiry_service
     cfg = db.query(ServerConfig).first()
     if not cfg:
         return []
@@ -48,7 +48,9 @@ def _refresh_revisions(db: Session) -> list[int]:
         exit_flag = "exit" if cfg.exit_peer_id == peer.id else ""
         # Entering or leaving posture quarantine is news for the app even when its routes stay.
         quarantine_flag = "quarantine" if posture_service.quarantined(cfg, peer) else ""
-        digest = hashlib.sha256((config + str(peer.is_enabled) + exit_flag + quarantine_flag).encode()).hexdigest()
+        # So is a session that expired (or came back), even if its routes were already empty.
+        session_flag = "session_expired" if session_expiry_service.expired(cfg, peer) else ""
+        digest = hashlib.sha256((config + str(peer.is_enabled) + exit_flag + quarantine_flag + session_flag).encode()).hexdigest()
         if digest == peer.desired_config_hash:
             continue
         revision += 1

@@ -202,3 +202,82 @@ def test_require_login_expires_now(db, cfg, ana, applied):
     assert ana.peer.session_expired is True and ana.peer.session_started_at is None
     assert len(applied) == 1
     assert sx.refresh(db, now=NOW) == []  # stays expired until a sign-in
+
+
+# --- Task 2: enforcement ------------------------------------------------------------------------
+
+UPDATES, PLANTA = "192.168.50.0/24", "192.168.207.0/24"
+
+
+@pytest.fixture
+def lab(db, cfg, ana):
+    from app.models.network import Network
+    db.add_all([Network(name="Updates", subnet=UPDATES, remediation=True), Network(name="Planta", subnet=PLANTA)])
+    beto = Peer(name="beto", peer_type="roadwarrior", private_key="k", public_key="kb", assigned_ip="100.169.0.13/32")
+    db.add(beto)
+    cfg.session_expiry_days = 7
+    ana.peer.session_expired = True
+    ana.peer.tunnel_mode = "full"
+    db.commit()
+    return SimpleNamespace(cfg=cfg, ana=ana.peer, beto=beto)
+
+
+def test_expired_device_gets_no_access_firewall_on(db, lab):
+    from app.services.policy_compiler import compile_access
+    lab.cfg.firewall_enabled = True
+    lab.cfg.posture_mode = "enforce"  # not even the remediation networks
+    db.commit()
+    access = compile_access(db, lab.ana.id)
+    assert access.full == set() and not access.port_allow
+
+
+def test_expired_device_gets_no_routes(db, lab):
+    from app.services.policy_compiler import compile_client_allowed_ips
+    assert compile_client_allowed_ips(db, lab.ana.id) == []
+    lab.cfg.session_expiry_days = None
+    db.commit()
+    assert compile_client_allowed_ips(db, lab.ana.id) == ["0.0.0.0/0", "::/0"]
+
+
+def test_expired_device_is_dropped_with_firewall_off(db, lab):
+    from app.config import settings
+    from app.services.iptables_service import build_rules
+    payload, permissions = build_rules(db, "eth0", "203.0.113.1")
+    lines = payload.splitlines()
+    drop = next(i for i, l in enumerate(lines) if "-s 100.169.0.11/32 -j DROP" in l)
+    general = next(i for i, l in enumerate(lines) if l.endswith(f"-i {settings.wg_interface} -j ACCEPT"))
+    assert drop < general
+    assert not any("-s 100.169.0.11/32 -d" in l and "FORWARD" in l for l in lines)
+    assert permissions == {"100.169.0.11/32": set()}
+
+
+def test_expired_device_has_no_mesh_links(db, lab):
+    from datetime import timezone
+    from app.services import mesh_service
+    from app.services.wg_service import PeerStatus
+    lab.cfg.mesh_enabled = True
+    db.commit()
+    now = datetime(2026, 12, 16, 12, 0, 0, tzinfo=timezone.utc)
+    for p, port in ((lab.ana, 51821), (lab.beto, 51822)):
+        mesh_service.report_candidates(db, p, listen_port=port, local_endpoints=[f"192.168.1.{p.id}:{port}"], now=now)
+    statuses = {k: PeerStatus(public_key=k, endpoint=f"203.0.113.{i}:4000{i}", last_handshake=1, rx_bytes=0,
+                              tx_bytes=0, is_online=True) for i, k in enumerate(("ka", "kb"), 1)}
+    assert mesh_service.peers_for(db, lab.ana, statuses, now=now) == []
+    assert mesh_service.peers_for(db, lab.beto, statuses, now=now) == []
+    lab.ana.session_expired = False
+    db.commit()
+    assert [p.name for p in mesh_service.peers_for(db, lab.beto, statuses, now=now)] == ["ana@local"]
+
+
+def test_expiring_gives_a_new_revision(db, lab):
+    from app.services.sync_service import refresh_revisions
+    lab.ana.session_expired = False
+    db.commit()
+    refresh_revisions(db)
+    db.refresh(lab.ana)
+    before = lab.ana.config_revision
+    lab.ana.session_expired = True
+    db.commit()
+    assert lab.ana.id in refresh_revisions(db)
+    db.refresh(lab.ana)
+    assert lab.ana.config_revision > before

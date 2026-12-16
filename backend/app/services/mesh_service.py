@@ -194,9 +194,12 @@ def peers_for(db: Session, me: Peer, statuses: dict[str, PeerStatus], now: datet
         return []
     from app.models.server_config import ServerConfig
     from app.services import posture_service
+    from app.services import session_expiry_service
     cfg = db.query(ServerConfig).first()
     if posture_service.quarantined(cfg, me):
         return []  # device posture quarantine: everything through the hub's firewall
+    if session_expiry_service.expired(cfg, me):
+        return []  # session expired: no access at all
     firewall = _firewall_enabled(db)
     cache: dict[int, list] = {}
     out: list[MeshPeer] = []
@@ -210,6 +213,8 @@ def peers_for(db: Session, me: Peer, statuses: dict[str, PeerStatus], now: datet
         if getattr(other, "is_system", False) or other.peer_type == "branch_office":
             continue
         if posture_service.quarantined(cfg, other):
+            continue
+        if session_expiry_service.expired(cfg, other):
             continue
         if other.overlay_id != me.overlay_id:
             continue  # multi-network: direct links only inside one overlay
