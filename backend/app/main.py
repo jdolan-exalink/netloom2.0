@@ -137,6 +137,23 @@ async def watch_mdm():
             await asyncio.to_thread(tick)
 
 
+async def watch_event_export():
+    """SIEM export (docs/SIEM.md): drain the outbox in batches, on the leader only."""
+    from app.services import event_export_service
+
+    def tick():
+        with SessionLocal() as db:
+            try:
+                event_export_service.run_once(db)
+            except Exception:
+                db.rollback()
+                logging.getLogger(__name__).exception("Event export failed")
+    while True:
+        await asyncio.sleep(event_export_service.INTERVAL)
+        if await is_leader():
+            await asyncio.to_thread(tick)
+
+
 async def watch_flows():
     """Flow logs (docs/FLOW-LOGS.md): conntrack events → flow_logs, on the leader while enabled."""
     from app.services import flow_log_service
@@ -223,7 +240,7 @@ async def lifespan(app: FastAPI):
         db.close()
     await asyncio.to_thread(_ensure_overlays_up)
 
-    watchers = [asyncio.create_task(w()) for w in (watch_leader, watch_routes, watch_routers, watch_alerts, watch_backups, watch_flows, watch_mdm, watch_peer_metrics)]
+    watchers = [asyncio.create_task(w()) for w in (watch_leader, watch_routes, watch_routers, watch_alerts, watch_backups, watch_flows, watch_mdm, watch_peer_metrics, watch_event_export)]
     try:
         yield
     finally:

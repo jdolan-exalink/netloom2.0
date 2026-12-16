@@ -26,6 +26,7 @@ from app.models.client_sso_login import ClientSsoLogin
 from app.models.invitation import Invitation
 from app.models.posture_check import PostureCheck
 from app.models.peer_metric import PeerMetricHourly, PeerMetricSample
+from app.models.event_export import EventExportDestination, EventExportOutbox
 
 __all__ = [
     "ClientSsoLogin",
@@ -61,4 +62,5 @@ __all__ = [
     "Invitation",
     "PostureCheck",
     "PeerMetricSample", "PeerMetricHourly",
+    "EventExportDestination", "EventExportOutbox",
 ]

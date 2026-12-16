@@ -66,6 +66,9 @@ def log(
         changes=json.dumps(changes, default=str) if changes else None,
     )
     db.add(entry)
+    from app.services import event_export_service
+
+    event_export_service.enqueue_audit(db, entry)  # same transaction; never raises (docs/SIEM.md)
     db.commit()
 
 

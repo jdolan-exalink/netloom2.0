@@ -37,6 +37,9 @@ def log_connection(
         duration_ms=duration_ms,
     )
     db.add(entry)
+    from app.services import event_export_service
+
+    event_export_service.enqueue_connection(db, entry)  # same transaction; never raises (docs/SIEM.md)
     db.commit()
     db.refresh(entry)
     return entry
