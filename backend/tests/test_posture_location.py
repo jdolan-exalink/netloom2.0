@@ -414,3 +414,116 @@ def test_heartbeat_records_the_api_ip_and_reevaluates(db, lab, app_from, applied
     assert c3.post("/api/v1/client/status", json=body, headers=headers).status_code == 200
     db.refresh(peer)
     assert peer.public_ip == US_IP
+
+
+# --- Task 4: API ------------------------------------------------------------------------------
+
+from app.models.user import User  # noqa: E402
+from app.services.auth_service import create_access_token, hash_password  # noqa: E402
+
+
+def _signed_in(client, db, name="root", **kw):
+    user = User(username=name, password_hash=hash_password("secret123"), is_admin=True, must_change_password=False,
+                role="admin", **kw)
+    db.add(user)
+    db.commit()
+    client.cookies.set("netloom_token", create_access_token(user.id))
+    client.cookies.set("csrf_token", "t")
+    client.headers["x-csrf-token"] = "t"
+    return user
+
+
+@pytest.fixture
+def admin(client, db, lab):
+    return _signed_in(client, db, is_superadmin=True)
+
+
+def test_crud_with_the_new_requirements(client, db, admin, applied):
+    body = {"name": "Oficina", "location": {"action": "deny", "countries": ["us", "CN"]},
+            "network": {"public": {"action": "allow", "cidrs": ["181.10.0.0/16"]},
+                        "local": {"action": "deny", "cidrs": ["192.168.50.7/24"]}},
+            "processes": {"windows": ["C:\\EDR\\agent.exe"], "linux": ["falcon-sensor"]}}
+    r = client.post("/api/posture-checks", json=body)
+    assert r.status_code == 201, r.text
+    out = r.json()
+    assert out["location"] == {"action": "deny", "countries": ["US", "CN"]}
+    assert out["network"] == {"public": {"action": "allow", "cidrs": ["181.10.0.0/16"]},
+                              "local": {"action": "deny", "cidrs": ["192.168.50.0/24"]}}
+    assert out["processes"] == {"windows": ["C:\\EDR\\agent.exe"], "linux": ["falcon-sensor"]}
+    cid = out["id"]
+    # PATCH: null removes a requirement; a missing field keeps it.
+    r = client.patch(f"/api/posture-checks/{cid}", json={"location": None, "processes": {}})
+    assert r.status_code == 200, r.text
+    assert r.json()["location"] is None and r.json()["processes"] == {} and r.json()["network"] == out["network"]
+    db.expire_all()
+    check = db.get(PostureCheck, cid)
+    assert check.location is None and check.processes is None
+    from app.models.audit import AuditLog
+    update = db.query(AuditLog).filter(AuditLog.action == "posture_check.update").one()
+    assert "location" in json.loads(update.changes)
+
+
+@pytest.mark.parametrize("bad", [
+    {"location": {"action": "allow", "countries": ["ARG"]}},
+    {"location": {"action": "maybe", "countries": ["AR"]}},
+    {"network": {"public": {"action": "allow", "cidrs": ["999.1.1.1/8"]}}},
+    {"processes": {"ios": ["x"]}},
+])
+def test_invalid_new_requirements_are_422(client, admin, bad):
+    assert client.post("/api/posture-checks", json={"name": "x", **bad}).status_code == 422
+
+
+def test_geoip_status_endpoint(client, db, lab, geoip):
+    _signed_in(client, db, is_superadmin=True)
+    st = client.get("/api/posture-checks/geoip").json()
+    assert st == {"loaded": True, "path": str(geoip), "database_type": "GeoLite2-Country",
+                  "build_date": "2025-12-16", "error": None}
+
+
+def test_geoip_path_only_for_system_accounts(client, db, lab, geoip):
+    from app.models.organization import Organization
+    db.add(Organization(id=2, name="Otra", slug="otra"))
+    db.commit()
+    _signed_in(client, db, "jefa", org_id=2, is_superadmin=False)
+    st = client.get("/api/posture-checks/geoip").json()
+    assert st["loaded"] is True and st["path"] is None
+
+
+def test_device_shows_public_ip_and_country(client, db, admin, lab):
+    lab.ana.public_ip, lab.ana.public_ip_source, lab.ana.public_ip_at = AR_IP, "wireguard", NOW
+    db.commit()
+    body = client.get(f"/api/peers/{lab.ana.id}").json()
+    assert body["posture_public_ip"] == AR_IP and body["posture_public_ip_source"] == "wireguard"
+    assert body["posture_country"] == "AR" and body["posture_public_ip_at"].startswith(NOW.date().isoformat())
+
+
+def test_report_carries_local_networks_and_processes(db, lab, app_from):
+    c = app_from(AR_IP)
+    peer, headers = _login(c, db, lab)
+    posture = {**GOOD, "local_networks": ["192.168.1.23/24", "nonsense", "fe80::1/64"],
+               "processes": {"C:\\EDR\\agent.exe": True}}
+    r = c.post("/api/v1/client/status", json={"peer_id": peer.id, "tunnel_status": "connected", "posture": posture},
+               headers=headers)
+    assert r.status_code == 200, r.text
+    db.refresh(peer)
+    report = json.loads(peer.posture_report)
+    assert report["local_networks"] == ["192.168.1.0/24", "fe80::/64"]
+    assert report["processes"] == {"C:\\EDR\\agent.exe": True}
+    too_many = {**GOOD, "processes": {f"p{i}": True for i in range(65)}}
+    r = c.post("/api/v1/client/status", json={"peer_id": peer.id, "tunnel_status": "connected", "posture": too_many},
+               headers=headers)
+    assert r.status_code == 422
+
+
+def test_config_tells_the_app_which_processes_to_look_for(db, lab, app_from):
+    lab.check.processes = {"windows": ["C:\\EDR\\agent.exe"], "macos": ["EDRAgent"]}
+    db.add(PostureCheck(name="Backup", processes={"windows": ["backup.exe", "C:\\EDR\\agent.exe"]}))
+    db.commit()
+    c = app_from(AR_IP)
+    peer, headers = _login(c, db, lab)
+    posture = c.get("/api/v1/client/config", headers=headers).json()["posture"]
+    assert posture["processes"] == ["C:\\EDR\\agent.exe", "EDRAgent", "backup.exe"]  # platform unknown: all
+    c.post("/api/v1/client/status", json={"peer_id": peer.id, "tunnel_status": "connected",
+                                          "posture": {**GOOD, "os": "windows"}}, headers=headers)
+    posture = c.get("/api/v1/client/config", headers=headers).json()["posture"]
+    assert posture["processes"] == ["C:\\EDR\\agent.exe", "backup.exe"]

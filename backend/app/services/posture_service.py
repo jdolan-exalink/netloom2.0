@@ -332,6 +332,22 @@ def note_public_ip(peer, text: str | None, source: str, now: datetime, exclude=(
     return True
 
 
+def processes_to_report(db, peer) -> list[str]:
+    """The processes the app must report as running or not (GET /config, posture.processes): what
+    the checks of its organization ask on its platform (the last report's ``os``, else the one the
+    hub detected; every platform when neither is known)."""
+    from app.models.posture_check import PostureCheck
+
+    if not applies(peer):
+        return []
+    checks = db.query(PostureCheck).filter(PostureCheck.org_id == peer.org_id,
+                                           PostureCheck.processes.isnot(None)).all()
+    if not checks:
+        return []
+    platform = (_report(peer) or {}).get("os") or peer.os
+    return _requirements.processes_for(checks, platform if platform in PLATFORMS else None)
+
+
 def tunnel_networks(db) -> list:
     """The VPN's own subnets (default overlay and extra overlays): an address in them is the
     tunnel, not where the device is. The default 100.169.0.0/16 is not CGNAT space."""

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Annotated, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 # ── Client Login ──────────────────────────────────────────────
@@ -70,7 +70,8 @@ class FullConfigResponse(BaseModel):
     # DNS already applies them; an app may also set them natively (NRPT, resolved).
     dns_routes: list[dict] = []
     approval_status: str = "approved"
-    # Device posture: {"status": ok|failing|unknown|None, "quarantined": bool, "failures": [...]}
+    # Device posture: {"status": ok|failing|unknown|None, "quarantined": bool, "failures": [...],
+    # "processes": [names or paths the app reports in the heartbeat]}
     posture: dict | None = None
     # Session expiry: true = no access until the person signs in again (POST /login or SSO).
     session_expired: bool = False
@@ -115,6 +116,34 @@ class ClientPosture(BaseModel):
     # To find the device in the MDM/EDR integrations (docs/MDM-EDR.md).
     hostname: Optional[str] = Field(None, max_length=255)
     serial_number: Optional[str] = Field(None, max_length=128)
+    # The device's local networks ("192.168.1.23/24" is kept as 192.168.1.0/24; invalid ones are
+    # dropped), for network-range posture checks. Missing: unknown.
+    local_networks: Optional[list[Annotated[str, Field(max_length=64)]]] = Field(None, max_length=32)
+    # Whether each process GET /config's posture.processes asked about is running. Missing: unknown.
+    processes: Optional[dict[Annotated[str, Field(max_length=512)], bool]] = None
+
+    @field_validator("local_networks")
+    @classmethod
+    def _local_networks(cls, v):
+        if v is None:
+            return v
+        import ipaddress
+        out = []
+        for text in v:
+            try:
+                net = str(ipaddress.ip_network(text.strip(), strict=False))
+            except ValueError:
+                continue
+            if net not in out:
+                out.append(net)
+        return out
+
+    @field_validator("processes")
+    @classmethod
+    def _processes(cls, v):
+        if v is not None and len(v) > 64:
+            raise ValueError("At most 64 processes")
+        return v
 
 
 class ClientStatusRequest(BaseModel):

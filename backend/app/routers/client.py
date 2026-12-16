@@ -712,7 +712,9 @@ def get_full_config(
     cut_off = session_expiry_service.expired(real_cfg, peer)
     posture = {"status": peer.posture_status,
                "quarantined": posture_service.quarantined(real_cfg, peer),
-               "failures": posture_service.failures_of(peer)}
+               "failures": posture_service.failures_of(peer),
+               # What the app reports in posture.processes (checks of its organization, its platform).
+               "processes": posture_service.processes_to_report(db, peer)}
 
     return FullConfigResponse(
         approval_status=approval_status,

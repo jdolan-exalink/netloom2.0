@@ -103,6 +103,21 @@ def _checks(peer, db, by_org=None) -> list[dict]:
     return results_for(db, peer, by_org)
 
 
+def _source_fields(peer) -> dict:
+    """Where the device's traffic comes from (location / network posture checks)."""
+    ip = getattr(peer, "public_ip", None)
+    if getattr(peer, "peer_type", None) != "roadwarrior" or not ip:
+        return {}
+    from app.services import geoip_service
+    at = getattr(peer, "public_ip_at", None)
+    return {
+        "posture_public_ip": ip,
+        "posture_public_ip_source": getattr(peer, "public_ip_source", None),
+        "posture_public_ip_at": _utc_iso(at) if at else None,
+        "posture_country": geoip_service.lookup(ip)[0],
+    }
+
+
 def _posture_fields(peer, db, posture_checks=None) -> dict:
     from app.services import posture_service
 
@@ -120,6 +135,7 @@ def _posture_fields(peer, db, posture_checks=None) -> dict:
         "posture_quarantined": posture_service.quarantined(cfg, peer),
         "posture_mdm": _mdm(peer, db),
         "posture_checks": _checks(peer, db, posture_checks),
+        **_source_fields(peer),
     }
 
 
@@ -184,6 +200,11 @@ class PeerResponse(BaseModel):
     session_expired: bool = False
     session_expiry_exempt: bool = False
     posture_checks: list[dict] = []  # per-rule posture checks: [{id, name, status, failures}]
+    # The public source IP the hub sees (WireGuard endpoint or heartbeat) and its GeoIP country.
+    posture_public_ip: str | None = None
+    posture_public_ip_source: str | None = None  # wireguard | api
+    posture_public_ip_at: str | None = None
+    posture_country: str | None = None
     is_system: bool = False
     group_ids: list[int] = []
     created_at: str

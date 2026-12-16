@@ -23,6 +23,20 @@ class Source(NamedTuple):
 
 # --- validation (API input) ---------------------------------------------------------------------
 
+def _strings(value) -> list[str]:
+    if value is None:
+        return []
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise ValueError("Se esperaba una lista de textos")
+    return value
+
+
+def _mapping(value) -> dict:
+    if not isinstance(value, dict):
+        raise ValueError("Se esperaba un objeto")
+    return value
+
+
 def _action(value) -> str:
     if value not in ACTIONS:
         raise ValueError("La acción es allow o deny")
@@ -33,10 +47,11 @@ def clean_location(value: dict | None) -> dict | None:
     """``{"action": "allow"|"deny", "countries": ["AR"]}``; no countries: no requirement (None)."""
     if not value:
         return None
+    value = _mapping(value)
     action = _action(value.get("action"))
     countries: list[str] = []
-    for code in value.get("countries") or []:
-        code = str(code).strip().upper()
+    for code in _strings(value.get("countries")):
+        code = code.strip().upper()
         if not COUNTRY_RE.match(code):
             raise ValueError(f"Código de país inválido: {code} (dos letras, ISO 3166-1)")
         if code not in countries:
@@ -48,9 +63,9 @@ def clean_location(value: dict | None) -> dict | None:
 
 def _cidrs(values) -> list[str]:
     out: list[str] = []
-    for text in values or []:
+    for text in _strings(values):
         try:
-            net = ipaddress.ip_network(str(text).strip(), strict=False)
+            net = ipaddress.ip_network(text.strip(), strict=False)
         except ValueError:
             raise ValueError(f"Rango inválido: {text}") from None
         if str(net) not in out:
@@ -64,10 +79,12 @@ def clean_network(value: dict | None) -> dict | None:
     """``{"public": {"action", "cidrs"} | None, "local": {...} | None}``; nothing left: None."""
     if not value:
         return None
+    value = _mapping(value)
     out = {}
     for key in ("public", "local"):
         part = value.get(key)
         if part:
+            part = _mapping(part)
             action = _action(part.get("action"))
             cidrs = _cidrs(part.get("cidrs"))
             out[key] = {"action": action, "cidrs": cidrs} if cidrs else None
@@ -79,12 +96,12 @@ def clean_network(value: dict | None) -> dict | None:
 def clean_processes(value: dict | None) -> dict[str, list[str]]:
     """``{"windows": ["C:\\...\\agent.exe"], ...}``: names or full paths, per desktop platform."""
     out: dict[str, list[str]] = {}
-    for platform, names in (value or {}).items():
+    for platform, names in _mapping(value or {}).items():
         if platform not in PROCESS_PLATFORMS:
             raise ValueError(f"Plataforma sin procesos: {platform} (solo windows, macos, linux)")
         clean: list[str] = []
-        for name in names or []:
-            name = str(name).strip()
+        for name in _strings(names):
+            name = name.strip()
             if len(name) > MAX_PROCESS_LEN:
                 raise ValueError(f"Proceso demasiado largo (máximo {MAX_PROCESS_LEN} caracteres)")
             if name and name not in clean:
@@ -124,14 +141,13 @@ def needs_source(cfg) -> bool:
 
 def processes_for(checks, platform: str | None) -> list[str]:
     """What the app must look for: the processes the checks ask on its platform (all platforms when
-    it is not known), without repeats, in order."""
-    out: list[str] = []
+    it is not known), sorted, without repeats."""
+    out: set[str] = set()
     for check in checks:
         for plat, names in processes(check).items():
-            if platform in PROCESS_PLATFORMS and plat != platform:
-                continue
-            out.extend(n for n in names if n not in out)
-    return out
+            if platform is None or plat == platform:
+                out.update(names)
+    return sorted(out)
 
 
 # --- evaluation --------------------------------------------------------------------------------

@@ -46,11 +46,11 @@ class PostureCheck(Base):
     firewall: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
     managed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
     # Location: {"action": "allow"|"deny", "countries": ["AR", ...]} (country of the public IP).
-    location: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    location: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     # Network ranges: {"public": {"action", "cidrs"} | null, "local": {"action", "cidrs"} | null}.
-    network: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    network: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     # Running processes per platform: {"windows": ["C:\\...\\agent.exe"], "macos": [...], "linux": [...]}.
-    processes: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    processes: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
 

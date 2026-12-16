@@ -15,7 +15,8 @@ from app.services.tenancy import OrgScope, get_scoped_or_404, scoped
 
 router = APIRouter(prefix="/api/posture-checks", tags=["posture"])
 
-AUDIT_FIELDS = ("name", "description", "min_os", "disk_encryption", "antivirus", "firewall", "managed")
+AUDIT_FIELDS = ("name", "description", "min_os", "disk_encryption", "antivirus", "firewall", "managed", "location",
+                "network", "processes")
 
 
 class _Fields(BaseModel):
@@ -34,6 +35,23 @@ class _Fields(BaseModel):
     def _min_os(cls, v):
         return v if v is None else posture_service.clean_min_os(v)
 
+    # location: {"action": "allow"|"deny", "countries": ["AR"]}; network: {"public": {"action", "cidrs"},
+    # "local": {...}}; processes: {"windows": [...], "macos": [...], "linux": [...]}. Null or empty: none.
+    @field_validator("location", check_fields=False)
+    @classmethod
+    def _location(cls, v):
+        return posture_service.clean_location(v)
+
+    @field_validator("network", check_fields=False)
+    @classmethod
+    def _network(cls, v):
+        return posture_service.clean_network(v)
+
+    @field_validator("processes", check_fields=False)
+    @classmethod
+    def _processes(cls, v):
+        return v if v is None else posture_service.clean_processes(v)
+
 
 class PostureCheckCreate(_Fields):
     name: str = Field(max_length=80)
@@ -43,6 +61,9 @@ class PostureCheckCreate(_Fields):
     antivirus: bool = False
     firewall: bool = False
     managed: bool = False
+    location: dict | None = None
+    network: dict | None = None
+    processes: dict = {}
 
 
 class PostureCheckUpdate(_Fields):
@@ -53,6 +74,9 @@ class PostureCheckUpdate(_Fields):
     antivirus: bool | None = None
     firewall: bool | None = None
     managed: bool | None = None
+    location: dict | None = None  # null: the requirement goes away
+    network: dict | None = None
+    processes: dict | None = None
 
 
 class PostureCheckOut(BaseModel):
@@ -65,6 +89,9 @@ class PostureCheckOut(BaseModel):
     antivirus: bool
     firewall: bool
     managed: bool
+    location: dict | None
+    network: dict | None
+    processes: dict[str, list[str]]
     rule_count: int  # allow rules (policies and matrix cells) that require it
     failing_devices: int  # people's devices that do not pass it (no report counts as failing)
 
@@ -75,6 +102,7 @@ def _out(db: Session, checks: list[PostureCheck]) -> list[PostureCheckOut]:
     return [PostureCheckOut(
         id=c.id, org_id=c.org_id, name=c.name, description=c.description, min_os=posture_service.min_os(c),
         disk_encryption=c.disk_encryption, antivirus=c.antivirus, firewall=c.firewall, managed=c.managed,
+        location=c.location or None, network=c.network or None, processes=c.processes or {},
         rule_count=rules.get(c.id, 0), failing_devices=failing.get(c.id, 0),
     ) for c in checks]
 
@@ -99,6 +127,25 @@ def list_checks(db: Session = Depends(get_db), _: User = Depends(require_admin),
     return _out(db, scoped(db.query(PostureCheck), PostureCheck, org).order_by(PostureCheck.name).all())
 
 
+class GeoIpStatus(BaseModel):
+    loaded: bool
+    path: str | None  # where the server looks for it; only for system accounts
+    database_type: str | None
+    build_date: str | None
+    error: str | None
+
+
+@router.get("/geoip", response_model=GeoIpStatus)
+def geoip_status(user: User = Depends(require_admin)):
+    """The country database location checks use (NETLOOM_GEOIP_DB_PATH): loaded, which, how old."""
+    from app.services import geoip_service
+    st = geoip_service.status()
+    if not user.is_superadmin:
+        st["path"] = None
+        st["error"] = "error" if st["error"] else None
+    return st
+
+
 @router.post("", response_model=PostureCheckOut, status_code=status.HTTP_201_CREATED)
 def create_check(body: PostureCheckCreate, db: Session = Depends(get_db), user: User = Depends(require_admin),
                  org: OrgScope = Depends(current_org)):
@@ -107,6 +154,7 @@ def create_check(body: PostureCheckCreate, db: Session = Depends(get_db), user: 
         raise HTTPException(status.HTTP_409_CONFLICT, "Ya hay un check de postura con ese nombre")
     data = body.model_dump()
     data["min_os"] = json.dumps(data["min_os"]) if data["min_os"] else None
+    data["processes"] = data["processes"] or None
     check = PostureCheck(org_id=org_id, **data)
     db.add(check)
     db.commit()
@@ -127,6 +175,8 @@ def update_check(check_id: int, body: PostureCheckUpdate, db: Session = Depends(
     for key, value in data.items():
         if key == "min_os":
             check.min_os = json.dumps(value) if value else None
+        elif key in ("location", "network", "processes"):
+            setattr(check, key, value or None)  # null or empty: the requirement goes away
         elif value is not None or key == "description":
             setattr(check, key, value)
     db.commit()
