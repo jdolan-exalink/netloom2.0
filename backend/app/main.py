@@ -155,6 +155,29 @@ async def watch_event_export():
             await asyncio.to_thread(tick)
 
 
+async def watch_domains(interval: float = 30.0):
+    """Domain destinations of resources (docs/DESTINOS-DOMINIO.md): resolve the due names on the
+    leader, every `interval` seconds or right away when "resolve now" or a new domain wakes it."""
+    from app.services import domain_service
+
+    def tick():
+        with SessionLocal() as db:
+            try:
+                domain_service.run_due(db)
+            except Exception:
+                db.rollback()
+                logging.getLogger(__name__).exception("Domain resolution failed")
+    step = min(1.0, interval)
+    while True:
+        waited = 0.0
+        while waited < interval and not domain_service.wake.is_set():
+            await asyncio.sleep(step)
+            waited += step
+        domain_service.wake.clear()
+        if await is_leader():
+            await asyncio.to_thread(tick)
+
+
 async def watch_flows():
     """Flow logs (docs/FLOW-LOGS.md): conntrack events → flow_logs, on the leader while enabled."""
     from app.services import flow_log_service
@@ -241,7 +264,8 @@ async def lifespan(app: FastAPI):
         db.close()
     await asyncio.to_thread(_ensure_overlays_up)
 
-    watchers = [asyncio.create_task(w()) for w in (watch_leader, watch_routes, watch_routers, watch_alerts, watch_backups, watch_flows, watch_mdm, watch_peer_metrics, watch_event_export)]
+    watchers = [asyncio.create_task(w()) for w in (watch_leader, watch_routes, watch_routers, watch_alerts, watch_backups, watch_flows, watch_mdm,
+                                                         watch_peer_metrics, watch_event_export, watch_domains)]
     try:
         yield
     finally:
