@@ -78,6 +78,9 @@ class Settings(BaseSettings):
     alert_interval: int = 60  # seconds between alert evaluations
     # Per-device traffic history: seconds between samples of the hub WireGuard counters
     peer_metrics_interval: int = Field(default=60, ge=10)
+    # Country database (GeoLite2-Country or DB-IP Country Lite, .mmdb) for location posture checks.
+    # Never bundled nor downloaded (licenses): see docs/CLIENT_API.md. Empty: <data dir>/geoip-country.mmdb.
+    geoip_db_path: str = ""
 
     # Automatic daily backups (SQLite only; on PostgreSQL use pg_dump, see docs/BACKUPS.md)
     backup_enabled: bool = True
