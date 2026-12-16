@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Annotated, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 # ── Client Login ──────────────────────────────────────────────
@@ -70,7 +70,8 @@ class FullConfigResponse(BaseModel):
     # DNS already applies them; an app may also set them natively (NRPT, resolved).
     dns_routes: list[dict] = []
     approval_status: str = "approved"
-    # Device posture: {"status": ok|failing|unknown|None, "quarantined": bool, "failures": [...]}
+    # Device posture: {"status": ok|failing|unknown|None, "quarantined": bool, "failures": [...],
+    # "processes": [names or paths the app reports in the heartbeat]}
     posture: dict | None = None
     # Session expiry: true = no access until the person signs in again (POST /login or SSO).
     session_expired: bool = False
@@ -115,6 +116,26 @@ class ClientPosture(BaseModel):
     # To find the device in the MDM/EDR integrations (docs/MDM-EDR.md).
     hostname: Optional[str] = Field(None, max_length=255)
     serial_number: Optional[str] = Field(None, max_length=128)
+    # The device's local networks ("192.168.1.23/24" is kept as 192.168.1.0/24), for network-range
+    # posture checks. Never refuses the heartbeat: invalid entries are dropped, the rest normalized,
+    # de-duplicated, sorted and capped at 32 (the tunnel's own subnets are dropped by the handler).
+    # Missing: unknown.
+    local_networks: Optional[list] = None
+    # Whether each process GET /config's posture.processes asked about is running. Missing: unknown.
+    # Entries that are not "<text up to 512>": bool are dropped; at most 64 are kept.
+    processes: Optional[dict] = None
+
+    @field_validator("local_networks", mode="before")
+    @classmethod
+    def _local_networks(cls, v):
+        from app.services.posture_requirements import clean_reported_networks
+        return clean_reported_networks(v, limit=256)  # the handler drops tunnel subnets, then caps at 32
+
+    @field_validator("processes", mode="before")
+    @classmethod
+    def _processes(cls, v):
+        from app.services.posture_requirements import clean_reported_processes
+        return clean_reported_processes(v)
 
 
 class ClientStatusRequest(BaseModel):

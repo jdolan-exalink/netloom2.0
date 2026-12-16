@@ -11,6 +11,11 @@ import json
 import re
 from datetime import datetime, timedelta
 
+from app.services import posture_requirements as _requirements
+from app.services.posture_requirements import (  # noqa: F401  re-exported
+    Source, clean_location, clean_network, clean_processes, needs_source,
+)
+
 OK, FAILING, UNKNOWN = "ok", "failing", "unknown"
 WARN, ENFORCE = "warn", "enforce"
 MODES = (WARN, ENFORCE)
@@ -57,9 +62,10 @@ def _version_ok(have: tuple[int, ...], need: tuple[int, ...]) -> bool:
 
 
 def evaluate(cfg, report: dict | None, reported_at: datetime | None, now: datetime,
-             managed: list[dict] | None = None) -> tuple[str, list[dict]]:
+             managed: list[dict] | None = None, source: Source | None = None) -> tuple[str, list[dict]]:
     """``(status, failures)`` for a report under the server's requirements. ``managed``: what the
-    MDM/EDR integrations say about the device (mdm_service.verdicts)."""
+    MDM/EDR integrations say about the device (mdm_service.verdicts). ``source``: its public IP
+    and country, for location and network requirements (posture_requirements)."""
     if not report or reported_at is None or now - reported_at > STALE_AFTER:
         return UNKNOWN, []
     failures: list[dict] = []
@@ -99,6 +105,7 @@ def evaluate(cfg, report: dict | None, reported_at: datetime | None, now: dateti
         failure = _managed_failure(report, managed)
         if failure:
             failures.append({"check": "managed", "message": failure})
+    failures.extend(_requirements.failures(cfg, report, source))
     return (FAILING if failures else OK), failures
 
 
@@ -159,13 +166,26 @@ def failed_checks(peer, check_ids) -> list[int]:
     return sorted(cid for cid in check_ids if (results.get(str(cid)) or {}).get("status") != OK)
 
 
-def evaluate_checks(checks, report, reported_at, now, managed=None) -> dict[str, dict]:
+def evaluate_checks(checks, report, reported_at, now, managed=None, source=None) -> dict[str, dict]:
     """Per-rule checks under the same rules as the global requirements (``evaluate``)."""
     out = {}
     for check in checks:
-        status, failures = evaluate(check, report, reported_at, now, managed=managed)
+        status, failures = evaluate(check, report, reported_at, now, managed=managed, source=source)
         out[str(check.id)] = {"status": status, "failures": failures}
     return out
+
+
+def source_of(peer, now: datetime | None = None) -> Source:
+    """Where the device's traffic comes from: its public IP (peers.public_ip) and that IP's country.
+    An address last seen more than ``public_ip_fresh`` ago is unknown (reason "stale"): the device
+    may be somewhere else by now."""
+    from app.services import geoip_service
+    ip = getattr(peer, "public_ip", None)
+    at = _naive(getattr(peer, "public_ip_at", None))
+    if ip and (at is None or (now or _utcnow()) - at > public_ip_fresh()):
+        return Source(ip, None, "stale")
+    country, reason = geoip_service.lookup(ip)
+    return Source(ip, country, reason)
 
 
 def _checks_by_org(db) -> dict[int, list]:
@@ -210,7 +230,9 @@ def refresh(db, peers=None, now: datetime | None = None, apply: bool = True) -> 
             managed = mdm_service.verdicts(db, report, now)
         status, failures = evaluate(cfg, report, _reported_at(peer), now, managed=managed)
         encoded = json.dumps(failures, ensure_ascii=False) if failures else None
-        results = evaluate_checks(checks.get(peer.org_id, []), report, _reported_at(peer), now, managed=managed)
+        org_checks = checks.get(peer.org_id, [])
+        source = source_of(peer, now) if any(needs_source(c) for c in org_checks) else None
+        results = evaluate_checks(org_checks, report, _reported_at(peer), now, managed=managed, source=source)
         if results != check_results(peer):
             before_failing = _failing_ids(check_results(peer))
             peer.posture_check_results = json.dumps(results, ensure_ascii=False) if results else None
@@ -285,6 +307,174 @@ def stage(peer, report: dict, now: datetime | None = None) -> bool:
     if at is None or now - at >= REFRESH_EVERY:
         peer.posture_reported_at = now
     return peer.posture_status in (None, UNKNOWN) or was_stale
+
+
+WG_CLASS = ("wireguard", "relay")  # seen by the hub itself: the WireGuard endpoint or the TLS relay's peer
+
+
+def _tick() -> timedelta:
+    from app.config import settings
+    return timedelta(seconds=max(15, settings.alert_interval))  # the alert loop's period
+
+
+def wg_restamp() -> timedelta:
+    """An unchanged public IP is re-stamped this often (5 alert ticks: 5 min by default)."""
+    return 5 * _tick()
+
+
+def wg_fresh() -> timedelta:
+    """A WireGuard/relay address seen this recently wins over the heartbeat's (15 min by default)."""
+    return 15 * _tick()
+
+
+def public_ip_fresh() -> timedelta:
+    """Older than this the public IP is unknown ("stale"): 30 min by default, never less than two
+    WireGuard windows, so a device online over WireGuard or sending heartbeats never goes stale."""
+    return max(timedelta(minutes=30), 2 * wg_fresh())
+
+
+def _naive(at):
+    return at.replace(tzinfo=None) if at is not None and at.tzinfo is not None else at
+
+
+def note_public_ip(peer, text: str | None, source: str, now: datetime, exclude=()) -> bool:
+    """Store the device's public source IP: ``source`` is "wireguard" (endpoint in ``wg show``),
+    "relay" (the TCP peer of the WireGuard-over-TLS relay) or "api" (a heartbeat). Private, CGNAT and
+    loopback addresses are ignored, and so are those in ``exclude`` (tunnel_networks: the request
+    came through the tunnel). An address the hub saw itself (WireGuard, relay) in the last
+    ``wg_fresh`` wins over the heartbeat's, which the user controls; and a heartbeat does not switch
+    IP family while the stored address is fresh, so a dual-stack device does not flip between its
+    v4 and v6 addresses. Returns True when location/network checks must be evaluated again: the
+    IP changed, or a stale one was seen again."""
+    import ipaddress
+
+    from app.services import geoip_service
+
+    ip = geoip_service.public_ip(text, exclude)
+    if ip is None:
+        return False
+    at = _naive(peer.public_ip_at)
+    age = now - at if at is not None else None
+    was_stale = age is None or age > public_ip_fresh()
+    if ip == peer.public_ip:
+        upgrade = source in WG_CLASS and peer.public_ip_source not in WG_CLASS
+        if age is None or age >= wg_restamp() or upgrade:
+            if source in WG_CLASS or peer.public_ip_source not in WG_CLASS:
+                peer.public_ip_source = source
+            peer.public_ip_at = now
+        return was_stale
+    if source == "api" and age is not None:
+        if peer.public_ip_source in WG_CLASS and age < wg_fresh():
+            return False
+        if peer.public_ip and not was_stale and \
+                ipaddress.ip_address(ip).version != ipaddress.ip_address(peer.public_ip).version:
+            return False
+    peer.public_ip, peer.public_ip_source, peer.public_ip_at = ip, source, now
+    return True
+
+
+def processes_to_report(db, peer) -> list[str]:
+    """The processes the app must report as running or not (GET /config, posture.processes): what
+    the checks of its organization ask on its platform (the last report's ``os``, else the one the
+    hub detected; every platform when neither is known)."""
+    from app.models.posture_check import PostureCheck
+
+    if not applies(peer):
+        return []
+    checks = db.query(PostureCheck).filter(PostureCheck.org_id == peer.org_id,
+                                           PostureCheck.processes.isnot(None)).all()
+    if not checks:
+        return []
+    platform = (_report(peer) or {}).get("os") or peer.os
+    return _requirements.processes_for(checks, platform if platform in PLATFORMS else None)
+
+
+def tunnel_networks(db) -> list:
+    """The VPN's own subnets (default overlay and extra overlays): an address in them is the
+    tunnel, not where the device is. The default 100.169.0.0/16 is not CGNAT space."""
+    import ipaddress
+
+    from app.models.overlay import Overlay
+    from app.models.server_config import ServerConfig
+
+    texts = []
+    cfg = db.query(ServerConfig).first()
+    if cfg is not None and cfg.address:
+        texts += cfg.address.split(",")
+    texts += [o.subnet for o in db.query(Overlay).all()]
+    out = []
+    for text in texts:
+        try:
+            out.append(ipaddress.ip_network(text.strip(), strict=False))
+        except ValueError:
+            continue
+    return out
+
+
+def _source_checks(db, location_only: bool = False) -> dict[int, list[int]]:
+    """``{org id: [check ids]}`` of the checks that depend on the public source IP (or only on its
+    country)."""
+    from app.models.posture_check import PostureCheck
+    from app.services import posture_requirements as req
+
+    out: dict[int, list[int]] = {}
+    for check in db.query(PostureCheck).filter(
+            (PostureCheck.location.isnot(None)) | (PostureCheck.network.isnot(None))).all():
+        if (req.location(check) is not None) if location_only else needs_source(check):
+            out.setdefault(check.org_id, []).append(check.id)
+    return out
+
+
+def source_matters(db, peer) -> bool:
+    """Some check of the device's organization depends on its public source IP."""
+    return peer.org_id in _source_checks(db)
+
+
+_geoip_generation: int | None = None  # the GeoIP database the last track_sources evaluated against
+
+
+def track_sources(db, statuses=None, now: datetime | None = None) -> list[int]:
+    """Called by the alert loop: the GeoIP database (reloaded when its file changes) and the public
+    IP of every online device from its WireGuard endpoint. Re-evaluates the devices whose IP changed,
+    whose IP went stale while a check still passed on it, or all of them (location checks) when the
+    database changed. Does nothing (not even ``wg show``) when no organization has a check that
+    depends on the public IP."""
+    from app.models.peer import Peer
+    from app.services import geoip_service
+
+    global _geoip_generation
+    now = now or _utcnow()
+    geoip_service.reload_if_changed()
+    generation = geoip_service.generation()
+    database_changed, _geoip_generation = generation != _geoip_generation, generation
+    by_org = _source_checks(db)
+    if not by_org:
+        return []
+    if statuses is None:
+        from app.services import wg_service
+        statuses = wg_service.get_peer_statuses()
+    peers = db.query(Peer).filter(Peer.peer_type == "roadwarrior", Peer.revoked_at.is_(None),
+                                  Peer.org_id.in_(list(by_org))).all()
+    todo = []
+    for peer in peers:
+        st = statuses.get(peer.public_key)
+        if st is not None and st.is_online and st.endpoint and note_public_ip(peer, st.endpoint, "wireguard", now):
+            todo.append(peer)
+    db.commit()
+    located = _source_checks(db, location_only=True) if database_changed else {}
+    fresh = public_ip_fresh()
+    for peer in peers:
+        if peer in todo:
+            continue
+        if peer.org_id in located:
+            todo.append(peer)
+            continue
+        at = _naive(peer.public_ip_at)
+        if at is not None and now - at > fresh:
+            results = check_results(peer)
+            if any((results.get(str(cid)) or {}).get("status") == OK for cid in by_org[peer.org_id]):
+                todo.append(peer)  # went stale: the checks must stop passing on an old address
+    return refresh(db, todo, now) if todo else []
 
 
 def sweep(db, now: datetime | None = None) -> list[int]:

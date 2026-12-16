@@ -97,3 +97,38 @@ def results_for(db: Session, peer, by_org: dict[int, list[PostureCheck]] | None 
         out.append({"id": c.id, "name": c.name, "status": r.get("status") or posture_service.UNKNOWN,
                     "failures": r.get("failures") or []})
     return out
+
+
+def org_processes(db: Session, org_id: int, replace: tuple[int | None, dict | None] | None = None) -> set[tuple[str, str]]:
+    """Every ``(platform, process)`` the checks of an organization ask for. ``replace``: ``(check id
+    or None for a new one, its processes)`` to see what it would be after a change."""
+    from app.services import posture_requirements as req
+    out: set[tuple[str, str]] = set()
+    for c in db.query(PostureCheck).filter(PostureCheck.org_id == org_id).all():
+        if replace is not None and c.id == replace[0]:
+            continue
+        out.update((p, n) for p, names in req.processes(c).items() for n in names)
+    if replace is not None and replace[1]:
+        out.update((p, n) for p, names in replace[1].items() for n in names)
+    return out
+
+
+def check_process_budget(db: Session, org_id: int, check_id: int | None, processes: dict | None) -> None:
+    """GET /config asks an app for at most MAX_REPORTED_PROCESSES processes: refuse a check that
+    would take the organization over it (all platforms together)."""
+    from app.services import posture_requirements as req
+    names = {n for _, n in org_processes(db, org_id, (check_id, processes))}
+    if len(names) > req.MAX_REPORTED_PROCESSES:
+        raise PostureCheckError(f"Los checks de la organización piden {len(names)} procesos; el máximo es "
+                                f"{req.MAX_REPORTED_PROCESSES}")
+
+
+def notify_process_change(db: Session, org_id: int) -> None:
+    """The processes an organization's apps must report changed: tell its devices to fetch
+    GET /config again (client events; the heartbeat response carries them too)."""
+    from app.services import client_events
+    peers = db.query(Peer).filter(Peer.org_id == org_id, Peer.peer_type == "roadwarrior",
+                                  Peer.revoked_at.is_(None)).all()
+    for p in peers:
+        client_events.emit(db, client_events.CONFIG_CHANGED, p.user_id, p.id, reason="posture_processes")
+    db.commit()

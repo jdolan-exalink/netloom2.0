@@ -7,6 +7,25 @@ Newest first.
 
 ## Unreleased
 
+- **Posture by location, network range and running process** (like NetBird's geolocation, peer
+  network range and process checks). Per-rule posture checks get three optional requirements:
+  allow only or block **countries** (from the device's public source IP, looked up in a country
+  `.mmdb` the admin provides at `NETLOOM_GEOIP_DB_PATH`, by default `geoip-country.mmdb` next to
+  the database; NetLoom bundles and downloads none), **CIDR ranges** for the public source IP
+  and for the local networks the app reports (allow: inside a range; block: no overlap), and
+  **processes** that must be running, per desktop platform. Unknown (no database, private/CGNAT
+  address, an app that does not report the new fields) fails, and the failure says why. The hub
+  keeps each device's public IP (WireGuard endpoint while online, otherwise the heartbeat's
+  address; for relayed devices the relay's TCP peer) and re-evaluates only when it changes, goes
+  stale (not seen for 30 minutes: then location and public-IP checks fail) or the database file
+  changes. Access → Posture shows the GeoIP database status and the check form gets Location,
+  Network and Processes sections; the device detail shows the public IP, its source, country and
+  age. Process list changes reach the apps through `config_changed` and the heartbeat response.
+  Client API: optional
+  `local_networks` and `processes` in the heartbeat's `posture`, and `posture.processes` in
+  `GET /config` (what to look for). Not part of the global requirements. New dependency:
+  `maxminddb`. New: `GET /api/posture-checks/geoip`. Migration `6e0c0de00001`.
+
 - **Domain destinations in resources** (like NetBird's domain resources). A resource destination
   can be a domain: an exact name (`intranet.example.com`) or a wildcard (`*.example.local`),
   with the same ports and protocol as an IP. On the leader, a background job resolves exact

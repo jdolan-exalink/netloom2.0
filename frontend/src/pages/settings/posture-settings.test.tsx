@@ -13,7 +13,10 @@ const systemApi = vi.hoisted(() => ({
 vi.mock("@/api/system", () => ({ systemApi }));
 const auth = vi.hoisted(() => ({ user: { username: "admin", is_admin: true, is_superadmin: true } as Record<string, unknown> }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => auth }));
-vi.mock("@/api/posture-checks", () => ({ postureChecksApi: { list: vi.fn().mockResolvedValue({ data: [] }) } }));
+vi.mock("@/api/posture-checks", () => ({ postureChecksApi: {
+  list: vi.fn().mockResolvedValue({ data: [] }),
+  geoip: vi.fn().mockResolvedValue({ data: { loaded: false, path: null, database_type: null, build_date: null, error: null } }),
+} }));
 
 const SETTINGS = {
   mode: "warn", disk_encryption: false, antivirus: false, firewall: false, managed: false, min_os: {},

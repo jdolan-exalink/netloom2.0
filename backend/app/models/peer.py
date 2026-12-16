@@ -53,6 +53,11 @@ class Peer(Base):
     session_expiry_exempt: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
     # Per-rule posture checks: {"<check id>": {"status": ok|failing|unknown, "failures": [...]}}.
     posture_check_results: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON
+    # The public source IP the hub sees (location / network posture checks): the WireGuard endpoint
+    # ("wireguard") or the IP of the last heartbeat ("api"); private and CGNAT addresses are never kept.
+    public_ip: Mapped[str | None] = mapped_column(String, nullable=True)
+    public_ip_source: Mapped[str | None] = mapped_column(String, nullable=True)
+    public_ip_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     pending_public_key: Mapped[str | None] = mapped_column(String, nullable=True)
     public_key: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     preshared_key: Mapped[str | None] = mapped_column(String, nullable=True)

@@ -523,6 +523,8 @@ Send `posture` in every `POST /status` (heartbeat). Each value may be missing or
 | `antivirus_enabled`, `antivirus_up_to_date` | Windows Security Center (`root/SecurityCenter2`, `AntiVirusProduct`); `null` where the platform has none to ask |
 | `firewall_enabled` | Windows Firewall profile in use, macOS application firewall, an active nftables/ufw ruleset on Linux |
 | `hostname`, `serial_number` | The computer's name and the firmware serial (Windows `Win32_BIOS.SerialNumber`, macOS `IOPlatformSerialNumber`, Linux `/sys/class/dmi/id/product_serial`). Used to find the device in the [MDM/EDR integrations](MDM-EDR.md); at most 255 and 128 characters |
+| `local_networks` | The device's local networks as CIDR (`["192.168.1.0/24", "fd00::/64"]`): the address and prefix of each active interface except the tunnel and loopback. `"192.168.1.23/24"` is kept as `192.168.1.0/24`; invalid entries and the VPN's own subnets are dropped, the rest de-duplicated, sorted and capped at 32. Never makes the heartbeat fail. Missing: unknown (network-range checks on local networks fail) |
+| `processes` | `{"<name or path>": true}` (or `false`): whether each process `GET /config` lists in `posture.processes` is running. Report exactly those strings, nothing else; beyond 64 entries, or entries that are not text → boolean, are dropped (never a heartbeat error). Missing: unknown |
 
 A report older than 24 hours counts as unknown. The report is the device's own word: it guards
 against carelessness, not against a modified client.
@@ -531,10 +533,13 @@ against carelessness, not against a modified client.
 
 ```json
 "posture": {"status": "failing", "quarantined": true,
-            "failures": [{"check": "disk_encrypted", "message": "El disco no está cifrado"}]}
+            "failures": [{"check": "disk_encrypted", "message": "El disco no está cifrado"}],
+            "processes": ["C:\\Program Files\\EDR\\agent.exe"]}
 ```
 
-`status`: `ok`, `failing`, `unknown` or `null` (never evaluated). In quarantine `allowed_ips`
+`status`: `ok`, `failing`, `unknown` or `null` (never evaluated). `processes`: what the app must
+report in the heartbeat's `posture.processes` (empty: nothing to look for; older servers do not
+send it). In quarantine `allowed_ips`
 holds only the remediation networks, the device's DNS servers and the VPN subnet, never
 `0.0.0.0/0`, so the device keeps its own internet and name resolution to fix itself. Entering or
 leaving quarantine always gives the device a new configuration revision; other changes (a new
@@ -557,6 +562,82 @@ The same report is used: a report older than 24 hours or never sent fails every 
 servers and exempt devices are not evaluated. Per-rule checks apply whatever the global mode is
 (warn or enforce). The result of each check is shown in the device's detail
 (`posture_checks: [{id, name, status, failures}]`); `GET /config` does not carry it yet.
+
+#### Location, network range and running process
+
+A posture check can also ask for (none of them exist in the global requirements):
+
+- **Location**: allow only, or block, a list of countries (ISO 3166-1 alpha-2, plus `XK` for Kosovo;
+  anything else is a 422). The country is the one of the device's **public source IP** as the hub
+  sees it, looked up in a country
+  database (below). Without a database, with a private or CGNAT address, or with an address the
+  database does not know, the country is unknown and the check **fails** (allow or block alike);
+  the failure says why.
+- **Network range**: two optional CIDR lists, each with its own action. *Public IP*: allow = the
+  public source IP must be in a range; block = in none. *Local networks* (`local_networks` in the
+  report): allow = some local network must be **inside** a range; block = none may **overlap** a
+  range. Unknown (no public IP, or an app that does not send `local_networks`) fails.
+- **Running processes**: per desktop platform (Windows, macOS, Linux; at most 16 each) names or
+  full paths that must all be running. `GET /config` lists in `posture.processes` what the
+  device must look for (the processes the checks of its organization ask on its platform, from
+  the report's `os`; every platform while it is not known); the heartbeat answers in
+  `posture.processes`. A process missing from the answer is unknown and fails. A check that asks
+  nothing for the device's platform passes that part (phones are never asked).
+
+The failures use `check` = `location`, `network_public`, `network_local` and `process`.
+
+**Public source IP.** The hub keeps, per device, the last public address it saw it come from:
+
+- the WireGuard endpoint in `wg show` (read every `NETLOOM_ALERT_INTERVAL` seconds while the
+  device is online, only when some check needs it);
+- the TCP peer of the WireGuard-over-TLS relay, for relayed devices (WireGuard only sees
+  127.0.0.1 there), recorded when the session opens and every 5 minutes while it lasts;
+- otherwise the address the heartbeat came from.
+
+Private, CGNAT and loopback addresses and addresses inside the VPN's own subnets (a heartbeat sent
+through the tunnel) are ignored. An address the hub saw itself (WireGuard or relay) in the last
+15 alert intervals (15 min by default) wins over the heartbeat's, which the device controls; a
+heartbeat never switches the IP family (IPv4/IPv6) while the stored address is fresh, so a
+dual-stack device does not flip. An address not seen again for 30 minutes (or two of those
+windows, if longer) is **stale**: location and public-IP checks fail ("sin dato") until the
+device is seen again; the alert loop re-evaluates when it goes stale. When the address changes, or
+is seen again after going stale, the device's checks are evaluated again (without a new report)
+and permissions re-applied if a rule's check flipped. The device detail shows the address, where
+it came from, its country and how long ago it was seen.
+
+Behind a reverse proxy, let uvicorn trust **that proxy only** (`FORWARDED_ALLOW_IPS=<proxy IP>`),
+or the heartbeat address is the proxy's (ignored if private). Never set `FORWARDED_ALLOW_IPS="*"`:
+anyone could then send `X-Forwarded-For` and choose the address (and the country) the hub
+records for a heartbeat. WireGuard and relay addresses do not depend on it.
+
+**Country database.** NetLoom **does not bundle or download** one (license terms). Get a
+*country* `.mmdb` and put it at `NETLOOM_GEOIP_DB_PATH` (default: `geoip-country.mmdb` next to
+the NetLoom database, `/app/data/geoip-country.mmdb` in Docker):
+
+- **MaxMind GeoLite2-Country**: create a free account at maxmind.com, accept the GeoLite2 EULA and
+  download `GeoLite2-Country.mmdb` (or use `geoipupdate` with your license key).
+- **DB-IP IP to Country Lite** (CC BY 4.0, attribution required): download the monthly
+  `dbip-country-lite-YYYY-MM.mmdb.gz` from db-ip.com and decompress it.
+
+Replace the file with an atomic `mv` (download next to it, then `mv new.mmdb geoip-country.mmdb`) so
+no process reads a half-written copy; a copy that cannot be opened is reported and the last good
+database stays in use. Every NetLoom process notices a new file within a minute (it is read whole
+into memory) and location checks are re-evaluated; update it monthly. Access → Posture shows whether
+a database is loaded, its type and build date. API: `GET /api/posture-checks/geoip`.
+
+**When the process list changes.** Creating, editing or deleting a check that changes the
+processes an organization asks for sends `config_changed` (with `reason: "posture_processes"`) on
+the events socket to its devices, and every heartbeat response carries the current list too:
+`{"status": "ok", ..., "posture": {"processes": [...]}}`. The checks of one organization may ask
+for at most 64 different processes in all (creating or editing one beyond that is a 422), so the
+list always fits in what a heartbeat may report.
+
+**What the apps (netloom2.0-client) implement:** send `local_networks` with every heartbeat
+(desktop and mobile); on Windows, macOS and Linux read `posture.processes` from `GET /config`
+(or from the last heartbeat response) and answer `processes` for exactly those strings (a string
+with a path separator is a full executable path, compared case-insensitively on Windows and macOS; otherwise a process name,
+with or without `.exe` on Windows). Apps that do neither keep working: checks that need these
+fields fail for them.
 
 ## Session expiry
 

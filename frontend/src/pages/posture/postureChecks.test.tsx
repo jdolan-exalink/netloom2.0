@@ -11,6 +11,7 @@ vi.mock("@/api/posture-checks", () => ({ postureChecksApi: api }));
 const PROD: PostureCheck = {
   id: 1, org_id: 1, name: "Producción", description: "Servidores de producción", min_os: { windows: "10.0.19045" },
   disk_encryption: true, antivirus: false, firewall: true, managed: false, rule_count: 2, failing_devices: 3,
+  location: null, network: null, processes: {},
 };
 const WIKI: PostureCheck = { ...PROD, id: 2, name: "Wiki", description: null, min_os: {}, disk_encryption: false,
   firewall: false, rule_count: 0, failing_devices: 0 };
@@ -57,6 +58,7 @@ describe("Checks por regla", () => {
     expect(api.create).toHaveBeenCalledWith({
       name: "Contabilidad", description: null, min_os: { macos: "14.0" },
       disk_encryption: false, antivirus: true, firewall: false, managed: false,
+      location: null, network: null, processes: {},
     });
   });
 

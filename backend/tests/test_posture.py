@@ -299,7 +299,8 @@ def test_config_reports_posture_and_routes(client, db, lab, ana):
     assert UPDATES in body["interface"]["allowed_ips"] and PLANTA not in body["interface"]["allowed_ips"]
     assert "0.0.0.0/0" not in body["interface"]["allowed_ips"]  # in quarantine internet goes direct, to fix itself
     assert body["posture"] == {"status": "failing", "quarantined": True,
-                               "failures": [{"check": "firewall", "message": "El firewall del sistema está apagado"}]}
+                               "failures": [{"check": "firewall", "message": "El firewall del sistema está apagado"}],
+                               "processes": []}  # no check asks for processes
     peer.posture_status = "ok"
     db.commit()
     body = client.get("/api/v1/client/config", headers=headers).json()

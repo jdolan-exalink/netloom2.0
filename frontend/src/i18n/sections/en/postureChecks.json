@@ -29,7 +29,34 @@
     "description": "Description (optional)",
     "save": "Save",
     "saveError": "Could not save the posture check",
-    "nameTaken": "There is already a posture check with that name"
+    "nameTaken": "There is already a posture check with that name",
+    "add": "Add",
+    "addAria": "Add to {{what}}",
+    "remove": "Remove {{value}}",
+    "location": {
+      "title": "Location",
+      "hint": "The country of the device's public IP, from the server's GeoIP database. Without a database, with a private IP or an unknown country, the device fails.",
+      "allow": "Allow only from these countries",
+      "deny": "Block these countries",
+      "add": "Add country"
+    },
+    "network": {
+      "title": "Network",
+      "public": "Public IP",
+      "publicHint": "The source IP the hub sees (the WireGuard endpoint or the last heartbeat's).",
+      "local": "Local networks",
+      "localHint": "The networks the app reports. Allow: some local network must be inside a range. Block: none may overlap a range. An app that does not report them fails.",
+      "allow": "Allow only in these ranges",
+      "deny": "Block these ranges",
+      "cidrLabel": "{{what}} ranges",
+      "invalid": "“{{value}}” is not a valid range (for example 192.168.1.0/24)"
+    },
+    "processes": {
+      "title": "Processes",
+      "hint": "Every process listed for the device's platform must be running (name or full path). An app that does not report them fails. Android and iOS are not evaluated.",
+      "label": "{{platform}} processes",
+      "tooLong": "At most 512 characters"
+    }
   },
   "deleteDialog": {
     "title": "Delete “{{name}}”?",
@@ -69,6 +96,42 @@
     "title": "Posture checks",
     "ok": "Passes",
     "failing": "Fails",
-    "unknown": "No data"
+    "unknown": "No data",
+    "publicIp": "Public IP:",
+    "countryUnknown": "unknown country",
+    "seen": "seen {{ago}}",
+    "stale": "Seen too long ago: location and public IP checks fail until it is seen again.",
+    "source": {
+      "wireguard": "WireGuard",
+      "api": "App API"
+    }
+  },
+  "summary": {
+    "location": {
+      "allow": "Only from {{countries}}",
+      "deny": "Blocks {{countries}}"
+    },
+    "public": {
+      "allow_one": "Public IP in {{count}} range",
+      "allow_other": "Public IP in {{count}} ranges",
+      "deny_one": "Public IP outside {{count}} range",
+      "deny_other": "Public IP outside {{count}} ranges"
+    },
+    "local": {
+      "allow_one": "Local network in {{count}} range",
+      "allow_other": "Local network in {{count}} ranges",
+      "deny_one": "Local network outside {{count}} range",
+      "deny_other": "Local network outside {{count}} ranges"
+    },
+    "processes_one": "{{count}} process",
+    "processes_other": "{{count}} processes"
+  },
+  "geoip": {
+    "title": "GeoIP database (countries)",
+    "loaded": "Loaded: {{type}}, built on {{date}}.",
+    "missing": "No country database loaded: no device passes checks with a location.",
+    "broken": "There is a file, but it could not be opened as a country database.",
+    "howTo": "Copy a country .mmdb file (MaxMind GeoLite2-Country or DB-IP Country Lite) to {{path}}, or set another path with NETLOOM_GEOIP_DB_PATH. NetLoom neither bundles nor downloads one.",
+    "askAdmin": "Ask whoever runs the server to load one."
   }
 }

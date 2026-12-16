@@ -712,7 +712,9 @@ def get_full_config(
     cut_off = session_expiry_service.expired(real_cfg, peer)
     posture = {"status": peer.posture_status,
                "quarantined": posture_service.quarantined(real_cfg, peer),
-               "failures": posture_service.failures_of(peer)}
+               "failures": posture_service.failures_of(peer),
+               # What the app reports in posture.processes (checks of its organization, its platform).
+               "processes": posture_service.processes_to_report(db, peer)}
 
     return FullConfigResponse(
         approval_status=approval_status,
@@ -935,14 +937,23 @@ def report_client_status(
         peer.applied_config_revision = body.applied_revision
         peer.last_config_applied_at = datetime.now(timezone.utc)
     from app.services import posture_service
+    if body.posture is not None and body.posture.local_networks is not None:
+        from app.services.posture_requirements import clean_reported_networks
+        body.posture.local_networks = clean_reported_networks(body.posture.local_networks,
+                                                              posture_service.tunnel_networks(db))
     evaluate_posture = body.posture is not None and posture_service.stage(peer, body.posture.model_dump())
+    # The address the heartbeat comes from (location / network posture checks).
+    moved = posture_service.note_public_ip(peer, request.client.host if request.client else None, "api",
+                                           posture_service._utcnow(), posture_service.tunnel_networks(db))
     db.commit()
-    if evaluate_posture:
+    if evaluate_posture or (moved and posture_service.source_matters(db, peer)):
         posture_service.refresh(db, [peer])
     from app.services import session_expiry_service
     session_expiry_service.refresh(db, [peer])
     session_expired = session_expiry_service.expired(db.query(ServerConfig).first(), peer)
     _psk_heartbeat(db, peer, "psk" in body.capabilities, request, user)
+    # What the app must report in posture.processes (also in GET /config): picks up changes at once.
+    posture_hint = {"processes": posture_service.processes_to_report(db, peer)}
 
     # A heartbeat every ~10 s must not write an audit row each time (~8,600 per device a
     # day): only state changes are audited — a status other than "connected", a newly
@@ -953,7 +964,8 @@ def report_client_status(
         and previous_seen is not None
         and now - previous_seen < HEARTBEAT_AUDIT_GAP
     ):
-        return {"status": "ok", "timestamp": now.isoformat(), "session_expired": session_expired}
+        return {"status": "ok", "timestamp": now.isoformat(), "session_expired": session_expired,
+                "posture": posture_hint}
 
     audit_log(
         db,
@@ -969,7 +981,8 @@ def report_client_status(
         ip_address=request.client.host if request.client else None,
     )
     
-    return {"status": "ok", "timestamp": datetime.now(timezone.utc).isoformat(), "session_expired": session_expired}
+    return {"status": "ok", "timestamp": datetime.now(timezone.utc).isoformat(), "session_expired": session_expired,
+            "posture": posture_hint}
 
 
 @router.get("/settings")
