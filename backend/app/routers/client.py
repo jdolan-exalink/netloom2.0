@@ -936,8 +936,11 @@ def report_client_status(
         peer.last_config_applied_at = datetime.now(timezone.utc)
     from app.services import posture_service
     evaluate_posture = body.posture is not None and posture_service.stage(peer, body.posture.model_dump())
+    # The address the heartbeat comes from (location / network posture checks).
+    moved = posture_service.note_public_ip(peer, request.client.host if request.client else None, "api",
+                                           posture_service._utcnow(), posture_service.tunnel_networks(db))
     db.commit()
-    if evaluate_posture:
+    if evaluate_posture or (moved and posture_service.source_matters(db, peer)):
         posture_service.refresh(db, [peer])
     from app.services import session_expiry_service
     session_expiry_service.refresh(db, [peer])

@@ -224,3 +224,193 @@ def test_checks_needing_the_source_ip():
     assert posture_service.needs_source(PostureCheck(name="b", network={"public": {"action": "deny", "cidrs": ["1.0.0.0/8"]}}))
     assert not posture_service.needs_source(PostureCheck(name="c", network={"local": {"action": "deny", "cidrs": ["1.0.0.0/8"]}}))
     assert not posture_service.needs_source(PostureCheck(name="d", firewall=True))
+
+
+# --- Task 3: public IP and re-evaluation ------------------------------------------------------
+
+from types import SimpleNamespace  # noqa: E402
+
+from app.models.group import GroupNetworkAccess, PeerGroup, PeerGroupMember  # noqa: E402
+from app.models.network import Network  # noqa: E402
+from app.models.peer import Peer  # noqa: E402
+from app.models.server_config import ServerConfig  # noqa: E402
+from app.services.policy_compiler import compile_access  # noqa: E402
+from app.services.wg_service import PeerStatus  # noqa: E402
+
+PLANTA = "192.168.207.0/24"
+
+
+@pytest.fixture(autouse=True)
+def no_wireguard(monkeypatch):
+    from app.services import iptables_service, wg_service
+    monkeypatch.setattr(wg_service, "apply_config", lambda *a, **k: None)
+    monkeypatch.setattr(wg_service, "get_peer_statuses", lambda *a, **k: {})
+    monkeypatch.setattr(iptables_service, "apply_iptables_rules", lambda *a, **k: None)
+
+
+@pytest.fixture
+def applied(monkeypatch):
+    from app.services import sync_service
+    calls = []
+    monkeypatch.setattr(sync_service, "apply_permission_changes", lambda db: calls.append(1))
+    return calls
+
+
+@pytest.fixture
+def lab(db, geoip):
+    """Ana (good report) is in Soporte, which may reach Planta only from Argentina."""
+    cfg = ServerConfig(private_key="s", public_key="spub", listen_port=51820, address="100.169.0.1/16",
+                       endpoint="vpn.test", firewall_enabled=True)
+    planta, soporte = Network(name="Planta", subnet=PLANTA), PeerGroup(name="Soporte")
+    db.add_all([cfg, planta, soporte])
+    db.commit()
+    ana = Peer(name="ana", peer_type="roadwarrior", private_key="k", public_key="ka", assigned_ip="100.169.0.11/32",
+               posture_report=json.dumps(GOOD, sort_keys=True), posture_reported_at=NOW)
+    db.add(ana)
+    db.commit()
+    db.add(PeerGroupMember(peer_id=ana.id, group_id=soporte.id))
+    argentina = PostureCheck(name="Argentina", location={"action": "allow", "countries": ["AR"]})
+    cell = GroupNetworkAccess(group_id=soporte.id, network_id=planta.id, action="allow")
+    cell.posture_checks.append(argentina)
+    db.add_all([argentina, cell])
+    db.commit()
+    return SimpleNamespace(cfg=cfg, ana=ana, check=argentina, cell=cell)
+
+
+def _status(key, endpoint, online=True):
+    return {key: PeerStatus(public_key=key, endpoint=endpoint, last_handshake=1, rx_bytes=0, tx_bytes=0,
+                            is_online=online)}
+
+
+def test_note_public_ip_keeps_only_public_addresses():
+    peer = Peer(name="x")
+    assert posture_service.note_public_ip(peer, "192.168.1.5", "api", NOW) is False
+    assert peer.public_ip is None
+    assert posture_service.note_public_ip(peer, AR_IP, "api", NOW) is True
+    assert (peer.public_ip, peer.public_ip_source) == (AR_IP, "api")
+    assert posture_service.note_public_ip(peer, AR_IP, "api", NOW) is False
+
+
+def test_wireguard_endpoint_wins_over_the_api_while_fresh():
+    peer = Peer(name="x")
+    assert posture_service.note_public_ip(peer, f"{AR_IP}:51820", "wireguard", NOW) is True
+    # Dual stack: the API is reached over IPv6; it does not replace a fresh WireGuard endpoint.
+    assert posture_service.note_public_ip(peer, AR6_IP, "api", NOW + timedelta(minutes=5)) is False
+    assert peer.public_ip == AR_IP
+    # The poller re-stamps an unchanged endpoint every 10 minutes.
+    assert posture_service.note_public_ip(peer, f"{AR_IP}:51820", "wireguard", NOW + timedelta(minutes=11)) is False
+    assert peer.public_ip_at == NOW + timedelta(minutes=11)
+    # No WireGuard sighting for a while (relayed, offline): the API address counts.
+    assert posture_service.note_public_ip(peer, UY_IP, "api", NOW + timedelta(minutes=30)) is True
+    assert (peer.public_ip, peer.public_ip_source) == (UY_IP, "api")
+
+
+def test_poller_stores_the_endpoint_and_reevaluates_only_on_change(db, lab, applied, monkeypatch):
+    posture_service.refresh(db, now=NOW, apply=False)
+    assert PLANTA not in compile_access(db, lab.ana.id).full  # public IP unknown yet
+    calls = []
+    real = posture_service.refresh
+    monkeypatch.setattr(posture_service, "refresh", lambda db, peers=None, *a, **k: calls.append(peers) or real(db, peers, *a, **k))
+    posture_service.track_sources(db, _status("ka", f"{AR_IP}:51820"), now=NOW)
+    db.refresh(lab.ana)
+    assert lab.ana.public_ip == AR_IP and lab.ana.public_ip_source == "wireguard"
+    assert PLANTA in compile_access(db, lab.ana.id).full
+    assert [[p.id for p in peers] for peers in calls] == [[lab.ana.id]]
+    assert applied  # the location check flipped: permissions re-applied
+    posture_service.track_sources(db, _status("ka", f"{AR_IP}:51820"), now=NOW + timedelta(minutes=1))
+    assert len(calls) == 1  # same IP: nothing to evaluate
+    posture_service.track_sources(db, _status("ka", f"{US_IP}:51820"), now=NOW + timedelta(minutes=2))
+    assert len(calls) == 2
+    assert PLANTA not in compile_access(db, lab.ana.id).full
+    failures = posture_service.check_results(lab.ana)[str(lab.check.id)]["failures"]
+    assert failures == [{"check": "location", "message": "Ubicación: sin dato (la IP 8.8.8.8 no figura en la base GeoIP)"}]
+
+
+def test_poller_ignores_offline_and_relayed_peers(db, lab):
+    posture_service.track_sources(db, _status("ka", f"{AR_IP}:51820", online=False), now=NOW)
+    posture_service.track_sources(db, _status("ka", "127.0.0.1:40000"), now=NOW)
+    db.refresh(lab.ana)
+    assert lab.ana.public_ip is None
+
+
+def test_no_reevaluation_when_no_check_needs_the_source(db, lab, monkeypatch):
+    lab.check.location = None
+    lab.check.firewall = True
+    db.commit()
+    geoip_service.reload_if_changed()
+    calls = []
+    monkeypatch.setattr(posture_service, "refresh", lambda *a, **k: calls.append(1))
+    posture_service.track_sources(db, _status("ka", f"{AR_IP}:51820"), now=NOW)
+    db.refresh(lab.ana)
+    assert lab.ana.public_ip == AR_IP and calls == []
+
+
+def test_a_new_geoip_database_reevaluates_location_checks(db, lab, applied, geoip):
+    lab.ana.public_ip, lab.ana.public_ip_source, lab.ana.public_ip_at = AR_IP, "wireguard", NOW
+    db.commit()
+    posture_service.track_sources(db, {}, now=NOW)  # first look at the database
+    assert PLANTA in compile_access(db, lab.ana.id).full
+    mmdb_writer.write(geoip, {AR_NET: "UY"}, build_epoch=1_765_929_600)
+    os.utime(geoip, (1, 1))
+    posture_service.track_sources(db, {}, now=NOW)
+    assert PLANTA not in compile_access(db, lab.ana.id).full
+
+
+@pytest.fixture
+def app_from(db, monkeypatch):
+    """A test client whose requests come from a given address: ``app_from(ip)``."""
+    from contextlib import asynccontextmanager
+
+    from fastapi.testclient import TestClient
+
+    from app.database import get_db
+    from app.main import app
+
+    app.dependency_overrides[get_db] = lambda: db
+
+    @asynccontextmanager
+    async def test_lifespan(app):
+        yield
+    monkeypatch.setattr(app.router, "lifespan_context", test_lifespan)
+    clients = []
+
+    def make(ip):
+        c = TestClient(app, client=(ip, 50000))
+        clients.append(c)
+        return c
+    yield make
+    app.dependency_overrides.clear()
+
+
+def _login(c, db, lab):
+    from app.models.user import User
+    from app.services.auth_service import hash_password
+    db.add(User(username="carla", password_hash=hash_password("secreta123"), must_change_password=False))
+    db.commit()
+    r = c.post("/api/v1/client/login", json={"username": "carla", "password": "secreta123"})
+    assert r.status_code == 200, r.text
+    peer = db.get(Peer, r.json()["device_id"])
+    db.add(PeerGroupMember(peer_id=peer.id, group_id=lab.cell.group_id))
+    db.commit()
+    return peer, {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def test_heartbeat_records_the_api_ip_and_reevaluates(db, lab, app_from, applied):
+    c = app_from(AR_IP)
+    peer, headers = _login(c, db, lab)
+    body = {"peer_id": peer.id, "tunnel_status": "connected", "posture": GOOD}
+    assert c.post("/api/v1/client/status", json=body, headers=headers).status_code == 200
+    db.refresh(peer)
+    assert (peer.public_ip, peer.public_ip_source) == (AR_IP, "api")
+    assert PLANTA in compile_access(db, peer.id).full
+    # Same report, new address: re-evaluated even though the report did not change.
+    c2 = app_from(US_IP)
+    assert c2.post("/api/v1/client/status", json=body, headers=headers).status_code == 200
+    db.refresh(peer)
+    assert peer.public_ip == US_IP
+    assert PLANTA not in compile_access(db, peer.id).full
+    # Through the tunnel (CGNAT tunnel address): ignored.
+    c3 = app_from("100.169.0.40")
+    assert c3.post("/api/v1/client/status", json=body, headers=headers).status_code == 200
+    db.refresh(peer)
+    assert peer.public_ip == US_IP

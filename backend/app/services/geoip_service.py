@@ -85,11 +85,16 @@ def _current():
     return _reader
 
 
-def public_ip(text: str | None) -> str | None:
+def public_ip(text: str | None, exclude=()) -> str | None:
     """The address in ``text`` (an IP or a WireGuard endpoint ``ip:port`` / ``[ip6]:port``) when it
-    is public; None for private, CGNAT, loopback, link-local or unparsable addresses."""
+    is public; None for private, CGNAT, loopback, link-local or unparsable addresses, and for those
+    inside ``exclude`` (the VPN's own subnets: a request that came through the tunnel)."""
     ip = _parse(text)
-    return str(ip) if ip is not None and ip.is_global else None
+    if ip is None or not ip.is_global:
+        return None
+    if any(ip.version == net.version and ip in net for net in exclude):
+        return None
+    return str(ip)
 
 
 def _parse(text: str | None):

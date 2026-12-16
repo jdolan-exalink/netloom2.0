@@ -92,6 +92,12 @@ async def watch_alerts():
 
         with SessionLocal() as db:
             try:
+                # Public IPs from the WireGuard endpoints and the GeoIP file: re-evaluate what moved.
+                posture_service.track_sources(db)
+            except Exception:
+                db.rollback()
+                logging.getLogger(__name__).exception("Posture source tracking failed")
+            try:
                 posture_service.sweep(db)  # stale reports become "unknown" before alerts look
             except Exception:
                 logging.getLogger(__name__).exception("Posture sweep failed")

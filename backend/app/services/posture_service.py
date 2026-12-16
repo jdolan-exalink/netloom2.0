@@ -304,6 +304,101 @@ def stage(peer, report: dict, now: datetime | None = None) -> bool:
     return peer.posture_status in (None, UNKNOWN) or was_stale
 
 
+WG_FRESH = timedelta(minutes=15)  # a WireGuard endpoint seen this recently wins over the API address
+WG_RESTAMP = timedelta(minutes=10)  # the poller re-stamps an unchanged endpoint this often
+
+
+def note_public_ip(peer, text: str | None, source: str, now: datetime, exclude=()) -> bool:
+    """Store the device's public source IP: ``source`` is "wireguard" (endpoint in ``wg show``) or
+    "api" (a heartbeat). Private, CGNAT and loopback addresses are ignored (the TLS relay), and so
+    are those in ``exclude`` (tunnel_networks: the request came through the tunnel). A fresh
+    WireGuard endpoint wins over the API address, so a dual-stack device does not flip between them.
+    Returns True when the IP changed (location/network checks re-evaluate)."""
+    from app.services import geoip_service
+
+    ip = geoip_service.public_ip(text, exclude)
+    if ip is None:
+        return False
+    at = peer.public_ip_at
+    if at is not None and at.tzinfo is not None:
+        at = at.replace(tzinfo=None)
+    if ip == peer.public_ip:
+        if source == "wireguard" and (peer.public_ip_source != source or at is None or now - at >= WG_RESTAMP):
+            peer.public_ip_source, peer.public_ip_at = source, now
+        return False
+    if source == "api" and peer.public_ip_source == "wireguard" and at is not None and now - at < WG_FRESH:
+        return False
+    peer.public_ip, peer.public_ip_source, peer.public_ip_at = ip, source, now
+    return True
+
+
+def tunnel_networks(db) -> list:
+    """The VPN's own subnets (default overlay and extra overlays): an address in them is the
+    tunnel, not where the device is. The default 100.169.0.0/16 is not CGNAT space."""
+    import ipaddress
+
+    from app.models.overlay import Overlay
+    from app.models.server_config import ServerConfig
+
+    texts = []
+    cfg = db.query(ServerConfig).first()
+    if cfg is not None and cfg.address:
+        texts += cfg.address.split(",")
+    texts += [o.subnet for o in db.query(Overlay).all()]
+    out = []
+    for text in texts:
+        try:
+            out.append(ipaddress.ip_network(text.strip(), strict=False))
+        except ValueError:
+            continue
+    return out
+
+
+def _source_orgs(db, location_only: bool = False) -> set[int]:
+    """Organizations with a check that depends on the public source IP (or on its country)."""
+    from app.models.posture_check import PostureCheck
+    from app.services import posture_requirements as req
+
+    out = set()
+    for check in db.query(PostureCheck).all():
+        if (req.location(check) is not None) if location_only else needs_source(check):
+            out.add(check.org_id)
+    return out
+
+
+def source_matters(db, peer) -> bool:
+    """Some check of the device's organization depends on its public source IP."""
+    return peer.org_id in _source_orgs(db)
+
+
+def track_sources(db, statuses=None, now: datetime | None = None) -> list[int]:
+    """Called by the alert loop: the public IP of every online device from its WireGuard endpoint,
+    and the GeoIP database (reloaded when its file changes). Re-evaluates only devices whose IP
+    changed, or all of them when the database changed, and only in organizations with checks
+    that depend on it."""
+    from app.models.peer import Peer
+    from app.services import geoip_service
+
+    now = now or _utcnow()
+    if statuses is None:
+        from app.services import wg_service
+        statuses = wg_service.get_peer_statuses()
+    database_changed = geoip_service.reload_if_changed()
+    peers = db.query(Peer).filter(Peer.peer_type == "roadwarrior", Peer.revoked_at.is_(None)).all()
+    moved = []
+    for peer in peers:
+        st = statuses.get(peer.public_key)
+        if st is not None and st.is_online and st.endpoint and note_public_ip(peer, st.endpoint, "wireguard", now):
+            moved.append(peer)
+    db.commit()
+    orgs = _source_orgs(db) if (moved or database_changed) else set()
+    stale = [p for p in moved if p.org_id in orgs]
+    if database_changed:
+        located = _source_orgs(db, location_only=True)
+        stale += [p for p in peers if p.org_id in located and p not in stale]
+    return refresh(db, stale, now) if stale else []
+
+
 def sweep(db, now: datetime | None = None) -> list[int]:
     """Reports older than STALE_AFTER become "unknown" (called by the alert loop)."""
     from app.models.peer import Peer
