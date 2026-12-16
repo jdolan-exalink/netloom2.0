@@ -11,7 +11,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
-from starlette.datastructures import UploadFile
+from python_multipart.exceptions import MultipartParseError
+from python_multipart.multipart import MultipartParser, parse_options_header
 
 from app.config import settings
 from app.database import SessionLocal, get_db
@@ -115,32 +116,47 @@ def start_fetch(body: FetchRequest, request: Request, db: Session = Depends(get_
 @router.post("/{platform}", status_code=201)
 async def upload(platform: str, request: Request, db: Session = Depends(get_db),
                  admin: User = Depends(require_admin)):
-    """Multipart: ``file`` (required), ``version`` (optional). Parsed here, after the admin check,
-    and only once the declared size fits the cap and the disk."""
+    """Multipart: ``file`` (required), ``version`` (optional).
+
+    The body is read only after the admin check, only with a Content-Length that fits the cap and
+    the disk (411 without one), and is parsed as it arrives straight into a temporary file in the
+    downloads dir: never spooled to /tmp, the cap is enforced on every chunk."""
     try:
         svc.check_platform(platform)
-        length = int(request.headers.get("content-length") or 0)
+        raw = request.headers.get("content-length")
+        if raw is None:
+            raise svc.DownloadError("length_required")
+        length = int(raw)
         if length > settings.downloads_max_bytes + _MULTIPART_SLACK:
             raise svc.DownloadError("too_large")
-        await asyncio.to_thread(svc.check_space, max(0, length - _MULTIPART_SLACK))
+        # The whole body is an upper bound of the file: nothing else of it is stored.
+        await asyncio.to_thread(svc.check_space, min(length, settings.downloads_max_bytes))
     except ValueError:
         raise HTTPException(400, "bad_request") from None
     except svc.DownloadError as e:
         _raise(e)
-    form = await request.form(max_files=1, max_fields=4)
+    ctype, params = parse_options_header(request.headers.get("content-type", ""))
+    boundary = params.get(b"boundary")
+    if ctype != b"multipart/form-data" or not boundary:
+        raise HTTPException(422, "multipart_required")
+
+    receiver = svc.UploadReceiver(platform)
+    parser = MultipartParser(boundary, receiver.callbacks(), max_size=length)
     try:
-        file = form.get("file")
-        version = form.get("version")
-        if not isinstance(file, UploadFile):
-            raise HTTPException(422, "file_required")
-        if version is not None and not isinstance(version, str):
-            raise HTTPException(422, "bad_version")
-        try:
-            out = await asyncio.to_thread(svc.save_upload, platform, file.filename, file.file, version, file.size)
-        except svc.DownloadError as e:
-            _raise(e)
-    finally:
-        await form.close()
+        async for chunk in request.stream():
+            if chunk:
+                await asyncio.to_thread(parser.write, chunk)
+        parser.finalize()
+        out = await asyncio.to_thread(receiver.finish)
+    except svc.DownloadError as e:
+        receiver.abort()
+        _raise(e)
+    except MultipartParseError:
+        receiver.abort()
+        raise HTTPException(400, "bad_upload") from None
+    except BaseException:
+        receiver.abort()
+        raise
     audit_log(db, "downloads.upload", user_id=admin.id, ip_address=_ip(request), details={
         "platform": platform, "version": out.get("version"), "size": out.get("size"), "sha256": out.get("sha256"),
         "original_name": out.get("original_name"),

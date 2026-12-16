@@ -66,7 +66,8 @@ class DownloadError(Exception):
     STATUS = {
         "unknown_platform": 404, "not_found": 404, "bad_extension": 422, "bad_file": 422, "bad_version": 422,
         "too_large": 413, "insufficient_storage": 507, "digest_mismatch": 502, "download_failed": 502,
-        "timeout": 504, "fetch_running": 409,
+        "timeout": 504, "fetch_running": 409, "length_required": 411, "multipart_required": 422,
+        "file_required": 422, "bad_upload": 400,
     }
 
     def __init__(self, code: str, message: str = ""):
@@ -231,31 +232,53 @@ class _Written:
     sha256: str
 
 
+class _TempWriter:
+    """A temporary file in the downloads dir, written chunk by chunk: size cap and deadline on every write."""
+
+    def __init__(self, deadline: float | None = None):
+        self.tmp = tempfile.NamedTemporaryFile(dir=_ensure_dir(), prefix=".tmp-", delete=False)
+        self.size = 0
+        self.digest = hashlib.sha256()
+        self.deadline = deadline
+
+    def write(self, chunk: bytes) -> None:
+        self.size += len(chunk)
+        if self.size > settings.downloads_max_bytes:
+            raise DownloadError("too_large")
+        if self.deadline is not None and time.monotonic() > self.deadline:
+            raise DownloadError("timeout")
+        self.digest.update(chunk)
+        try:
+            self.tmp.write(chunk)
+        except OSError as e:
+            if getattr(e, "errno", None) == 28:  # ENOSPC
+                raise DownloadError("insufficient_storage") from e
+            raise
+
+    def finish(self) -> _Written:
+        self.tmp.close()
+        return _Written(self.tmp.name, self.size, self.digest.hexdigest())
+
+    def abort(self) -> None:
+        try:
+            self.tmp.close()
+        finally:
+            Path(self.tmp.name).unlink(missing_ok=True)
+
+
 def _write_temp(chunks: Iterable[bytes], deadline: float | None = None) -> _Written:
-    """Stream chunks to a temporary file in the downloads dir, enforcing the size cap."""
-    d = _ensure_dir()
-    digest = hashlib.sha256()
-    size = 0
-    tmp = tempfile.NamedTemporaryFile(dir=d, prefix=".tmp-", delete=False)
+    """Stream chunks to a temporary file in the downloads dir, enforcing the size cap and deadline."""
+    writer = _TempWriter(deadline)
     try:
-        with tmp:
-            for chunk in chunks:
-                size += len(chunk)
-                if size > settings.downloads_max_bytes:
-                    raise DownloadError("too_large")
-                if deadline is not None and time.monotonic() > deadline:
-                    raise DownloadError("timeout")
-                digest.update(chunk)
-                tmp.write(chunk)
-    except OSError as e:
-        os.unlink(tmp.name)
-        if getattr(e, "errno", None) == 28:  # ENOSPC
-            raise DownloadError("insufficient_storage") from e
-        raise
+        for chunk in chunks:
+            writer.write(chunk)
+        return writer.finish()
     except BaseException:
-        os.unlink(tmp.name)
+        writer.abort()
+        close = getattr(chunks, "close", None)
+        if close:
+            close()  # a download generator: closes the HTTP response now
         raise
-    return _Written(tmp.name, size, digest.hexdigest())
 
 
 def _install(platform: str, ext: str, written: _Written, *, version: str | None, original_name: str | None,
@@ -292,29 +315,125 @@ def upload_ext(platform: str, filename: str | None) -> str:
     raise DownloadError("bad_extension")
 
 
+def _clean_upload_version(version: str | None) -> str | None:
+    if version is None or not version.strip():
+        return None
+    if not _VERSION_RE.match(version.strip()):
+        raise DownloadError("bad_version")
+    return version.strip()
+
+
 def save_upload(platform: str, filename: str | None, stream: IO[bytes], version: str | None,
                 size_hint: int | None = None) -> dict:
-    """An admin's upload. ``version``: optional, letters, digits and ``._+-`` only."""
+    """An upload from a file object (scripts, tests). The API streams with UploadReceiver instead."""
     ext = upload_ext(platform, filename)
-    if version is not None and version.strip():
-        if not _VERSION_RE.match(version.strip()):
-            raise DownloadError("bad_version")
-        version = version.strip()
-    else:
-        version = None
+    version = _clean_upload_version(version)
     check_space(size_hint or 0)
     written = _write_temp(iter(lambda: stream.read(CHUNK), b""))
     return _install(platform, ext, written, version=version, original_name=filename, source="upload")
 
 
+class UploadReceiver:
+    """Callbacks for python-multipart's streaming parser: the ``file`` part goes straight to a
+    temporary file in the downloads dir (cap checked on every chunk), ``version`` is kept in memory
+    (64 bytes at most), anything else is ignored. Nothing is spooled elsewhere."""
+
+    MAX_VERSION = 64
+
+    def __init__(self, platform: str):
+        self.platform = check_platform(platform)
+        self.ext: str | None = None
+        self.filename: str | None = None
+        self.version: bytearray | None = None
+        self.writer: _TempWriter | None = None
+        self._kind: str | None = None
+        self._headers: dict[bytes, bytes] = {}
+        self._field = bytearray()
+        self._value = bytearray()
+
+    def callbacks(self) -> dict:
+        return {
+            "on_part_begin": self._part_begin, "on_header_field": self._header_field,
+            "on_header_value": self._header_value, "on_header_end": self._header_end,
+            "on_headers_finished": self._headers_finished, "on_part_data": self._part_data,
+            "on_part_end": self._part_end,
+        }
+
+    def _part_begin(self) -> None:
+        self._headers, self._kind = {}, None
+        self._field, self._value = bytearray(), bytearray()
+
+    def _header_field(self, data: bytes, start: int, end: int) -> None:
+        self._field += data[start:end]
+
+    def _header_value(self, data: bytes, start: int, end: int) -> None:
+        self._value += data[start:end]
+
+    def _header_end(self) -> None:
+        self._headers[bytes(self._field).lower()] = bytes(self._value)
+        self._field, self._value = bytearray(), bytearray()
+
+    def _headers_finished(self) -> None:
+        from python_multipart.multipart import parse_options_header
+
+        _, params = parse_options_header(self._headers.get(b"content-disposition", b""))
+        name = params.get(b"name")
+        if name == b"file" and b"filename" in params:
+            if self.writer is not None:
+                raise DownloadError("bad_upload")  # one file per request
+            self.filename = params[b"filename"].decode("utf-8", "replace")
+            self.ext = upload_ext(self.platform, self.filename)
+            self.writer = _TempWriter()
+            self._kind = "file"
+        elif name == b"version":
+            self.version = bytearray()
+            self._kind = "version"
+
+    def _part_data(self, data: bytes, start: int, end: int) -> None:
+        if self._kind == "file":
+            self.writer.write(data[start:end])
+        elif self._kind == "version":
+            self.version += data[start:end]
+            if len(self.version) > self.MAX_VERSION:
+                raise DownloadError("bad_version")
+
+    def _part_end(self) -> None:
+        self._kind = None
+
+    def finish(self) -> dict:
+        if self.writer is None:
+            raise DownloadError("file_required")
+        version = _clean_upload_version(self.version.decode("utf-8", "replace") if self.version is not None else None)
+        written = self.writer.finish()
+        self.writer = None
+        return _install(self.platform, self.ext, written, version=version, original_name=self.filename,
+                        source="upload")
+
+    def abort(self) -> None:
+        if self.writer is not None:
+            self.writer.abort()
+            self.writer = None
+
+
 # ── GitHub ───────────────────────────────────────────────────────────────────
+
+def _github_host(host: str) -> bool:
+    return host in ("api.github.com", "github.com") or host.endswith(".githubusercontent.com")
+
+
+def _only_github(request: httpx.Request) -> None:
+    """Every request, redirects included, goes to GitHub (API, github.com or its asset hosts)."""
+    if request.url.scheme != "https" or not _github_host(request.url.host):
+        raise DownloadError("download_failed", f"refused host {request.url.host}")
+
 
 def _http_client(transport: httpx.BaseTransport | None = None) -> httpx.Client:
     """Redirects are followed (assets live on another host); httpx drops the token when the host changes."""
     headers = {"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
     if settings.github_token:
         headers["Authorization"] = f"Bearer {settings.github_token}"
-    return httpx.Client(timeout=TIMEOUT, follow_redirects=True, headers=headers, transport=transport)
+    return httpx.Client(timeout=TIMEOUT, follow_redirects=True, headers=headers, transport=transport,
+                        event_hooks={"request": [_only_github]})
 
 
 def pick_release(releases: list[dict], include_prereleases: bool) -> dict | None:
@@ -407,7 +526,7 @@ def _stream_asset(client: httpx.Client, asset: dict) -> Iterator[bytes]:
             if resp.status_code != 200:
                 raise _github_error(resp) if resp.status_code in (401, 403, 429) else \
                     DownloadError("download_failed", f"HTTP {resp.status_code}")
-            yield from resp.iter_bytes(CHUNK)
+            yield from resp.iter_bytes()  # whatever arrived: the deadline is checked on every read
     except httpx.TimeoutException as e:
         raise DownloadError("timeout") from e
     except httpx.HTTPError as e:

@@ -39,7 +39,9 @@ lo guarda como `NETLoom-<versión>-<plataforma>.<ext>`.
    vuelve a bajar. Si no, comprueba el tamaño máximo y el espacio libre, lo baja a un archivo
    temporal en la misma carpeta, verifica el `digest` sha256 de GitHub (si lo da) y que el
    archivo parezca del tipo correcto, y recién ahí reemplaza el anterior (renombrado atómico). Si
-   algo falla, el archivo anterior queda como estaba.
+   algo falla, el archivo anterior queda como estaba. Solo se conecta a hosts de GitHub
+   (`api.github.com`, `github.com`, `*.githubusercontent.com`), también al seguir redirecciones, y
+   cada archivo tiene 30 minutos como máximo.
 
 Corre en segundo plano y de a una por vez (otra solicitud mientras tanto: `409`). El panel
 muestra el resultado de cada plataforma: actualizado, sin cambios, no está en el release o error.
@@ -50,7 +52,10 @@ disco, el archivo supera el máximo, el SHA-256 no coincide, GitHub no responde.
 
 ### Subir a mano
 La extensión tiene que corresponder a la plataforma (`.apk`; `.exe` o `.msi`; `.deb`) y el
-contenido tiene que parecer de ese tipo. Mismos límites de tamaño y espacio. La versión es
+contenido tiene que parecer de ese tipo. Mismos límites de tamaño y espacio. La subida tiene que
+declarar su tamaño (`Content-Length`; sin él, `411`): si no entra en el máximo o en el disco se
+rechaza antes de leerla, y se escribe a medida que llega directo a la carpeta de descargas (nunca
+a `/tmp`). La versión es
 opcional (letras, números y `. _ + -`).
 
 ## Configuración
@@ -99,7 +104,7 @@ subilos con **Subir archivo**.
 | POST | `/api/system/downloads/{platform}` multipart `file`, `version?` | superadmin: `201` |
 | DELETE | `/api/system/downloads/{platform}` | superadmin: `204` |
 
-Errores (`detail`): `too_large` (413), `insufficient_storage` (507), `bad_extension`, `bad_file`,
+Errores (`detail`): `length_required` (411), `too_large` (413), `multipart_required`, `file_required` (422), `bad_upload` (400), `insufficient_storage` (507), `bad_extension`, `bad_file`,
 `bad_version` (422), `fetch_running` (409), `not_found`/`unknown_platform` (404). En el estado de
 la descarga: `github_rate_limited`, `github_unreachable`, `github_auth`, `github_repo_not_found`,
 `github_error`, `bad_repo`, `no_release`, `no_assets`, y por plataforma `digest_mismatch`,

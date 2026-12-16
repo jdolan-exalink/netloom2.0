@@ -5,7 +5,10 @@ GitHub is always an httpx.MockTransport: these tests never touch the network.
 import hashlib
 import json
 import shutil
+import time
 from collections import namedtuple
+
+import anyio
 
 import httpx
 import pytest
@@ -63,8 +66,8 @@ def _github(monkeypatch, releases, files, seen=None, status=200, headers=None):
             return httpx.Response(200, json=releases)
         if req.url.host == "api.github.com" and "/releases/assets/" in req.url.path:
             n = req.url.path.rsplit("/", 1)[-1]
-            return httpx.Response(302, headers={"location": f"https://objects.example/{n}"})
-        if req.url.host == "objects.example":
+            return httpx.Response(302, headers={"location": f"https://objects.githubusercontent.com/{n}"})
+        if req.url.host == "objects.githubusercontent.com":
             return httpx.Response(200, content=files[req.url.path.lstrip("/")])
         return httpx.Response(404)
     monkeypatch.setattr(svc, "_http_client", lambda: real(transport=httpx.MockTransport(handler)))
@@ -140,7 +143,7 @@ def test_fetch_installs_every_platform_with_server_names(monkeypatch, ddir):
     assert svc.item("linux")["filename"] == "NETLoom-2.1.3-linux.deb"
     # The token goes to the API only, never to the host the asset redirects to; a generic User-Agent.
     api = [r for r in seen if r.url.host == "api.github.com"]
-    objects = [r for r in seen if r.url.host == "objects.example"]
+    objects = [r for r in seen if r.url.host == "objects.githubusercontent.com"]
     assert api and all(r.headers["authorization"] == "Bearer ghp_secret" for r in api)
     assert objects and all("authorization" not in r.headers for r in objects)
     assert all(r.headers["user-agent"] == "NetLoom-server" for r in seen)
@@ -154,7 +157,7 @@ def test_same_digest_is_not_downloaded_again(monkeypatch, ddir):
     _github(monkeypatch, rel, {"1": APK}, seen)
     out = svc.fetch_latest()
     assert out["platforms"][0]["status"] == "unchanged"
-    assert not [r for r in seen if r.url.host == "objects.example"]
+    assert not [r for r in seen if r.url.host == "objects.githubusercontent.com"]
 
 
 def test_digest_mismatch_is_rejected_and_the_old_file_kept(monkeypatch, ddir):
@@ -188,7 +191,7 @@ def test_low_disk_downloads_nothing(monkeypatch, ddir):
     _github(monkeypatch, [_release(assets=[_asset(1, "a.apk", APK)])], {"1": APK}, seen)
     _low_disk(monkeypatch, len(APK) + 499)
     assert svc.fetch_latest()["platforms"][0]["error"] == "insufficient_storage"
-    assert not [r for r in seen if r.url.host == "objects.example"]
+    assert not [r for r in seen if r.url.host == "objects.githubusercontent.com"]
     assert not (ddir / "android.apk").exists()
 
 
@@ -209,6 +212,50 @@ def test_rate_limit_is_reported(monkeypatch):
     with pytest.raises(svc.DownloadError) as e:
         svc.fetch_latest()
     assert e.value.code == "github_rate_limited"
+
+
+def test_a_trickling_download_stops_at_the_deadline(monkeypatch):
+    """Tiny chunks forever: the deadline is checked on every read, so the fetch (and its lock) ends."""
+    monkeypatch.setattr(svc, "DOWNLOAD_DEADLINE", 0.2)
+
+    class Trickle(httpx.SyncByteStream):
+        def __iter__(self):
+            yield b"PK\x03\x04"
+            for _ in range(3000):
+                time.sleep(0.001)
+                yield b"x"
+
+    def handler(req: httpx.Request):
+        if req.url.path.endswith("/releases"):
+            return httpx.Response(200, json=[_release(assets=[_asset(1, "a.apk", b"", digest=None, size=10)])])
+        return httpx.Response(200, stream=Trickle())
+    monkeypatch.setattr(svc, "_http_client", lambda: _REAL_FACTORY(transport=httpx.MockTransport(handler)))
+    started = time.monotonic()
+    out = svc.fetch_latest()
+    assert out["platforms"][0]["error"] == "timeout"
+    assert time.monotonic() - started < 2.0
+
+
+@pytest.mark.parametrize("asset_url,redirect", [
+    ("https://evil.example/assets/1", None),
+    (f"https://api.github.com/repos/{REPO}/releases/assets/1", "https://evil.example/1"),
+])
+def test_assets_only_come_from_github_hosts(monkeypatch, asset_url, redirect):
+    seen = []
+
+    def handler(req: httpx.Request):
+        seen.append(req.url.host)
+        if req.url.path.endswith("/releases"):
+            a = _asset(1, "a.apk", APK)
+            a["url"] = asset_url
+            return httpx.Response(200, json=[_release(assets=[a])])
+        if req.url.host == "api.github.com":
+            return httpx.Response(302, headers={"location": redirect})
+        return httpx.Response(200, content=APK)
+    monkeypatch.setattr(svc, "_http_client", lambda: _REAL_FACTORY(transport=httpx.MockTransport(handler)))
+    assert svc.fetch_latest()["platforms"][0]["error"] == "download_failed"
+    assert "evil.example" not in seen
+    assert not svc.item("android")["available"]
 
 
 # ── Admin API ────────────────────────────────────────────────────────────────
@@ -326,6 +373,92 @@ def test_upload_validation(client, admin, ddir, platform, name, body, version, s
     r = _upload(client, platform, name, body, version)
     assert (r.status_code, r.json()["detail"]) == (status, detail)
     assert not ddir.exists() or not [p for p in ddir.iterdir()]
+
+
+def _raw_upload(user, headers: dict, platform="android"):
+    """Call the app directly with a body that never ends: returns (status, chunks the app read).
+    TestClient always sends the whole body first, so it cannot show what is left unread."""
+    from app.main import app
+
+    reads = []
+
+    async def receive():
+        reads.append(1)
+        if len(reads) > 200:
+            return {"type": "http.disconnect"}
+        return {"type": "http.request", "body": b"x" * 65536, "more_body": True}
+
+    sent = []
+
+    async def send(message):
+        sent.append(message)
+
+    hdrs = {"content-type": "multipart/form-data; boundary=b", "x-csrf-token": "t",
+            "cookie": f"netloom_token={create_access_token(user.id)}; csrf_token=t", **headers}
+    path = f"/api/system/downloads/{platform}"
+    scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "scheme": "http",
+             "path": path, "raw_path": path.encode(), "query_string": b"", "root_path": "",
+             "headers": [(k.encode(), v.encode()) for k, v in hdrs.items()],
+             "client": ("10.0.0.1", 1234), "server": ("test", 80)}
+    anyio.run(app, scope, receive, send)
+    status = next(m["status"] for m in sent if m["type"] == "http.response.start")
+    return status, len(reads)
+
+
+def test_upload_without_content_length_is_411_unread(client, admin, ddir):
+    status, reads = _raw_upload(admin, {"transfer-encoding": "chunked"})
+    assert status == 411 and reads <= 1
+    assert not ddir.exists() or not list(ddir.iterdir())
+    _as(client, admin)
+
+    def body():
+        yield b"--b\r\n"
+    r = client.post("/api/system/downloads/android", content=body(),
+                    headers={"content-type": "multipart/form-data; boundary=b"})
+    assert (r.status_code, r.json()["detail"]) == (411, "length_required")
+
+
+def test_declared_size_over_the_cap_is_413_unread(client, admin, ddir):
+    big = settings.downloads_max_bytes + downloads_router._MULTIPART_SLACK + 1
+    status, reads = _raw_upload(admin, {"content-length": str(big)})
+    assert status == 413 and reads <= 1
+
+
+def test_a_non_admin_body_is_never_read(client, db, admin):
+    user = User(username="ana", password_hash=hash_password("secret123"), is_admin=False, must_change_password=False)
+    db.add(user)
+    db.commit()
+    status, reads = _raw_upload(user, {"content-length": "5000"})
+    assert status == 403 and reads <= 1
+
+
+def test_upload_streams_to_the_downloads_dir_without_spooling(client, admin, ddir, monkeypatch):
+    """The body is parsed as it arrives into the downloads dir: never Starlette's form spool in /tmp."""
+    from starlette.requests import Request
+
+    def no_form(*a, **k):
+        raise AssertionError("request.form() spools to /tmp")
+    monkeypatch.setattr(Request, "form", no_form)
+    _as(client, admin)
+    r = _upload(client, version=None)
+    assert r.status_code == 201, r.text
+    assert (ddir / "android.apk").read_bytes() == APK
+    # The version may come after the file.
+    r = client.post("/api/system/downloads/linux", files={"file": ("x.deb", DEB)}, data={"version": "3.0.1"})
+    assert r.status_code == 201 and r.json()["version"] == "3.0.1"
+
+
+def test_upload_needs_a_multipart_file(client, admin, ddir):
+    _as(client, admin)
+    r = client.post("/api/system/downloads/android", data={"version": "1.0"},
+                    headers={"content-type": "multipart/form-data; boundary=zz"}, content=b"--zz--\r\n")
+    assert (r.status_code, r.json()["detail"]) == (422, "file_required")
+    r = client.post("/api/system/downloads/android", json={"file": "x"})
+    assert (r.status_code, r.json()["detail"]) == (422, "multipart_required")
+    r = client.post("/api/system/downloads/android",
+                    files=[("file", ("a.apk", APK)), ("file", ("b.apk", APK))])
+    assert (r.status_code, r.json()["detail"]) == (400, "bad_upload")
+    assert not list(ddir.glob(".tmp-*")) and not (ddir / "android.apk").exists()
 
 
 def test_upload_with_low_disk_is_507(client, admin, monkeypatch, ddir):
