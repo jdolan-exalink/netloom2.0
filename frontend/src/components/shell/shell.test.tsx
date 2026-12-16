@@ -59,27 +59,27 @@ describe("AppShell", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("shows the 7 sections in order in the rail", () => {
+  it("shows the 6 sections in order in the rail", () => {
     renderAt("/peers");
     const rail = screen.getByRole("navigation", { name: "Navegación principal" });
     expect(within(rail).getAllByRole("link").map((a) => a.textContent)).toEqual([
-      "Mapa", "Equipos", "Sitios", "Personas", "Firewall", "Actividad", "Ajustes",
+      "Mapa", "Equipos", "Acceso", "Redes", "Gestión", "Ajustes",
     ]);
   });
 
   it("marks the section of a deep-linked old route and lists its sibling pages", () => {
     renderAt("/ip-groups");
     const rail = screen.getByRole("navigation", { name: "Navegación principal" });
-    expect(within(rail).getByRole("link", { name: "Firewall" })).toHaveAttribute("aria-current", "page");
-    const ctx = screen.getByRole("navigation", { name: "Secciones de Firewall" });
+    expect(within(rail).getByRole("link", { name: "Acceso" })).toHaveAttribute("aria-current", "page");
+    const ctx = screen.getByRole("navigation", { name: "Secciones de Acceso" });
     expect(within(ctx).getByRole("link", { name: "Reglas" })).toHaveAttribute("href", "/policies");
     expect(within(ctx).getByRole("link", { name: "Recursos" })).toHaveAttribute("aria-current", "page");
   });
 
   it("has no context panel for single-page sections", () => {
-    renderAt("/peers");
+    renderAt("/");
     expect(screen.queryByRole("navigation", { name: /Secciones de/ })).toBeNull();
-    expect(screen.getByText("page /peers")).toBeInTheDocument();
+    expect(screen.getByText("page /")).toBeInTheDocument();
   });
 
   it("switches theme and language from the user menu", async () => {
@@ -140,7 +140,7 @@ describe("AppShell", () => {
     renderAt("/groups");
     const nav = screen.getByRole("navigation", { name: "Navegación principal" });
     expect(nav).toHaveAttribute("data-shell-region", "bottom-nav");
-    expect(within(nav).getAllByRole("link")).toHaveLength(7);
+    expect(within(nav).getAllByRole("link")).toHaveLength(6);
   });
 });
 
@@ -165,8 +165,8 @@ describe("page titles for 1.x pages", () => {
 
 describe("sectionForPath", () => {
   it("maps old routes to their section", () => {
-    expect(sectionForPath("/routes").id).toBe("sites");
-    expect(sectionForPath("/groups").id).toBe("people");
+    expect(sectionForPath("/routes").id).toBe("networks");
+    expect(sectionForPath("/groups").id).toBe("manage");
     expect(sectionForPath("/").id).toBe("map");
   });
 
