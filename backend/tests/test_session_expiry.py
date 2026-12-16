@@ -138,6 +138,9 @@ def test_refresh_marks_audits_revokes_and_applies_once(db, cfg, ana, robot, appl
     cfg.session_expiry_days = 7
     db.commit()
     client_token = _client_token(db, ana.user.id)
+    client_token.device_key = "ka"  # bound to ana's device (a device-generated key)
+    ana.peer.key_source = "client"
+    db.commit()
     panel_token = _client_token(db, ana.user.id, audience="netloom-dashboard")
     assert sx.refresh(db, now=NOW) == [ana.peer.id]
     db.refresh(ana.peer)
@@ -487,3 +490,105 @@ def test_expiry_tells_the_app_over_the_events_socket(db, cfg, ana, applied, monk
     db.commit()
     sx.refresh(db, now=NOW)
     assert sent == [("session_revoked", ana.user.id, ana.peer.id, {"reason": "session_expired"})]
+
+
+# --- Review fixes -------------------------------------------------------------------------------
+
+def _key():
+    import base64
+    import os
+    return base64.b64encode(os.urandom(32)).decode()
+
+
+def test_expiring_one_device_leaves_the_other_alone(client, db, person, applied, monkeypatch):
+    """Two devices of one person: B expires, A keeps its refresh token, its socket and its access."""
+    from app.services import client_events
+    sent = []
+    monkeypatch.setattr(client_events, "emit", lambda db, type_, user_id, peer_id=None, **data:
+                        sent.append((type_, user_id, peer_id, data)))
+    key_a, key_b = _key(), _key()
+    body = _login(client, public_key=key_a)
+    a = db.get(Peer, body["device_id"])
+    b = Peer(name="eva-old", peer_type="roadwarrior", private_key="", key_source="client", public_key=key_b,
+             assigned_ip="100.169.0.50/32", user_id=person.id, session_started_at=datetime.utcnow() - timedelta(days=30))
+    db.add(b)
+    db.commit()
+    token_b = RefreshToken(user_id=person.id, token_hash="hb", expires_at=datetime.utcnow() + timedelta(days=7),
+                           audience="netloom-client", device_key=key_b)
+    db.add(token_b)
+    db.commit()
+    assert sx.refresh(db) == [b.id]
+    db.refresh(token_b)
+    assert token_b.revoked_at is not None
+    assert sent == [("session_revoked", person.id, b.id, {"reason": "session_expired"})]
+    r = client.post("/api/v1/client/refresh", json={"refresh_token": body["refresh_token"]})
+    assert r.status_code == 200, r.text
+    db.refresh(a)
+    assert a.session_expired is False
+    sx.require_login(db, b)  # an admin on the old device: A still fine
+    r = client.post("/api/v1/client/refresh", json={"refresh_token": r.json()["refresh_token"]})
+    assert r.status_code == 200, r.text
+
+
+def test_tokens_without_a_device_key_are_not_revoked(db, cfg, ana, applied):
+    cfg.session_expiry_days = 7
+    db.commit()
+    legacy = _client_token(db, ana.user.id)  # device_key NULL: cannot be tied to a device
+    sx.refresh(db, now=NOW)
+    db.refresh(legacy)
+    db.refresh(ana.peer)
+    assert ana.peer.session_expired is True and legacy.revoked_at is None
+
+
+def test_disabled_or_pending_devices_neither_expire_nor_audit(db, cfg, ana, applied):
+    cfg.session_expiry_days = 7
+    ana.peer.is_enabled = False
+    db.commit()
+    assert sx.refresh(db, now=NOW) == []
+    ana.peer.is_enabled = True
+    ana.peer.approval_status = "pending"
+    db.commit()
+    assert sx.refresh(db, now=NOW) == [] and _audits(db, "device.session_expired") == 0
+
+
+def test_a_sign_in_racing_the_expiry_wins(db, cfg, ana, applied):
+    """The tick decided from a stale row; a sign-in committed meanwhile must not be re-expired."""
+    cfg.session_expiry_days = 7
+    db.commit()
+    stale = db.get(Peer, ana.peer.id)
+    from sqlalchemy import update
+    db.execute(update(Peer).where(Peer.id == stale.id).values(session_started_at=NOW))  # the sign-in
+    db.commit()
+    from sqlalchemy.orm.attributes import set_committed_value
+    set_committed_value(stale, "session_started_at", NOW - timedelta(days=10))  # what the tick still sees
+    assert sx.refresh(db, [stale], now=NOW) == []
+    db.expire_all()
+    assert db.get(Peer, ana.peer.id).session_expired is False and _audits(db, "device.session_expired") == 0
+
+
+def test_expired_device_gets_no_dns(client, db, person, applied):
+    from app.models.dns_forward import DnsForward
+    c = db.query(ServerConfig).first()
+    c.dns_enabled = True
+    db.add(DnsForward(domain="corp.local", servers="10.0.0.53"))
+    db.commit()
+    body = _login(client)
+    headers = _bearer(body)
+    ok = client.get("/api/v1/client/config", headers=headers).json()
+    assert ok["interface"]["dns"] and ok["dns_routes"]
+    _age(db, body["device_id"], 8)
+    expired = client.get("/api/v1/client/config", headers=headers).json()
+    assert expired["session_expired"] is True
+    assert expired["interface"]["dns"] is None and expired["peer"]["dns"] is None and expired["dns_routes"] == []
+
+
+def test_org_admin_cannot_touch_the_setting(client, db, cfg):
+    user = User(username="orgadmin", password_hash=hash_password("secret123"), is_admin=True,
+                must_change_password=False, role="admin", is_superadmin=False)
+    db.add(user)
+    db.commit()
+    client.cookies.set("netloom_token", create_access_token(user.id))
+    client.cookies.set("csrf_token", "t")
+    client.headers["x-csrf-token"] = "t"
+    assert client.get("/api/system/session-expiry").status_code == 403
+    assert client.put("/api/system/session-expiry", json={"days": 7}).status_code == 403

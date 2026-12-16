@@ -537,7 +537,8 @@ new sign-in"). With device approval on, only a sign-in bound to the device's app
 first one of a new device) renews its session; another computer that knows the password does not.
 
 While expired the device has no routes (`interface.allowed_ips: []`, not even remediation
-networks), the hub drops everything it sends and it gets no mesh links. Expiring and signing in
+networks), no DNS (`interface.dns`, `peer.dns`: `null`; `dns_routes: []`, so the system resolver
+keeps working and the app can reach the hub to sign in again), the hub drops everything it sends and it gets no mesh links. Expiring and signing in
 again each give the device a new configuration revision.
 
 What the app sees:
@@ -554,7 +555,8 @@ What the app sees:
 What to do with `session_expired: true` (or the `401` above): bring the tunnel down, show "Your
 session expired, sign in again" and go to the login screen. A new sign-in gives access back at
 once, and the single-session rule (`409`) does not stop it even if the app is still sending
-heartbeats. The client's refresh tokens are revoked when the session expires; the current access
+heartbeats. The refresh tokens of this device's session (opened with its device-generated `public_key`)
+are revoked when it expires; the person's other devices are not touched; the current access
 token keeps working until it expires so the app can read the flag. **An app that does not know
 the flag** still ends up on its login screen: its next `/refresh` gets `401`. The expiry is checked
 on every app contact and every minute or so on the hub. `session_expires_at` lets the app warn

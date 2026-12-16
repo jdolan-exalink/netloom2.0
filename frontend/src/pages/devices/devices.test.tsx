@@ -826,3 +826,31 @@ describe("Vencimiento de sesión del dispositivo", () => {
     expect(panel.queryByRole("button", { name: "Pedir nuevo inicio de sesión" })).toBeNull();
   });
 });
+
+describe("Vencimiento de sesión: casos límite", () => {
+  it("shows a session past its end as expired while the hub catches up", async () => {
+    api.list.mockResolvedValue({ data: [...PEERS, peer({ id: 30, name: "juan@local", owner: "juan", assigned_ip: "100.169.0.60/32",
+      session_expiry_applies: true, session_expires_at: ago(120) })] });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Ver ficha de juan@local" }));
+    const panel = within(screen.getByRole("region", { name: "Detalle de juan@local" }));
+    expect(panel.getByText(/Sesión vencida/)).toBeInTheDocument();
+    expect(panel.queryByText(/vence hoy/)).toBeNull();
+  });
+
+  it("shows when asking for a new sign-in fails", async () => {
+    api.list.mockResolvedValue({ data: [...PEERS, peer({ id: 31, name: "kari@local", owner: "kari", assigned_ip: "100.169.0.61/32",
+      session_expiry_applies: true, session_expires_at: new Date(NOW + 9 * 86400000).toISOString() })] });
+    api.requireLogin.mockRejectedValue(new Error("boom"));
+    api.setSessionExpiryExempt.mockRejectedValue(new Error("boom"));
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Ver ficha de kari@local" }));
+    const panel = within(screen.getByRole("region", { name: "Detalle de kari@local" }));
+    await userEvent.click(panel.getByRole("switch", { name: "No vencer la sesión de este equipo" }));
+    expect(await panel.findByRole("alert")).toHaveTextContent("No se pudo cambiar la sesión del equipo");
+    await userEvent.click(panel.getByRole("button", { name: "Pedir nuevo inicio de sesión" }));
+    await userEvent.click(panel.getByRole("button", { name: "Sí, vencer la sesión ahora" }));
+    expect(api.requireLogin).toHaveBeenCalledWith(31);
+    expect(await panel.findByRole("alert")).toHaveTextContent("No se pudo cambiar la sesión del equipo");
+  });
+});

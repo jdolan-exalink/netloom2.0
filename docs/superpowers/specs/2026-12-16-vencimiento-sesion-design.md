@@ -45,8 +45,16 @@ notebook perdida o una persona que ya no usa la VPN sigue entrando. Esto lo cier
 - **Sin ningún acceso**: ni redes de remediación. `compile_access` → nada (firewall prendido o
   apagado: el hub tira todo lo que entra del equipo); `compile_client_allowed_ips` → `[]`; sin
   enlaces mesh, y los demás no se enlazan con él. El equipo recibe una revisión nueva.
-- Se revocan los refresh tokens de cliente del dueño y sale `session_revoked` con
-  `reason: "session_expired"` por el socket de eventos.
+- Se revocan solo los refresh tokens de cliente atados a la clave de ese equipo (`device_key`,
+  sesiones abiertas con clave generada en el equipo); los otros equipos de la persona siguen igual.
+  Un token que no se puede atar a un equipo (apps con clave del servidor) no se revoca: alcanzan
+  el corte de rutas y las marcas. Sale `session_revoked` con `reason: "session_expired"` solo para
+  ese equipo por el socket de eventos.
+- Sin DNS: `/config` devuelve `dns: null` y `dns_routes: []`, para que el equipo no quede
+  apuntando al DNS del hub (inalcanzable) y pueda resolver el servidor para volver a entrar.
+- Solo vencen equipos vivos (habilitados, aprobados, no revocados).
+- El paso a vencido es un UPDATE condicional (`session_expired = false` y el inicio todavía viejo):
+  un inicio de sesión que se confirmó mientras la tarea decidía gana.
 - `POST /refresh` devuelve **401** (`Device session expired: sign in again`): las apps ya
   tratan ese 401 como "iniciar sesión de nuevo", así que una app vieja termina en su pantalla de
   login a más tardar cuando vence su access token (60 min). El access token sigue sirviendo hasta
@@ -54,6 +62,8 @@ notebook perdida o una persona que ya no usa la VPN sigue entrando. Esto lo cier
   - `GET /config` y `GET /config/version`: `session_expired: bool` y `session_expires_at`.
   - `POST /status` (heartbeat): `session_expired: bool` en la respuesta.
 - La regla de una sola sesión (409) no frena el nuevo inicio de sesión de un equipo vencido.
+  Cambio de comportamiento: para un equipo vencido ya no rige "una sola sesión activa"; da igual,
+  porque el equipo vencido no tiene acceso.
 - Un nuevo inicio de sesión devuelve el acceso en el momento (reaplica permisos).
 
 ## Cómo
@@ -64,6 +74,11 @@ notebook perdida o una persona que ya no usa la VPN sigue entrando. Esto lo cier
 - API: `GET/PUT /api/system/session-expiry` (admin); `PUT /api/peers/{id}/session-expiry-exempt`,
   `POST /api/peers/{id}/require-login`. `PeerResponse` suma `session_expiry_applies`,
   `session_started_at`, `session_expires_at`, `session_expired`, `session_expiry_exempt`.
+
+- Riesgo bajo conocido: el hub tira lo que sale del equipo vencido, pero no lo que otros le
+  mandan a su IP (las respuestas pasan como conexiones establecidas). Con `allowed_ips: []` el
+  propio WireGuard del equipo descarta esos paquetes; solo llegan si su cliente se porta mal
+  (sigue con la configuración vieja).
 
 ## Fuera de alcance
 - Por organización. Aviso previo a la persona ("vence en 2 días"): las apps pueden mostrarlo con

@@ -505,12 +505,13 @@ function SessionBox({ peer, now }: { peer: Peer; now: number }) {
       return done();
     },
   });
-  const expired = !!peer.session_expired;
+  const left = peer.session_expires_at ? new Date(peer.session_expires_at).getTime() - now : null;
+  // Past its end but not cut yet (the hub checks every minute or so): it is expired all the same.
+  const expired = !!peer.session_expired || (!peer.session_expiry_exempt && left !== null && left <= 0);
   let state: string;
   if (peer.session_expiry_exempt) state = t("devices.session.exemptState");
-  else if (expired) state = t("devices.session.expired");
+  else if (expired || left === null) state = t("devices.session.expired");
   else {
-    const left = peer.session_expires_at ? new Date(peer.session_expires_at).getTime() - now : 0;
     state = left < DAY_MS ? t("devices.session.today") : t("devices.session.left", { count: Math.ceil(left / DAY_MS) });
   }
   const tone = expired ? "border-danger/40 bg-danger/10" : "border-outline-variant bg-surface-1";
@@ -530,6 +531,9 @@ function SessionBox({ peer, now }: { peer: Peer; now: number }) {
         />
         {t("devices.session.exempt")}
       </label>
+      {(exempt.isError || requireLogin.isError) && (
+        <p role="alert" className="text-sm text-danger">{t("devices.session.error")}</p>
+      )}
       {peer.session_expiry_applies && !expired && (
         confirming ? (
           <div className="flex flex-col gap-2 rounded-m3-md bg-warning/10 p-3">

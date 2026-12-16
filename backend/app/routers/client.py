@@ -170,6 +170,7 @@ def _get_or_create_peer(
             approval_service.live_device_filter(),
             Peer.peer_type == "roadwarrior",
         )
+        .order_by(Peer.id)
         .first()
     )
 
@@ -371,6 +372,7 @@ def _complete_client_login(
             approval_service.live_device_filter(),
             Peer.peer_type == "roadwarrior",
         )
+        .order_by(Peer.id)
         .first()
     )
     from app.services import session_expiry_service
@@ -557,6 +559,7 @@ def rotate_key(body: ClientRotateKeyRequest, request: Request, user: User = Depe
     peer = (
         db.query(Peer)
         .filter(Peer.user_id == user.id, approval_service.live_device_filter(), Peer.peer_type == "roadwarrior")
+        .order_by(Peer.id)
         .first()
     )
     if not peer:
@@ -637,6 +640,7 @@ def client_refresh(body: ClientRefreshRequest, request: Request, db: Session = D
     peer = (
         db.query(Peer)
         .filter(Peer.user_id == user.id, approval_service.live_device_filter(), Peer.peer_type == "roadwarrior")
+        .order_by(Peer.id)
         .first()
     )
     from app.services import session_expiry_service
@@ -702,6 +706,7 @@ def get_full_config(
     from app.services import posture_service
     # The real settings, not the overlay view built above.
     real_cfg = db.query(ServerConfig).first()
+    cut_off = session_expiry_service.expired(real_cfg, peer)
     posture = {"status": peer.posture_status,
                "quarantined": posture_service.quarantined(real_cfg, peer),
                "failures": posture_service.failures_of(peer)}
@@ -709,10 +714,11 @@ def get_full_config(
     return FullConfigResponse(
         approval_status=approval_status,
         posture=posture,
-        session_expired=session_expiry_service.expired(real_cfg, peer),
+        session_expired=cut_off,
         session_expires_at=session_expiry_service.expires_at_utc(real_cfg, peer),
         revision=revision,
-        dns_routes=routes_for(db, peer),
+        # An expired session reaches nothing, not even the hub's DNS: leave the system resolver alone.
+        dns_routes=[] if cut_off else routes_for(db, peer),
         server=WireGuardServerConfig(
             public_key=server_cfg.public_key,
             endpoint=server_cfg.endpoint,
@@ -722,12 +728,12 @@ def get_full_config(
         interface=WireGuardInterfaceConfig(
             tunnel_address=peer.assigned_ip,
             allowed_ips=allowed_ips,
-            dns=dns_for(peer, server_cfg),
+            dns=None if cut_off else dns_for(peer, server_cfg),
         ),
         peer=WireGuardPeerConfig(
             private_key=peer.private_key if entitled and peer.key_source != "client" else None,
             address=peer.assigned_ip,
-            dns=dns_for(peer, server_cfg),
+            dns=None if cut_off else dns_for(peer, server_cfg),
             persistent_keepalive=peer.persistent_keepalive,
         ),
         metadata={
@@ -822,6 +828,7 @@ def report_client_disconnect(
             approval_service.live_device_filter(),
             Peer.peer_type == "roadwarrior",
         )
+        .order_by(Peer.id)
         .first()
     )
     if peer:

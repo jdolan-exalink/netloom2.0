@@ -552,7 +552,8 @@
       "require": "Ask for a new sign-in",
       "confirm": "The device loses access now and gets it back when the person signs in again.",
       "confirmYes": "Yes, expire the session now",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "error": "Could not change the device's session"
     }
   },
   "map": {

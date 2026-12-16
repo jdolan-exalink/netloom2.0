@@ -552,7 +552,8 @@
       "require": "Pedir nuevo inicio de sesión",
       "confirm": "El equipo pierde el acceso ahora y lo recupera cuando la persona vuelva a iniciar sesión.",
       "confirmYes": "Sí, vencer la sesión ahora",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "error": "No se pudo cambiar la sesión del equipo"
     }
   },
   "map": {

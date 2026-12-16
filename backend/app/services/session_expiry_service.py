@@ -71,16 +71,27 @@ def _config(db):
 
 
 def _cut(db, peer, now: datetime) -> None:
-    """The owner's app sessions stop renewing and its sockets hear why (delivered on commit)."""
+    """This device's app sessions stop renewing and its sockets hear why (delivered on commit).
+
+    Only refresh tokens bound to this device's key (sessions opened with a device-generated
+    key, ``device_key``) are revoked: the person's other devices keep theirs. A token that cannot
+    be tied to a device is left alone; the routes cut and the flags in /config and the heartbeat
+    are enough. The event names this device, so a socket watching other devices stays open."""
     from app.models.refresh_token import RefreshToken
     from app.services import client_events
     from app.services.auth_service import CLIENT
 
-    db.query(RefreshToken).filter(RefreshToken.user_id == peer.user_id, RefreshToken.audience == CLIENT,
-                                  RefreshToken.revoked_at.is_(None)).update({"revoked_at": now},
-                                                                            synchronize_session=False)
+    if peer.key_source == "client" and peer.public_key:
+        db.query(RefreshToken).filter(RefreshToken.user_id == peer.user_id, RefreshToken.audience == CLIENT,
+                                      RefreshToken.device_key == peer.public_key,
+                                      RefreshToken.revoked_at.is_(None)).update({"revoked_at": now},
+                                                                                synchronize_session=False)
     client_events.emit(db, client_events.SESSION_REVOKED, peer.user_id, peer.id, reason=REASON)
 
+
+def _live(peer) -> bool:
+    """Enabled, approved and not revoked: disabled or pending devices neither expire nor audit."""
+    return bool(peer.is_enabled) and peer.approval_status != "pending" and peer.revoked_at is None
 
 def apply_changes(db) -> None:
     """Routes, hub firewall and mesh follow the new state; a failure is logged (the next apply
@@ -94,9 +105,26 @@ def apply_changes(db) -> None:
         logging.getLogger(__name__).exception("Session expiry changed; applying permissions failed")
 
 
+def _expire_row(db, peer, cfg, now: datetime) -> bool:
+    """Mark the device expired only if the row still says so: a sign-in committed after the
+    caller read the device (a newer ``session_started_at``) wins. True if this call expired it."""
+    from sqlalchemy import or_
+
+    from app.models.peer import Peer
+
+    cutoff = now - timedelta(days=_days(cfg))
+    taken = db.query(Peer).filter(
+        Peer.id == peer.id, Peer.session_expired == False,  # noqa: E712
+        or_(Peer.session_started_at.is_(None), Peer.session_started_at <= cutoff),
+    ).update({"session_expired": True}, synchronize_session=False)
+    return taken == 1
+
+
 def refresh(db, peers=None, now: datetime | None = None, apply: bool = True) -> list[int]:
     """Recompute ``session_expired`` (every live road warrior by default). Newly expired devices
     are audited and cut; permissions are re-applied once if anything changed. Returns the ids."""
+    from sqlalchemy.orm import joinedload
+
     from app.models.peer import Peer
     from app.services.audit_service import log as audit_log
 
@@ -105,30 +133,38 @@ def refresh(db, peers=None, now: datetime | None = None, apply: bool = True) -> 
     if cfg is None:
         return []
     if peers is None:
-        q = db.query(Peer).filter(Peer.peer_type == "roadwarrior", Peer.revoked_at.is_(None))
+        q = db.query(Peer).options(joinedload(Peer.user)).filter(
+            Peer.peer_type == "roadwarrior", Peer.revoked_at.is_(None), Peer.is_enabled == True,  # noqa: E712
+            Peer.approval_status != "pending")
         if not enabled(cfg):
             q = q.filter(Peer.session_expired == True)  # noqa: E712  only the ones to give back
         peers = q.all()
-    changed = []
+    expired_now, released = [], []
     for peer in peers:
+        if not _live(peer):
+            continue
         new = due(cfg, peer, now)
         if bool(peer.session_expired) == new:
             continue
-        peer.session_expired = new
-        changed.append(peer)
         if new:
-            _cut(db, peer, now)
-    if not changed:
+            if _expire_row(db, peer, cfg, now):
+                _cut(db, peer, now)
+                expired_now.append(peer)
+        else:
+            peer.session_expired = False
+            released.append(peer)
+    if not expired_now and not released:
+        # (a lost race updated nothing)
         return []
     db.commit()
-    for peer in changed:
-        if peer.session_expired:
-            audit_log(db, "device.session_expired", target_type="peer", target_id=peer.id,
-                      details={"started_at": peer.session_started_at.isoformat() if peer.session_started_at else None,
-                               "days": _days(cfg)})
+    for peer in expired_now:
+        db.refresh(peer)
+        audit_log(db, "device.session_expired", target_type="peer", target_id=peer.id,
+                  details={"started_at": peer.session_started_at.isoformat() if peer.session_started_at else None,
+                           "days": _days(cfg)})
     if apply:
         apply_changes(db)
-    return [p.id for p in changed]
+    return [p.id for p in expired_now + released]
 
 
 def start(db, peer, now: datetime | None = None) -> None:
