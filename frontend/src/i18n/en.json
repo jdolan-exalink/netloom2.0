@@ -32,7 +32,8 @@
       "enrollmentKeys": "Enrollment keys",
       "posture": "Posture",
       "dns": "DNS",
-      "integrations": "Integrations"
+      "integrations": "Integrations",
+      "downloads": "Downloads"
     },
     "context": "{{section}} sections",
     "collapse": "Hide panel",

@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LanguageToggle } from "@/components/ui/language-toggle";
 import { errorDetail } from "@/lib/roles";
+import { AppDownloadsLink } from "@/pages/downloads/shared";
 
 const KNOWN_ERRORS = [
   "invitation_not_found", "invitation_expired", "invitation_revoked", "invitation_accepted",
@@ -68,6 +69,7 @@ function Done({ text }: { text: string }) {
       <CheckCircle2 className="mx-auto size-10 text-success" aria-hidden />
       <h1 className="text-xl font-bold text-on-surface">{t("invitations.accept.doneTitle")}</h1>
       <p className="text-sm text-on-surface-variant">{text}</p>
+      <AppDownloadsLink />
     </div>
   );
 }

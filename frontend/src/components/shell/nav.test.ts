@@ -12,7 +12,7 @@ describe("navigation by task", () => {
     expect(paths.devices).toEqual(["/peers", "/enrollment-keys"]);
     expect(paths.access).toEqual(["/access", "/policies", "/ip-groups", "/posture"]);
     expect(paths.networks).toEqual(["/networks", "/routes", "/overlays", "/gateways", "/dns", "/sync"]);
-    expect(paths.manage).toEqual(["/users", "/groups", "/logs", "/integrations"]);
+    expect(paths.manage).toEqual(["/users", "/groups", "/logs", "/integrations", "/downloads"]);
   });
 
   it("finds the section of deep links", () => {

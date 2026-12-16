@@ -11,6 +11,9 @@ vi.mock("@/api/networks", () => ({ groupsApi: { list: () => Promise.resolve({ da
 const peers = vi.hoisted(() => ({ list: vi.fn() }));
 vi.mock("@/api/peers", async (orig) => ({ ...(await orig<typeof import("@/api/peers")>()), peersApi: peers }));
 
+const publicDownloadsApi = vi.hoisted(() => ({ list: vi.fn() }));
+vi.mock("@/api/downloads", async (orig) => ({ ...(await orig<typeof import("@/api/downloads")>()), publicDownloadsApi }));
+
 const INFO = { client_api_url: "https://vpn.example.com:7772", cert_sha256: "ab".repeat(32), spki_pin: "sha256//PIN=" };
 const KEYS = [
   { id: 1, name: "Datacenter", key_prefix: "nlek_k2P", reusable: true, max_uses: null, uses: 3, group_ids: [5], tunnel_mode: "split",
@@ -35,9 +38,25 @@ beforeEach(() => {
   api.installInfo.mockResolvedValue({ data: INFO });
   api.list.mockResolvedValue({ data: KEYS });
   peers.list.mockResolvedValue({ data: [] });
+  publicDownloadsApi.list.mockResolvedValue({ data: { page_url: "https://vpn.example.com/descargas", items: [] } });
 });
 
 describe("Claves de alta page", () => {
+  it("links the app downloads page when there is an app to offer", async () => {
+    publicDownloadsApi.list.mockResolvedValue({ data: {
+      page_url: "https://vpn.example.com/descargas", items: [{ platform: "linux", available: true }],
+    } });
+    renderPage();
+    expect(await screen.findByText(/Bajá la app desde/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "https://vpn.example.com/descargas" })).toBeInTheDocument();
+  });
+
+  it("says nothing about downloads when there are none", async () => {
+    renderPage();
+    await screen.findByRole("table");
+    expect(screen.queryByText(/Bajá la app desde/)).not.toBeInTheDocument();
+  });
+
   it("lists every key in a table with uses, groups, network and state", async () => {
     renderPage();
     expect(screen.getByRole("heading", { level: 1, name: "Claves de alta" })).toBeInTheDocument();

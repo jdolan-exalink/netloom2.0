@@ -36,6 +36,8 @@ import { TokensPage } from "@/pages/settings/TokensPage";
 import { OrganizationsPage } from "@/pages/settings/OrganizationsPage";
 import { canSeeSystemPages, isSuperadmin } from "@/lib/roles";
 import { LogsPage } from "@/pages/LogsPage";
+import { DownloadsAdminPage } from "@/pages/downloads/DownloadsAdminPage";
+import { DownloadsPublicPage } from "@/pages/downloads/DownloadsPublicPage";
 import { systemApi } from "@/api/system";
 import { ToastProvider } from "@/components/ui/toast";
 import { LoadingRows } from "@/components/ui/page-state";
@@ -92,6 +94,8 @@ export default function App() {
             {/* Public: accepting an email invitation (docs/INVITACIONES.md). */}
             <Route path="/invite/done" element={<InviteDonePage />} />
             <Route path="/invite/:token" element={<InvitePage />} />
+            {/* Public: the app installers (docs/DESCARGAS.md). */}
+            <Route path="/descargas" element={<DownloadsPublicPage />} />
             <Route
               element={
                 <RequireAuth>
@@ -126,6 +130,7 @@ export default function App() {
               <Route path="/system/tokens" element={<TokensPage />} />
               <Route path="/logs" element={<LogsPage />} />
               <Route path="/integrations" element={<RequireSystem><IntegrationsPage /></RequireSystem>} />
+              <Route path="/downloads" element={<RequireSystem><DownloadsAdminPage /></RequireSystem>} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

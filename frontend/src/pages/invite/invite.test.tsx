@@ -12,6 +12,12 @@ vi.mock("@/api/invitations", async (orig) => ({
   publicInviteApi,
 }));
 
+const publicDownloadsApi = vi.hoisted(() => ({ list: vi.fn() }));
+vi.mock("@/api/downloads", async (orig) => ({
+  ...(await orig<typeof import("@/api/downloads")>()),
+  publicDownloadsApi,
+}));
+
 const SUMMARY = {
   org_name: "Acme",
   email: "ana@acme.test",
@@ -43,6 +49,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   act(() => setLanguage("es"));
   publicInviteApi.get.mockResolvedValue({ data: SUMMARY });
+  publicDownloadsApi.list.mockResolvedValue({ data: { page_url: "https://vpn.acme.test/descargas", items: [] } });
   vi.stubGlobal("location", { ...window.location, assign });
 });
 
@@ -75,6 +82,16 @@ describe("Aceptar invitación", () => {
     expect(await screen.findByText("Listo, tu cuenta está creada")).toBeInTheDocument();
     expect(screen.getByText(/iniciá sesión con el usuario ana/)).toBeInTheDocument();
     expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("links the app downloads when the server has apps", async () => {
+    publicDownloadsApi.list.mockResolvedValue({ data: {
+      page_url: "https://vpn.acme.test/descargas", items: [{ platform: "android", available: true }],
+    } });
+    renderAt("/invite/done");
+    expect(await screen.findByText(/Bajá la app desde/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "https://vpn.acme.test/descargas" })).toHaveAttribute(
+      "href", "https://vpn.acme.test/descargas");
   });
 
   it("a dashboard role goes to the panel signed in", async () => {
