@@ -32,8 +32,9 @@ notebook perdida o una persona que ya no usa la VPN sigue entrando. Esto lo cier
 - Vence cuando `ahora >= session_started_at + días`, o si `session_started_at` es NULL (el
   administrador pidió un nuevo inicio de sesión).
 - **Al prender el ajuste** (de apagado a prendido) los equipos sin sesión registrada (los de
-  antes de esta versión) arrancan el reloj en ese momento: prender el ajuste no deja a nadie
-  afuera de golpe. Cambiar los días con el ajuste prendido no reinicia nada. Apagarlo devuelve
+  antes de esta versión) arrancan el reloj en ese momento. Los que ya tienen un inicio de sesión
+  registrado siguen ese reloj: la tarjeta muestra antes de guardar cuántos quedarían vencidos
+  (`would_expire`, con `?days=N`). Cambiar los días con el ajuste prendido no reinicia nada. Apagarlo devuelve
   el acceso a todos (y olvida los pedidos de nuevo inicio de sesión).
 - **Estado guardado** (`peers.session_expired`), como `posture_status`: lo que se aplicó. Lo
   recalcula una tarea periódica (la misma vuelta de alertas, solo en el líder de HA), cada

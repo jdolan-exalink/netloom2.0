@@ -14,7 +14,7 @@
 - La tarea periódica corre solo en el líder.
 
 ## Review Focus
-1. Prender el ajuste no deja afuera a nadie de golpe; apagarlo devuelve el acceso.
+1. Prender el ajuste: los equipos sin sesión registrada arrancan ahora; la vista previa avisa cuántos vencen; apagarlo devuelve el acceso.
 2. Con aprobación de equipos, otra computadora con la contraseña no renueva la sesión del equipo.
 3. App vieja: termina en el login por el 401 de `/refresh`.
 4. 409 de sesión única no frena el nuevo inicio de sesión de un equipo vencido.
