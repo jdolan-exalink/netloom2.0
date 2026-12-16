@@ -526,6 +526,22 @@ failure in warn mode) show at the next `GET /config`. With minimum OS versions s
 without `os` fails them. An unchanged report is evaluated once; send it with every heartbeat
 anyway.
 
+### Posture checks per rule
+
+Besides the global requirements (the baseline, with its quarantine), an admin can create named
+**posture checks** (Access → Posture → Per-rule checks; `GET/POST /api/posture-checks`,
+`PATCH/DELETE /api/posture-checks/{id}`) with the same fields: minimum OS version per platform,
+disk encryption, antivirus, firewall, managed device. An **allow** rule (a group → group or
+group → resource rule, or a group → network cell of the access matrix) can require some of them
+(`posture_check_ids`); it then applies only to devices that pass **all** of them, on the hub's
+firewall, in direct mesh links and in "test an access" (which names the failing check). Other
+rules keep applying to the device. Deny rules never carry checks.
+
+The same report is used: a report older than 24 hours or never sent fails every check. Sites,
+servers and exempt devices are not evaluated. Per-rule checks apply whatever the global mode is
+(warn or enforce). The result of each check is shown in the device's detail
+(`posture_checks: [{id, name, status, failures}]`); `GET /config` does not carry it yet.
+
 ## Session expiry
 
 When the admin turns on **Session expiry** (Access → Posture, 1–180 days; off by default), a

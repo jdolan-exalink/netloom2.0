@@ -7,6 +7,19 @@ Newest first.
 
 ## Unreleased
 
+- **Posture checks per rule.** Named, reusable posture checks (same requirements as the global
+  ones: minimum OS, disk encryption, antivirus, firewall, managed device) that allow rules can
+  require: a group → group or group → resource rule, or a group → network cell of the access
+  matrix, then applies only to devices that pass every one of its checks (hub firewall, routes
+  and mesh links). Sites, servers and exempt devices are not evaluated; a stale or missing
+  report fails. The global requirements and their quarantine work as before. Access → Posture
+  lists the checks with the rules that use them and the devices that fail them; the rules
+  editor and the access matrix get a "Required posture" picker; the device detail shows each
+  check's result and "test an access" names the check that failed. API:
+  `/api/posture-checks` (deleting a check in use is 409 unless `?force=true`) and
+  `posture_check_ids` on policies, group → network access and `/api/access/changes`. The
+  Terraform provider does not cover them yet.
+
 - **Email invitations.** Manage → People → "Invite by email": an admin picks the email, role
   (administrator, operator, read-only or VPN user), groups, expiry (1–30 days, 7 by default) and
   the email's language. The person opens `/invite/<token>` and either chooses a username and
