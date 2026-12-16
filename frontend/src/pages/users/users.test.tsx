@@ -58,6 +58,9 @@ vi.mock("@/contexts/AuthContext", () => ({
 }));
 
 vi.mock("@/api/users", () => ({ usersApi, groupsApi }));
+vi.mock("@/api/invitations", () => ({
+  invitationsApi: { list: () => Promise.resolve({ data: [] }), create: vi.fn(), resend: vi.fn(), revoke: vi.fn() },
+}));
 vi.mock("@/api/networks", () => ({
   networksApi: { list: () => Promise.resolve({ data: [{ id: 7, name: "LAN Server", subnet: "10.22.26.0/24", network_type: "lan" }] }) },
 }));

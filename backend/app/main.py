@@ -41,6 +41,8 @@ from app.routers.metrics import router as metrics_router
 from app.routers.setup import router as setup_router
 from app.routers.overlays import router as overlays_router
 from app.routers.organizations import router as organizations_router
+from app.routers.invitations import router as invitations_router, public_router as invitations_public_router
+from app.routers.smtp import router as smtp_router
 from app.services.auth_service import create_admin_user, create_server_config
 
 
@@ -288,6 +290,9 @@ app.include_router(session_expiry_router)
 app.include_router(device_integrations_router)
 app.include_router(device_compliance_router)
 app.include_router(organizations_router)
+app.include_router(invitations_router)
+app.include_router(invitations_public_router)
+app.include_router(smtp_router)
 
 # Serve built React SPA (production)
 _static_dir = Path(__file__).parent.parent / "static"

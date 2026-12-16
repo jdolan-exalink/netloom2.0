@@ -1,0 +1,115 @@
+{
+  "invite": "Invite by email",
+  "roles": {
+    "admin": "Administrator",
+    "operator": "Operator",
+    "viewer": "Read-only",
+    "user": "VPN user"
+  },
+  "roleHints": {
+    "admin": "Uses the dashboard and can change everything.",
+    "operator": "Uses the dashboard and manages devices.",
+    "viewer": "Uses the dashboard, read-only.",
+    "user": "Only connects to the VPN from the app."
+  },
+  "status": {
+    "pending": "Pending",
+    "accepted": "Accepted",
+    "expired": "Expired",
+    "revoked": "Revoked"
+  },
+  "dialog": {
+    "title": "Invite by email",
+    "description": "They get a link to choose a password or sign in with SSO, with the role and groups you pick plus the All group.",
+    "email": "Email",
+    "role": "Role",
+    "groups": "Groups",
+    "noGroups": "No groups yet.",
+    "expires": "Expires in (days)",
+    "expiresHint": "Between 1 and 30 days.",
+    "language": "Email language",
+    "languages": {
+      "es": "Spanish",
+      "en": "English"
+    },
+    "submit": "Invite",
+    "error": "Could not create the invitation"
+  },
+  "issued": {
+    "title": "Invitation ready",
+    "sent": "We emailed {{email}}.",
+    "failed": "The invitation was created, but the email did not go out: {{error}}",
+    "notConfigured": "Email is not set up: copy the link and send it to {{email}}.",
+    "link": "Invitation link",
+    "copy": "Copy link",
+    "copied": "Copied",
+    "once": "This link is shown only now. If you lose it, resend the invitation.",
+    "close": "Done",
+    "org": "Organization: {{org}}"
+  },
+  "section": {
+    "title": "Invitations",
+    "subtitle": "Pending ones can be resent (new link) or revoked.",
+    "empty": "You haven't invited anyone yet.",
+    "email": "Email",
+    "role": "Role",
+    "state": "Status",
+    "expires": "Expires",
+    "invitedBy": "Invited by",
+    "actions": "Actions",
+    "resend": "Resend",
+    "revoke": "Revoke",
+    "acceptedAs": "as {{username}}",
+    "emailFailed": "The email did not go out: {{error}}",
+    "showAll": "Also show accepted, expired and revoked",
+    "showPending": "Show pending only",
+    "noPending": "No pending invitations."
+  },
+  "revoke": {
+    "title": "Revoke the invitation for {{email}}",
+    "body": "The link stops working right away. You can invite them again any time.",
+    "confirm": "Revoke"
+  },
+  "errors": {
+    "resend": "Could not resend the invitation",
+    "revoke": "Could not revoke the invitation"
+  },
+  "accept": {
+    "title": "You're invited to {{org}}",
+    "subtitle": "You'll join as {{role}} with {{email}}.",
+    "expires": "The link expires on {{date}}.",
+    "sso": "Sign in with {{label}}",
+    "or": "or choose a password",
+    "username": "Username",
+    "usernameHint": "You'll sign in with this username.",
+    "password": "Password",
+    "passwordConfirm": "Repeat the password",
+    "submit": "Create my account",
+    "loading": "Loading the invitation…",
+    "deadTitle": "This invitation no longer works",
+    "deadHelp": "Ask whoever invited you to send a new one.",
+    "doneTitle": "Done, your account is ready",
+    "doneVpn": "Install the NetLoom app on your device and sign in with the username {{username}} and the password you chose.",
+    "doneVpnSso": "Install the NetLoom app on your device and sign in with your company account (SSO).",
+    "toLogin": "Go to sign in",
+    "errors": {
+      "invitation_not_found": "The link is not valid. Check that it is complete.",
+      "invitation_expired": "The invitation has expired.",
+      "invitation_revoked": "The invitation was revoked.",
+      "invitation_accepted": "The invitation was already used. If it was you, sign in.",
+      "email_taken": "There is already an account with this email. Sign in with it.",
+      "username_taken": "That username is taken: choose another one.",
+      "password_mismatch": "The passwords don't match.",
+      "sso_email_mismatch": "The account you signed in with doesn't have the invited email. Use that account or choose a password.",
+      "sso_identity_linked": "That SSO account is already linked to another NetLoom person.",
+      "generic": "Could not finish: {{message}}",
+      "min3": "At least 3 characters",
+      "min8": "At least 8 characters",
+      "usernameChars": "Only letters, digits, hyphen and underscore",
+      "tooMany": "Too many attempts. Try again in 10 minutes.",
+      "sso_email_unverified": "Your identity provider does not confirm the email is verified. Choose a password or ask your administrator to check it.",
+      "ssoGeneric": "Could not sign in with SSO. Try again or choose a password."
+    }
+  },
+  "emailFailedGeneric": "the mail server did not accept it (a superadmin can see the details)"
+}

@@ -462,20 +462,38 @@ def oidc_info(db: Session = Depends(get_db)):
     return {"enabled": on, "label": (cfg.oidc_button_label if on and cfg.oidc_button_label else "SSO") if on else None}
 
 
+def _invite_page(token: str, error: str | None = None) -> str:
+    """The invite page of a link (docs/INVITACIONES.md), with an SSO error to show."""
+    import urllib.parse
+
+    path = "/invite/" + urllib.parse.quote(token[:200], safe="")
+    return f"{path}?sso_error={_q(error)}" if error else path
+
+
 @router.get("/oidc/start")
-def oidc_start(request: Request, db: Session = Depends(get_db)):
-    from app.services import oidc_service
+def oidc_start(request: Request, invite: str = "", db: Session = Depends(get_db)):
+    """``invite``: accepting an invitation with SSO; the token rides in the signed state cookie."""
+    from app.services import invitation_service, oidc_service
     from app.services.auth_service import sign_state
 
     cfg = db.query(ServerConfig).first()
     if not oidc_service.configured(cfg):
         raise HTTPException(status_code=404, detail="SSO no configurado")
+    if invite:
+        try:
+            invitation_service.find_by_token(db, invite)
+        except invitation_service.InvitationError as e:
+            return RedirectResponse(_invite_page(invite, e.detail), status_code=303)
     try:
         flow = oidc_service.begin(cfg, _redirect_uri(request))
     except oidc_service.OidcError as e:
-        return RedirectResponse(f"/login?sso_error={_q(str(e))}", status_code=303)
+        target = _invite_page(invite, str(e)) if invite else f"/login?sso_error={_q(str(e))}"
+        return RedirectResponse(target, status_code=303)
     resp = RedirectResponse(flow.url, status_code=303)
-    resp.set_cookie(OIDC_COOKIE, sign_state({"s": flow.state, "n": flow.nonce, "v": flow.verifier}),
+    data = {"s": flow.state, "n": flow.nonce, "v": flow.verifier}
+    if invite:
+        data["t"] = invite
+    resp.set_cookie(OIDC_COOKIE, sign_state(data),
                     httponly=True, secure=request.url.scheme == "https", samesite="lax", max_age=600)
     return resp
 
@@ -604,15 +622,18 @@ def oidc_callback(request: Request, code: str = "", state: str = "", error: str 
     if client_sso_service.is_client_state(state):  # a sign-in from the app, brokered by the hub
         return _client_callback(request, db, state, code, error)
 
+    saved = read_state(request.cookies.get(OIDC_COOKIE, ""))
+    invite = (saved or {}).get("t") or ""
+
     def fail(msg: str) -> RedirectResponse:
-        r = RedirectResponse(f"/login?sso_error={_q(msg)}", status_code=303)
+        target = _invite_page(invite, msg) if invite else f"/login?sso_error={_q(msg)}"
+        r = RedirectResponse(target, status_code=303)
         r.delete_cookie(OIDC_COOKIE)
         return r
 
     if error:
         return fail(error)
     cfg = db.query(ServerConfig).first()
-    saved = read_state(request.cookies.get(OIDC_COOKIE, ""))
     if not oidc_service.configured(cfg) or not saved or saved.get("s") != state or not code:
         return fail("La sesión de inicio expiró. Probá de nuevo.")
     try:
@@ -620,6 +641,8 @@ def oidc_callback(request: Request, code: str = "", state: str = "", error: str 
     except oidc_service.OidcError as e:
         return fail(str(e))
     sub = oidc_service.subject(cfg, claims)
+    if invite:
+        return _accept_invitation_sso(request, db, invite, claims, sub, fail)
     user = db.query(User).filter(User.oidc_subject == sub).first()
     email = (claims.get("email") or "").lower()
     if not user and email and claims.get("email_verified", True):
@@ -640,6 +663,37 @@ def oidc_callback(request: Request, code: str = "", state: str = "", error: str 
     if not user or not user.is_active or not user.is_admin:
         audit_log(db, "auth.sso_refused", details={"subject": sub, "email": email})
         return fail("Tu cuenta no tiene acceso al panel. Pedile a un administrador que te agregue con este email.")
+    redirect = RedirectResponse("/", status_code=303)
+    user.last_login_at = datetime.now(timezone.utc)
+    db.commit()
+    start_session(db, user, request, redirect, method="oidc")
+    redirect.delete_cookie(OIDC_COOKIE)
+    return redirect
+
+
+def _accept_invitation_sso(request: Request, db: Session, token: str, claims: dict, sub: str, fail):
+    """The invitation becomes an account bound to this SSO identity (its email must be the invited one)."""
+    from app.services import invitation_service
+
+    inv = None
+    try:
+        inv = invitation_service.find_by_token(db, token)
+        user = invitation_service.accept_with_sso(
+            db, inv, email=claims.get("email"), email_verified=claims.get("email_verified"), subject=sub)
+    except invitation_service.InvitationError as e:
+        audit_log(db, "invitation.sso_refused", target_type="invitation" if inv else None,
+                  target_id=inv.id if inv else None,
+                  details={"subject": sub, "email": claims.get("email"), "reason": e.detail},
+                  ip_address=request.client.host if request.client else None,
+                  org_id=inv.org_id if inv else None)
+        return fail(e.detail)
+    audit_log(db, "invitation.accept", user_id=user.id, target_type="invitation", target_id=inv.id,
+              details={"email": inv.email, "role": inv.role, "method": "oidc", "username": user.username},
+              ip_address=request.client.host if request.client else None, org_id=inv.org_id)
+    if not user.is_admin:  # VPN only: they sign in from the app
+        r = RedirectResponse("/invite/done?sso=1", status_code=303)
+        r.delete_cookie(OIDC_COOKIE)
+        return r
     redirect = RedirectResponse("/", status_code=303)
     user.last_login_at = datetime.now(timezone.utc)
     db.commit()

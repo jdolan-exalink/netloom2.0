@@ -23,6 +23,7 @@ from app.models.api_token import ApiToken
 from app.models.scim import ScimGroup, ScimGroupMember, ScimToken
 from app.models.device_integration import DeviceComplianceRecord, DeviceIntegration
 from app.models.client_sso_login import ClientSsoLogin
+from app.models.invitation import Invitation
 
 __all__ = [
     "ClientSsoLogin",
@@ -55,4 +56,5 @@ __all__ = [
     "Alert",
     "ApiToken", "ScimToken", "ScimGroup", "ScimGroupMember",
     "DeviceIntegration", "DeviceComplianceRecord",
+    "Invitation",
 ]

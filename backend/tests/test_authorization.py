@@ -26,6 +26,9 @@ OPEN = {
     ("GET", "/api/auth/oidc/client/{login_id}"),
     # Its code form: guarded by the signed-in browser's SameSite=Strict cookie and the code.
     ("POST", "/api/auth/oidc/client/{login_id}/confirm"),
+    # The invite page (docs/INVITACIONES.md): the token in the link is the credential.
+    ("GET", "/api/auth/invitations/{token}"),
+    ("POST", "/api/auth/invitations/{token}/accept"),
     ("GET", "/api/version"),
     ("GET", "/api/system/health"),
     # Own password only; checked inside the handler (see test below).

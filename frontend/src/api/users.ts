@@ -39,6 +39,8 @@ export interface Group {
   id: number;
   name: string;
   description: string | null;
+  /** Multitenant servers: the group's organization. */
+  org_id?: number;
   is_active: boolean;
   member_count?: number;
   created_at: string;

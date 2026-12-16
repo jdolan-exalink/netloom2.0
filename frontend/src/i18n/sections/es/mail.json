@@ -1,0 +1,30 @@
+{
+  "title": "Email (SMTP)",
+  "desc": "Opcional. Con un servidor SMTP, las invitaciones salen por email; sin él, el panel muestra el enlace para copiar.",
+  "host": "Servidor",
+  "port": "Puerto",
+  "tls": "Seguridad",
+  "tlsModes": {
+    "starttls": "STARTTLS (587)",
+    "tls": "TLS directo (465)",
+    "none": "Ninguna (solo red interna)"
+  },
+  "username": "Usuario (opcional)",
+  "password": "Contraseña",
+  "passwordSaved": "Hay una contraseña guardada: dejá el campo vacío para conservarla.",
+  "passwordClear": "Borrar la contraseña guardada",
+  "from": "Remitente",
+  "fromHint": "Por ejemplo: NetLoom <vpn@empresa.com>",
+  "save": "Guardar",
+  "saved": "Guardado",
+  "saveError": "No se pudo guardar: {{message}}",
+  "testTo": "Mandar una prueba a",
+  "test": "Enviar email de prueba",
+  "testOk": "Email de prueba enviado.",
+  "testError": "No salió: {{message}}",
+  "configured": "Configurado: las invitaciones salen por email.",
+  "notConfigured": "Sin configurar: las invitaciones se comparten copiando el enlace.",
+  "publicUrl": "URL pública del panel (opcional)",
+  "publicUrlHint": "Se usa en los enlaces de las invitaciones, por ejemplo https://vpn.empresa.com. Vacía: la dirección con la que entrás al panel.",
+  "passwordRequired": "Cambiaste el servidor, el usuario o la seguridad: volvé a cargar la contraseña (o borrala)."
+}

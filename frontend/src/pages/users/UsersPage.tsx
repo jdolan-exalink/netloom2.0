@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { QueryState } from "@/components/ui/page-state";
-import { Loader2, Plus, Shield, ShieldAlert } from "lucide-react";
+import { Loader2, Mail, Plus, Shield, ShieldAlert } from "lucide-react";
 import { usersApi, groupsApi, type UserDetail } from "@/api/users";
 import { networksApi } from "@/api/networks";
 import { authApi } from "@/api/auth";
@@ -23,7 +23,10 @@ import { UsersFilters, filterUsers, type UserFilter } from "./UsersFilters";
 import { UsersStats } from "./UsersStats";
 import { UsersTable, type UserRowAction } from "./UsersTable";
 import { useOrganizations } from "@/lib/useOrganizations";
-import { getActiveOrg } from "@/lib/roles";
+import { getActiveOrg, roleOf } from "@/lib/roles";
+import { useAuth } from "@/contexts/AuthContext";
+import { InviteDialog } from "./InviteDialog";
+import { InvitationsSection } from "./InvitationsSection";
 
 const makeUserSchema = (t: TFunction) => z.object({
   username: z.string().min(3, t("people.validation.min3")).max(50),
@@ -61,6 +64,9 @@ export function UsersPage() {
   const [selected, setSelected] = useState<UserDetail | null>(null);
   const [detailTab, setDetailTab] = useState<UserDetailTab>("resumen");
   const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [showInviteDialog, setShowInviteDialog] = useState(false);
+  const { user: me } = useAuth();
+  const canManage = roleOf(me) === "admin";
   const [resettingUser, setResettingUser] = useState<UserDetail | null>(null);
   const [managingGroupsUser, setManagingGroupsUser] = useState<UserDetail | null>(null);
   const [managingNetworksUser, setManagingNetworksUser] = useState<UserDetail | null>(null);
@@ -259,14 +265,26 @@ export function UsersPage() {
             {t("people.subtitle")}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowCreateDialog(true)}
-          className="flex min-h-11 items-center gap-2 rounded-full bg-primary px-5 text-sm font-extrabold text-on-primary"
-        >
-          <Plus className="size-4" aria-hidden />
-          {t("people.create")}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {canManage && (
+            <button
+              type="button"
+              onClick={() => setShowInviteDialog(true)}
+              className="flex min-h-11 items-center gap-2 rounded-full border border-outline-variant px-5 text-sm font-extrabold text-on-surface hover:bg-surface-2"
+            >
+              <Mail className="size-4" aria-hidden />
+              {t("invitations.invite")}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowCreateDialog(true)}
+            className="flex min-h-11 items-center gap-2 rounded-full bg-primary px-5 text-sm font-extrabold text-on-primary"
+          >
+            <Plus className="size-4" aria-hidden />
+            {t("people.create")}
+          </button>
+        </div>
       </header>
 
       <UsersStats users={users} filter={filter} onFilter={setFilter} />
@@ -285,6 +303,16 @@ export function UsersPage() {
         )}
         </QueryState>
       </section>
+
+      <InvitationsSection canManage={canManage} showOrg={multiOrg} />
+
+      <InviteDialog
+        open={showInviteDialog}
+        onOpenChange={setShowInviteDialog}
+        groups={groups}
+        orgs={multiOrg ? orgs : undefined}
+        defaultOrgId={newOrgId}
+      />
 
       {/* ── Detail popup ───────────────────────────────────────────────────── */}
       {liveSelected && (
