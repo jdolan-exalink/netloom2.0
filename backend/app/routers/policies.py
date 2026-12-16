@@ -11,7 +11,8 @@ from app.services import policy_service, wg_service
 from app.services import iptables_service
 from app.services.audit_service import diff as audit_diff, log as audit_log, snapshot as audit_snapshot
 
-POLICY_AUDIT_FIELDS = ("source_group_id", "dest_group_id", "dest_ip_group_id", "direction", "action", "enabled")
+POLICY_AUDIT_FIELDS = ("source_group_id", "dest_group_id", "dest_ip_group_id", "direction", "action", "enabled",
+                       "posture_check_ids")
 
 
 def _apply_instant(db: Session) -> None:

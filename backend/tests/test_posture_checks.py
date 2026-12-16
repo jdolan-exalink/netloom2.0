@@ -270,3 +270,182 @@ def test_mesh_link_needs_the_check(db, lab):
     db.commit()
     _refresh(db, lab.beto)
     assert [p.name for p in mesh_service.peers_for(db, lab.ana, statuses, now=now)] == ["beto"]
+
+
+# --- Task 3: API ------------------------------------------------------------------------------
+
+def _signed_in(client, db, name="root", **kw):
+    user = User(username=name, password_hash=hash_password("secret123"), is_admin=True, must_change_password=False,
+                role="admin", **kw)
+    db.add(user)
+    db.commit()
+    client.cookies.set("netloom_token", create_access_token(user.id))
+    client.cookies.set("csrf_token", "t")
+    client.headers["x-csrf-token"] = "t"
+    return user
+
+
+@pytest.fixture
+def admin(client, db, lab):
+    return _signed_in(client, db, is_superadmin=True)
+
+
+def _audits(db, action):
+    from app.models.audit import AuditLog
+    return db.query(AuditLog).filter(AuditLog.action == action).all()
+
+
+def test_crud_round_trip_with_counts_and_audit(client, db, admin, applied):
+    r = client.post("/api/posture-checks", json={"name": " Producción ", "description": "Servidores",
+                                                 "disk_encryption": True, "min_os": {"windows": "10.0.19045",
+                                                                                      "macos": ""}})
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert body["name"] == "Producción" and body["min_os"] == {"windows": "10.0.19045"}
+    assert body["rule_count"] == 0 and body["failing_devices"] == 0  # both devices have disks encrypted
+    cid = body["id"]
+    assert client.post("/api/posture-checks", json={"name": "Producción"}).status_code == 409
+    assert client.post("/api/posture-checks", json={"name": "x", "min_os": {"amiga": "1"}}).status_code == 422
+    r = client.patch(f"/api/posture-checks/{cid}", json={"firewall": True})
+    assert r.status_code == 200 and r.json()["firewall"] is True
+    assert r.json()["failing_devices"] == 1  # beto
+    assert applied  # editing re-applies permissions
+    lst = client.get("/api/posture-checks").json()
+    assert [c["name"] for c in lst] == ["Disco", "Firewall", "Producción"]
+    assert len(_audits(db, "posture_check.create")) == 1 and len(_audits(db, "posture_check.update")) == 1
+    assert client.delete(f"/api/posture-checks/{cid}").status_code == 204
+    assert len(_audits(db, "posture_check.delete")) == 1
+    assert db.get(PostureCheck, cid) is None
+
+
+def test_delete_in_use_needs_force(client, db, admin, lab, applied):
+    lab.cell.posture_checks.append(lab.fw)
+    db.commit()
+    r = client.delete(f"/api/posture-checks/{lab.fw.id}")
+    assert r.status_code == 409
+    assert r.json()["detail"]["rules"] == [{"kind": "access", "id": lab.cell.id, "label": "Soporte → Planta"}]
+    assert client.get("/api/posture-checks").json()[1]["rule_count"] == 1
+    assert client.delete(f"/api/posture-checks/{lab.fw.id}?force=true").status_code == 204
+    db.expire_all()
+    assert db.get(GroupNetworkAccess, lab.cell.id).posture_checks == []
+
+
+def test_org_admin_sees_only_own_checks(client, db, lab):
+    from app.models.organization import Organization
+    db.add(Organization(id=2, name="Otra", slug="otra"))
+    db.flush()
+    other = PostureCheck(name="Ajeno", org_id=2)
+    db.add(other)
+    db.commit()
+    _signed_in(client, db, "jefa", org_id=2, is_superadmin=False)
+    assert [c["name"] for c in client.get("/api/posture-checks").json()] == ["Ajeno"]
+    assert client.patch(f"/api/posture-checks/{lab.fw.id}", json={"firewall": False}).status_code == 404
+    assert client.delete(f"/api/posture-checks/{lab.fw.id}").status_code == 404
+    r = client.post("/api/posture-checks", json={"name": "Firewall"})  # same name, other organization
+    assert r.status_code == 201 and r.json()["org_id"] == 2
+
+
+def test_policy_carries_checks(client, db, admin, lab, applied):
+    dest = PeerGroup(name="Ventas")
+    db.add(dest)
+    db.commit()
+    body = {"source_group_id": lab.soporte.id, "dest_group_id": dest.id, "direction": "outbound",
+            "posture_check_ids": [lab.fw.id, lab.disk.id]}
+    r = client.post("/api/policies", json=body)
+    assert r.status_code == 201, r.text
+    pid = r.json()["id"]
+    assert r.json()["posture_check_ids"] == sorted([lab.fw.id, lab.disk.id])
+    assert client.get("/api/policies").json()[0]["posture_check_ids"] == sorted([lab.fw.id, lab.disk.id])
+    r = client.patch(f"/api/policies/{pid}", json={"posture_check_ids": [lab.fw.id]})
+    assert r.json()["posture_check_ids"] == [lab.fw.id]
+    assert _audits(db, "policy.update")
+    # A deny never carries checks: asking is refused; turning an allow into a deny drops them.
+    assert client.patch(f"/api/policies/{pid}", json={"action": "deny", "posture_check_ids": [lab.fw.id]}).status_code == 422
+    r = client.patch(f"/api/policies/{pid}", json={"action": "deny"})
+    assert r.status_code == 200 and r.json()["posture_check_ids"] == []
+    bad = {**body, "action": "deny"}
+    assert client.post("/api/policies", json=bad).status_code == 422
+    assert client.post("/api/policies", json={**body, "posture_check_ids": [9999]}).status_code == 422
+
+
+def test_policy_refuses_a_check_of_another_organization(client, db, admin, lab):
+    from app.models.organization import Organization
+    db.add(Organization(id=2, name="Otra", slug="otra"))
+    db.flush()
+    other = PostureCheck(name="Ajeno", org_id=2)
+    dest = PeerGroup(name="Ventas")
+    db.add_all([other, dest])
+    db.commit()
+    r = client.post("/api/policies", json={"source_group_id": lab.soporte.id, "dest_group_id": dest.id,
+                                           "posture_check_ids": [other.id]})
+    assert r.status_code == 422
+
+
+def test_group_network_endpoint_carries_checks(client, db, admin, lab, applied):
+    r = client.post(f"/api/groups/{lab.soporte.id}/networks",
+                    json={"network_id": lab.ventas.id, "action": "allow", "posture_check_ids": [lab.fw.id]})
+    assert r.status_code == 201, r.text
+    assert r.json()["posture_check_ids"] == [lab.fw.id]
+    rows = client.get(f"/api/groups/{lab.soporte.id}/networks").json()
+    assert {x["network_id"]: x["posture_check_ids"] for x in rows} == {lab.planta.id: [], lab.ventas.id: [lab.fw.id]}
+    r = client.post(f"/api/groups/{lab.soporte.id}/networks",
+                    json={"network_id": lab.wiki.id, "action": "deny", "posture_check_ids": [lab.fw.id]})
+    assert r.status_code == 422
+
+
+def test_matrix_changes_carry_checks(client, db, admin, lab, applied):
+    change = {"group_id": lab.soporte.id, "network_id": lab.planta.id, "action": "allow",
+              "posture_check_ids": [lab.fw.id]}
+    r = client.post("/api/access/changes", json={"changes": [change]})
+    assert r.status_code == 200, r.text
+    assert r.json()["cells"][0]["posture_check_ids"] == [lab.fw.id]
+    # posture_check_ids missing: the cell keeps them.
+    r = client.post("/api/access/changes", json={"changes": [{**change, "posture_check_ids": None}]})
+    assert r.json()["cells"][0]["posture_check_ids"] == [lab.fw.id]
+    assert client.post("/api/access/changes", json={"changes": [{**change, "action": "deny"}]}).status_code == 400
+    r = client.post("/api/access/changes", json={"changes": [{**change, "action": "deny", "posture_check_ids": None}]})
+    assert r.json()["cells"][0] == {"group_id": lab.soporte.id, "network_id": lab.planta.id, "action": "deny",
+                                    "posture_check_ids": []}
+    assert client.get("/api/access/matrix").json()["cells"][0]["posture_check_ids"] == []
+
+
+def test_access_check_names_the_failing_check(client, db, admin, lab, applied):
+    lab.cell.posture_checks.append(lab.fw)
+    db.commit()
+    _refresh(db)
+    r = client.post("/api/access/check", json={"peer_id": lab.beto.id, "ip": "192.168.207.10"}).json()
+    assert r["allowed"] is False and r["reason"] == "posture"
+    assert r["via"] == [{"kind": "posture_check", "name": "Firewall"}]
+    r = client.post("/api/access/check", json={"peer_id": lab.ana.id, "ip": "192.168.207.10"}).json()
+    assert r["allowed"] is True
+
+
+def test_device_response_lists_check_results(client, db, admin, lab):
+    _refresh(db)
+    body = client.get(f"/api/peers/{lab.beto.id}").json()
+    assert body["posture_checks"] == [
+        {"id": lab.disk.id, "name": "Disco", "status": "ok", "failures": []},
+        {"id": lab.fw.id, "name": "Firewall", "status": "failing",
+         "failures": [{"check": "firewall", "message": "El firewall del sistema está apagado"}]},
+    ]
+
+
+def test_heartbeat_reevaluates_checks_and_reapplies(client, db, lab, applied):
+    """A device's new report re-evaluates its per-rule checks (the client heartbeat path)."""
+    lab.cell.posture_checks.append(lab.fw)
+    db.commit()
+    _refresh(db)
+    lab.beto.posture_report = json.dumps(GOOD, sort_keys=True)
+    db.commit()
+    posture_service.refresh(db, [lab.beto], now=NOW)
+    assert applied == [1]
+    assert PLANTA in compile_access(db, lab.beto.id).full
+
+
+def test_deleting_a_rule_or_group_drops_the_links(db, lab):
+    from app.models.posture_check import group_network_access_posture_checks
+    lab.cell.posture_checks.append(lab.fw)
+    db.commit()
+    db.delete(lab.soporte)
+    db.commit()
+    assert db.query(group_network_access_posture_checks).count() == 0

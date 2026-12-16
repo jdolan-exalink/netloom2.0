@@ -190,6 +190,8 @@ def apply_changes(db: Session) -> None:
 
     _bump_config_changed(db)
     db.commit()
+    from app.services import posture_service
+    posture_service.refresh(db, apply=False)  # per-rule posture checks are per organization
     try:
         wg_service.apply_config(db)
         apply_permission_changes(db)

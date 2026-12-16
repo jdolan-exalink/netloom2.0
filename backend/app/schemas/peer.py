@@ -95,6 +95,14 @@ def _mdm(peer, db) -> list[dict]:
     return mdm_service.verdicts(db, posture_service._report(peer))
 
 
+def _checks(peer, db) -> list[dict]:
+    """Per-rule posture checks: what each one of the organization made of this device."""
+    if db is None or getattr(peer, "peer_type", None) != "roadwarrior":
+        return []
+    from app.services.posture_check_service import results_for
+    return results_for(db, peer)
+
+
 def _posture_fields(peer, db) -> dict:
     from app.services import posture_service
 
@@ -111,6 +119,7 @@ def _posture_fields(peer, db) -> dict:
         "posture_exempt": bool(getattr(peer, "posture_exempt", False)),
         "posture_quarantined": posture_service.quarantined(cfg, peer),
         "posture_mdm": _mdm(peer, db),
+        "posture_checks": _checks(peer, db),
     }
 
 
@@ -174,6 +183,7 @@ class PeerResponse(BaseModel):
     session_expires_at: str | None = None
     session_expired: bool = False
     session_expiry_exempt: bool = False
+    posture_checks: list[dict] = []  # per-rule posture checks: [{id, name, status, failures}]
     is_system: bool = False
     group_ids: list[int] = []
     created_at: str

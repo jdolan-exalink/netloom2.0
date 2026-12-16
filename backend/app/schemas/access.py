@@ -22,6 +22,7 @@ class AccessCell(BaseModel):
     group_id: int
     network_id: int
     action: CellAction
+    posture_check_ids: list[int] = []  # allow only: the device must pass every one
 
 
 class AccessMatrix(BaseModel):
@@ -35,6 +36,8 @@ class AccessChange(BaseModel):
     group_id: int
     network_id: int
     action: Literal["allow", "deny", "none"]
+    # None: keep the cell's checks (a deny drops them); a list replaces them (allow only).
+    posture_check_ids: list[int] | None = None
 
 
 class AccessChanges(BaseModel):
@@ -48,13 +51,14 @@ class AccessCheckRequest(BaseModel):
 
 class AccessVia(BaseModel):
     """Where a decision comes from; the UI translates it."""
-    kind: Literal["group", "user", "override", "direct", "ip_rule", "policy"]
+    kind: Literal["group", "user", "override", "direct", "ip_rule", "policy", "posture_check"]
     name: str | None = None
 
 
 class AccessCheckResult(BaseModel):
     allowed: bool
-    reason: Literal["firewall_off", "allowed", "denied", "no_rule", "no_network", "disabled"]
+    # posture: an allow covered the address but the device fails its posture checks (via names them)
+    reason: Literal["firewall_off", "allowed", "denied", "no_rule", "no_network", "disabled", "posture"]
     network_id: int | None = None
     network_name: str | None = None
     via: list[AccessVia] = []

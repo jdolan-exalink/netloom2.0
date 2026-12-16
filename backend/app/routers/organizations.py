@@ -171,7 +171,8 @@ def delete_organization(org_id: int, request: Request, db: Session = Depends(get
                    "eliminalos o movelos antes",
         )
     name = org.name
-    for model in (Policy, IpGroup):
+    from app.models.posture_check import PostureCheck
+    for model in (Policy, IpGroup, PostureCheck):
         for row in db.query(model).filter(model.org_id == org_id).all():
             db.delete(row)
     db.flush()

@@ -24,6 +24,7 @@ from app.routers.api_tokens import router as api_tokens_router
 from app.routers.sso import router as sso_router
 from app.routers.posture import router as posture_router
 from app.routers.session_expiry import router as session_expiry_router
+from app.routers.posture_checks import router as posture_checks_router
 from app.routers.device_integrations import push_router as device_compliance_router
 from app.routers.device_integrations import router as device_integrations_router
 from app.routers import audit, auth, connection_logs, flow_logs, dashboard, groups, networks, onboarding, peers, policies, speedtest, system, users, version
@@ -287,6 +288,7 @@ app.include_router(api_tokens_router)
 app.include_router(sso_router)
 app.include_router(posture_router)
 app.include_router(session_expiry_router)
+app.include_router(posture_checks_router)
 app.include_router(device_integrations_router)
 app.include_router(device_compliance_router)
 app.include_router(organizations_router)

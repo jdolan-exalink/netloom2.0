@@ -37,6 +37,20 @@ def min_os(cfg) -> dict[str, str]:
     return {k: v for k, v in data.items() if k in PLATFORMS and isinstance(v, str) and v}
 
 
+def clean_min_os(value: dict | None) -> dict[str, str]:
+    """Validate a ``{platform: "10.0.19045"}`` map; an empty version means no minimum."""
+    out = {}
+    for platform, version in (value or {}).items():
+        if platform not in PLATFORMS:
+            raise ValueError(f"Plataforma desconocida: {platform}")
+        version = (version or "").strip()
+        if version and not VERSION_RE.match(version):
+            raise ValueError(f"Versión inválida para {platform}: usá números separados por puntos")
+        if version:
+            out[platform] = version
+    return out
+
+
 def _version_ok(have: tuple[int, ...], need: tuple[int, ...]) -> bool:
     width = max(len(have), len(need))
     return have + (0,) * (width - len(have)) >= need + (0,) * (width - len(need))

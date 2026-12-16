@@ -1,0 +1,88 @@
+"""Posture checks per rule: lookups shared by the checks API, policies and the access matrix."""
+from __future__ import annotations
+
+from sqlalchemy.orm import Session
+
+from app.models.group import GroupNetworkAccess, PeerGroup, Policy
+from app.models.network import Network
+from app.models.peer import Peer
+from app.models.posture_check import PostureCheck, group_network_access_posture_checks, policy_posture_checks
+from app.services import posture_service
+
+
+class PostureCheckError(ValueError):
+    """Unknown check, a check of another organization, or checks on a deny rule."""
+
+
+def resolve(db: Session, ids, org_id: int, action: str = "allow") -> list[PostureCheck]:
+    """The checks named by ``ids``; every one must belong to the rule's organization, and only
+    allow rules carry checks."""
+    ids = sorted(set(ids or []))
+    if not ids:
+        return []
+    if action != "allow":
+        raise PostureCheckError("Las reglas que bloquean no llevan checks de postura")
+    checks = db.query(PostureCheck).filter(PostureCheck.id.in_(ids), PostureCheck.org_id == org_id).all()
+    if len(checks) != len(ids):
+        raise PostureCheckError("Check de postura desconocido")
+    return checks
+
+
+def rules_using(db: Session, check_id: int) -> list[dict]:
+    """The rules that require a check, described for the dashboard: ``[{kind, id, label}]``."""
+    out = []
+    pol_ids = [r[0] for r in db.query(policy_posture_checks.c.policy_id)
+               .filter(policy_posture_checks.c.posture_check_id == check_id).all()]
+    for p in db.query(Policy).filter(Policy.id.in_(pol_ids or [-1])).order_by(Policy.position, Policy.id).all():
+        dest = p.dest_group_name or p.dest_ip_group_name or "?"
+        out.append({"kind": "policy", "id": p.id, "label": f"{p.source_group_name} → {dest}"})
+    cell_ids = [r[0] for r in db.query(group_network_access_posture_checks.c.access_id)
+                .filter(group_network_access_posture_checks.c.posture_check_id == check_id).all()]
+    rows = (db.query(GroupNetworkAccess, PeerGroup.name, Network.name)
+            .join(PeerGroup, PeerGroup.id == GroupNetworkAccess.group_id)
+            .join(Network, Network.id == GroupNetworkAccess.network_id)
+            .filter(GroupNetworkAccess.id.in_(cell_ids or [-1])).order_by(PeerGroup.name, Network.name).all())
+    for cell, group, network in rows:
+        out.append({"kind": "access", "id": cell.id, "label": f"{group} → {network}"})
+    return out
+
+
+def rule_counts(db: Session) -> dict[int, int]:
+    counts: dict[int, int] = {}
+    for table in (policy_posture_checks, group_network_access_posture_checks):
+        for (check_id,) in db.query(table.c.posture_check_id).all():
+            counts[check_id] = counts.get(check_id, 0) + 1
+    return counts
+
+
+def failing_counts(db: Session, checks: list[PostureCheck]) -> dict[int, int]:
+    """People's devices (posture applies) of each check's organization that do not pass it."""
+    org_ids = {c.org_id for c in checks}
+    if not org_ids:
+        return {}
+    peers = db.query(Peer).filter(Peer.peer_type == "roadwarrior", Peer.revoked_at.is_(None),
+                                  Peer.org_id.in_(org_ids)).all()
+    out = {c.id: 0 for c in checks}
+    for peer in peers:
+        if not posture_service.applies(peer):
+            continue
+        results = posture_service.check_results(peer)
+        for c in checks:
+            if c.org_id == peer.org_id and (results.get(str(c.id)) or {}).get("status") != posture_service.OK:
+                out[c.id] += 1
+    return out
+
+
+def results_for(db: Session, peer) -> list[dict]:
+    """What each check of the device's organization made of it: ``[{id, name, status, failures}]``.
+    Empty for devices posture does not apply to."""
+    if db is None or not posture_service.applies(peer):
+        return []
+    checks = db.query(PostureCheck).filter(PostureCheck.org_id == peer.org_id).order_by(PostureCheck.name).all()
+    results = posture_service.check_results(peer)
+    out = []
+    for c in checks:
+        r = results.get(str(c.id)) or {}
+        out.append({"id": c.id, "name": c.name, "status": r.get("status") or posture_service.UNKNOWN,
+                    "failures": r.get("failures") or []})
+    return out

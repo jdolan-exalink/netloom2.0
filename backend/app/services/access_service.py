@@ -59,7 +59,8 @@ def get_matrix(db: Session, org_id: int | None = None) -> AccessMatrix:
             for n in networks
         ],
         cells=[
-            AccessCell(group_id=c.group_id, network_id=c.network_id, action=c.action)
+            AccessCell(group_id=c.group_id, network_id=c.network_id, action=c.action,
+                       posture_check_ids=c.posture_check_ids)
             for c in cells
             if c.action in ("allow", "deny")
         ],
@@ -78,17 +79,30 @@ def apply_changes(db: Session, changes: list[AccessChange], user_id: int | None,
            or group_org[c.group_id] != network_org[c.network_id]]
     if bad:
         raise AccessError(f"Unknown group or network in {len(bad)} change(s)")
+    from app.services.posture_check_service import PostureCheckError, resolve
+    checks = {}
+    for i, c in enumerate(changes):
+        if c.posture_check_ids is not None and c.action != "none":
+            try:
+                checks[i] = resolve(db, c.posture_check_ids, group_org[c.group_id], c.action)
+            except PostureCheckError as e:
+                raise AccessError(str(e)) from e
 
     try:
-        for c in changes:
+        for i, c in enumerate(changes):
             row = db.query(GroupNetworkAccess).filter_by(group_id=c.group_id, network_id=c.network_id).first()
             if c.action == "none":
                 if row:
                     db.delete(row)
-            elif row:
-                row.action = c.action
-            else:
-                db.add(GroupNetworkAccess(group_id=c.group_id, network_id=c.network_id, action=c.action))
+                continue
+            if row is None:
+                row = GroupNetworkAccess(group_id=c.group_id, network_id=c.network_id, action=c.action)
+                db.add(row)
+            row.action = c.action
+            if i in checks:
+                row.posture_checks = checks[i]
+            elif c.action != "allow":
+                row.posture_checks = []  # an allow that becomes a deny lets go of its checks
         db.commit()
     except Exception:
         db.rollback()
@@ -100,7 +114,7 @@ def apply_changes(db: Session, changes: list[AccessChange], user_id: int | None,
             "access.matrix_update",
             user_id=user_id,
             target_type="access",
-            details={"changes": [c.model_dump() for c in changes]},
+            details={"changes": [c.model_dump(exclude_none=True) for c in changes]},
             org_id=group_org[changes[0].group_id],
         )
         apply_permission_changes(db)
@@ -132,6 +146,9 @@ def check(db: Session, peer_id: int, ip: str, org_id: int | None = None) -> Acce
         # Resource (/32 or port) rules can allow addresses outside every network.
         if allowed:
             return AccessCheckResult(allowed=True, reason="allowed", via=[AccessVia(kind="ip_rule")], ports=matching_ports)
+        failing = _posture_blocks(access, ip, None)
+        if failing:
+            return AccessCheckResult(allowed=False, reason="posture", via=failing)
         return AccessCheckResult(allowed=False, reason="no_network")
 
     group_ids = sorted(effective_groups(db).get(peer.id, set()))
@@ -165,4 +182,13 @@ def check(db: Session, peer_id: int, ip: str, org_id: int | None = None) -> Acce
     denies = sources("deny")
     if denies:
         return AccessCheckResult(allowed=False, reason="denied", via=denies, **where)
+    failing = _posture_blocks(access, ip, net.id)
+    if failing:
+        return AccessCheckResult(allowed=False, reason="posture", via=failing, **where)
     return AccessCheckResult(allowed=False, reason="no_rule", **where)
+
+
+def _posture_blocks(access, ip: str, network_id: int | None) -> list[AccessVia]:
+    """The posture checks that kept an allow covering ``ip`` from applying (one entry each)."""
+    names = sorted({name for s in access.skipped if s.covers(ip, network_id) for name in s.checks})
+    return [AccessVia(kind="posture_check", name=n) for n in names]

@@ -180,6 +180,7 @@ def get_group_networks(
                 subnet=network.subnet,
                 network_type=network.network_type,
                 action=a.action,
+                posture_check_ids=a.posture_check_ids,
             ))
     return result
 
@@ -209,10 +210,16 @@ def assign_network_to_group(
     if existing:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Network already assigned to this group")
     
+    from app.services.posture_check_service import PostureCheckError, resolve
+    try:
+        checks = resolve(db, body.posture_check_ids, group.org_id, body.action)
+    except PostureCheckError as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from e
     assignment = GroupNetworkAccess(
         group_id=group_id,
         network_id=body.network_id,
         action=body.action,
+        posture_checks=checks,
     )
     db.add(assignment)
     db.commit()
@@ -227,6 +234,7 @@ def assign_network_to_group(
         subnet=network.subnet,
         network_type=network.network_type,
         action=assignment.action,
+        posture_check_ids=assignment.posture_check_ids,
     )
 
 
