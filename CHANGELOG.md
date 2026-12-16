@@ -18,7 +18,7 @@ Newest first.
   check's result and "test an access" names the check that failed. API:
   `/api/posture-checks` (deleting a check in use is 409 unless `?force=true`) and
   `posture_check_ids` on policies, group → network access and `/api/access/changes`. The
-  Terraform provider does not cover them yet.
+  Terraform provider does not cover them yet. Migration `9057e0c40001`.
 
 - **Email invitations.** Manage → People → "Invite by email": an admin picks the email, role
   (administrator, operator, read-only or VPN user), groups, expiry (1–30 days, 7 by default) and
